@@ -5,7 +5,7 @@
 import http from "node:http";
 import os from "node:os";
 import { localDaemonPipePath } from "@selfhost/contracts";
-import { createDaemonClient, type DaemonClient } from "./index.js";
+import { createDaemonClient, type DaemonClient, type DaemonClientOptions } from "./index.js";
 
 /** The local daemon's default pipe/socket on this machine (ADR-0010). */
 export function defaultLocalPipePath(): string {
@@ -60,7 +60,14 @@ export function createPipeFetch(socketPath: string): typeof globalThis.fetch {
 }
 
 /** Typed client for the daemon on this machine, over its local pipe/socket. */
-export function createLocalDaemonClient(socketPath: string = defaultLocalPipePath()): DaemonClient {
+export function createLocalDaemonClient(
+  socketPath: string = defaultLocalPipePath(),
+  options: Pick<DaemonClientOptions, "headers"> = {},
+): DaemonClient {
   // The host part is ignored by the pipe transport; it only has to be a valid URL.
-  return createDaemonClient({ url: "http://local-daemon", fetch: createPipeFetch(socketPath) });
+  return createDaemonClient({
+    ...options,
+    url: "http://local-daemon",
+    fetch: createPipeFetch(socketPath),
+  });
 }
