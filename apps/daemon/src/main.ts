@@ -1,10 +1,11 @@
 import { Logger } from "@nestjs/common";
 import { createDaemonApp, listen } from "./bootstrap.js";
-import { resolveListenAddress } from "./listen-address.js";
+import { loadDaemonConfig } from "./config.js";
 
 async function main(): Promise<void> {
-  const app = await createDaemonApp();
-  const where = await listen(app, resolveListenAddress());
+  const config = loadDaemonConfig();
+  const app = await createDaemonApp(config);
+  const where = await listen(app, config.listen);
   new Logger("Daemon").log(`SelfHost Helper daemon listening on ${where}`);
 }
 
