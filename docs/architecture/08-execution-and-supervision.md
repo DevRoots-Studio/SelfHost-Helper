@@ -47,8 +47,8 @@ sequenceDiagram
 - Spawn with argument arrays (no shell unless the plan explicitly needs one and the user approved it).
 - **Process grouping per OS:**
   - Windows: Job Object per service (kill-on-close disabled so the supervisor can restart without killing, but the
-    whole tree is killable as a unit); CPU/memory accounting via the job — evolved from v0's `job.cpp`.
-  - Linux: new process group + cgroup v2 (systemd-run --user scope when available) for limits/accounting; fallback to
+    whole tree is killable as a unit); CPU/memory accounting via the job (no limits applied — ADR-0030) — evolved from v0's `job.cpp`.
+  - Linux: new process group + cgroup v2 (systemd-run --user scope when available) for accurate accounting (limits are container-only, ADR-0030); fallback to
     process group + `/proc` tree walk.
   - macOS: process group; resource accounting via `proc_pid_rusage`/`ps` tree walk.
 - Restart policy: `never | on-failure | always`, exponential backoff, crash-loop detection → `crashed` state + alert.

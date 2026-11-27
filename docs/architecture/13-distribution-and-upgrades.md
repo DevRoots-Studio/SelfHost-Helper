@@ -5,7 +5,7 @@
 | Artifact | Platforms | Format |
 |---|---|---|
 | **Client** (bundles daemon + supervisor) | Windows x64/arm64, macOS x64/arm64, Linux x64/arm64 | NSIS (per-user, one-click), DMG (ad-hoc signed), AppImage / deb / rpm |
-| **Daemon standalone** | Linux x64/arm64 (primary), Windows, macOS | Single executable (Node SEA or packaged) + native addons; tarball/zip |
+| **Daemon standalone** | Linux x64/arm64 (primary), Windows, macOS | Compiled folder: pinned Node + V8 bytecode + native addons + signed manifest (ADR-0032); tarball/zip |
 | **Daemon container** | linux/amd64, linux/arm64 | `ghcr.io/devroots-studio/selfhost-helper-daemon` |
 | **Install script** | Linux, macOS | `curl -fsSL … | sh` → installs daemon as system service, prints pairing info |
 | **CLI** (`selfhost`) | all | Bundled with daemon; also standalone |

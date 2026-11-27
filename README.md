@@ -24,4 +24,4 @@ what the app is, installs what it needs, runs it, keeps it alive, and helps you 
 
 ## License
 
-ISC — see the `v0` branch until the license file is carried over.
+[PolyForm Shield 1.0.0](LICENSE.md) — free to use and modify, including commercially, but not to build a competing product (ADR-0031). SelfHost Helper V1 is source-available. The `v0` branch remains ISC.

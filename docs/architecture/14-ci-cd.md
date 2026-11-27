@@ -11,7 +11,7 @@ GitHub Actions (ADR-0019).
 | `drivers.yml` | nightly, changes under `plugins/drivers/**` | Driver conformance: native (matrix OS), docker (ubuntu), kubernetes (`kind` on ubuntu) |
 | `supervisor.yml` | changes under `apps/supervisor/**`, nightly | Crash/reconnect/adoption tests per OS |
 | `importer.yml` | changes under importer, nightly | v0 fixture imports (st.db, legacy SQLite, corrupt/partial files) |
-| `release.yml` | Changesets "Version Packages" PR merged | Build + package client per OS, daemon binaries, Docker multi-arch image → GHCR, install script; checksums, SBOM (Syft/CycloneDX), provenance attestations; publish GitHub Release; update channels |
+| `release.yml` | Changesets "Version Packages" PR merged | Build + package client per OS, daemon binaries, Docker multi-arch image → GHCR, install script; V8-bytecode compile + integrity manifest signed with our Ed25519 release key (ADR-0032); sample archives (ADR-0033); checksums, SBOM (Syft/CycloneDX), provenance attestations; publish GitHub Release; update channels |
 | `v0-maintenance.yml` | push to `v0` | v0's existing lint/typecheck/build + release on `v0` channel |
 | `codeql.yml` | weekly + PR | CodeQL JS/TS |
 
