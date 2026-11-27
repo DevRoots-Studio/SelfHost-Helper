@@ -1,5 +1,5 @@
 /**
- * Postgres schema (ADR-0007). MUST stay structurally identical to ../sqlite/schema.ts —
+ * Postgres schema (ADR-0007). MUST stay structurally identical to ./sqlite.ts —
  * enforced by schema-parity.test.ts.
  */
 import {

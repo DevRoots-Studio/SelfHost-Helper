@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { identityQueries, type IdentityQueries } from "./identity.js";
-import { uuidv7 } from "./ids.js";
-import { createStore, type Store } from "./store.js";
-import { TEST_DIALECTS } from "./testing.js";
+import { uuidv7 } from "../core/ids.js";
+import { createStore, type Store } from "../core/store.js";
+import { TEST_DIALECTS } from "../testing/dialects.js";
 
 describe.each(TEST_DIALECTS)("identity queries (%s)", (_name, open) => {
   let store: Store;

@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Connection, PgDb } from "./connection.js";
-import * as pgSchema from "./pg/schema.js";
-import * as sqliteSchema from "./sqlite/schema.js";
+import * as pgSchema from "../schema/pg.js";
+import * as sqliteSchema from "../schema/sqlite.js";
 
 /**
  * The query surface repositories are written against: the Postgres-typed Drizzle builder.

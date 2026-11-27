@@ -1,5 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
-import type { Db, Tables } from "./store.js";
+import type { Db, Tables } from "../core/store.js";
 
 /**
  * Identity queries (ADR-0008). Every function takes the executor so callers decide whether it

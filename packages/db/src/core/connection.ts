@@ -8,10 +8,13 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import { migrate as migratePostgres } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
-import * as pgSchema from "./pg/schema.js";
-import * as sqliteSchema from "./sqlite/schema.js";
+import * as pgSchema from "../schema/pg.js";
+import * as sqliteSchema from "../schema/sqlite.js";
 
-const migrationsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../migrations");
+const migrationsRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../migrations",
+);
 export const SQLITE_MIGRATIONS = path.join(migrationsRoot, "sqlite");
 export const PG_MIGRATIONS = path.join(migrationsRoot, "pg");
 

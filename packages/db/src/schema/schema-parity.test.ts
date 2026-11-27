@@ -1,8 +1,8 @@
 import { getTableConfig as pgConfig, type PgTable } from "drizzle-orm/pg-core";
 import { getTableConfig as sqliteConfig, type SQLiteTable } from "drizzle-orm/sqlite-core";
 import { describe, expect, it } from "vitest";
-import * as pg from "./pg/schema.js";
-import * as sqlite from "./sqlite/schema.js";
+import * as pg from "./pg.js";
+import * as sqlite from "./sqlite.js";
 
 interface Shape {
   columns: Record<string, { notNull: boolean; primary: boolean; hasDefault: boolean }>;

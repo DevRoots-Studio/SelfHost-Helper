@@ -1,5 +1,5 @@
 /**
- * SQLite schema (ADR-0007). MUST stay structurally identical to ../pg/schema.ts —
+ * SQLite schema (ADR-0007). MUST stay structurally identical to ./pg.ts —
  * enforced by schema-parity.test.ts.
  *
  * Portable conventions (ADR-0024): UUIDv7 text ids, epoch-ms integer timestamps,

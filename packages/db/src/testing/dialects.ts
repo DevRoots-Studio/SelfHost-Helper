@@ -5,8 +5,8 @@
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
-import { PG_MIGRATIONS, openDatabase, type Connection, type PgDb } from "./connection.js";
-import * as pgSchema from "./pg/schema.js";
+import { PG_MIGRATIONS, openDatabase, type Connection, type PgDb } from "../core/connection.js";
+import * as pgSchema from "../schema/pg.js";
 
 export async function openTestSqlite(): Promise<Connection> {
   return openDatabase({ dialect: "sqlite", file: ":memory:" });
