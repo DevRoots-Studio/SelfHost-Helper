@@ -1,5 +1,5 @@
 import { oc } from "@orpc/contract";
-import type { PermissionName } from "./permissions.js";
+import type { PermissionName } from "../permissions/permissions.js";
 
 /**
  * Who may call a procedure (ADR-0009, 05-api-and-transport).

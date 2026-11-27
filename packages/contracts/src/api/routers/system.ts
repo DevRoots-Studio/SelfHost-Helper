@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { base } from "./meta.js";
+import { base } from "../meta.js";
 
 const ApiVersionSchema = z.object({
   major: z.number().int().min(0),

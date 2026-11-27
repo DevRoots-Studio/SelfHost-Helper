@@ -1,12 +1,12 @@
-import { authContract } from "./auth.js";
-import { systemContract } from "./system.js";
+import { authContract } from "./routers/auth.js";
+import { systemContract } from "./routers/system.js";
 import {
   auditContract,
   devicesContract,
   invitesContract,
   membersContract,
   rolesContract,
-} from "./team.js";
+} from "./routers/team.js";
 
 /** The full daemon API. Grows router by router (05-api-and-transport). */
 export const contract = {
