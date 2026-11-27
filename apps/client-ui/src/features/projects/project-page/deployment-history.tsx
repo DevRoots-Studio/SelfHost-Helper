@@ -1,4 +1,5 @@
 import type { Service } from "@selfhost/contracts";
+import { useEffect } from "react";
 import { Card } from "../../../components/ui";
 import { StatusDot, deploymentLabel } from "../status";
 import { useDeployments } from "../use-projects";
@@ -17,7 +18,12 @@ export function DeploymentHistory({
   const live =
     !!service.latestDeployment &&
     ["queued", "preparing", "building", "starting"].includes(service.latestDeployment.state);
-  const { data } = useDeployments(connectionId, service.id, live);
+  const { data, refetch } = useDeployments(connectionId, service.id, live);
+  // The project polls faster than the history: catch up as soon as the state changes.
+  const latestState = service.latestDeployment?.state;
+  useEffect(() => {
+    void refetch();
+  }, [latestState, refetch]);
   if (!data || data.length === 0) return null;
 
   return (
