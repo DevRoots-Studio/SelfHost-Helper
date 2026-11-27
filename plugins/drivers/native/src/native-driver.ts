@@ -88,7 +88,10 @@ export class NativeDriver implements Driver {
   async prepare(ctx: DriverContext, plan: Plan): Promise<PreparedArtifact> {
     const workdir = inside(ctx.sourceRoot, plan.workdir);
     const options = { signal: ctx.signal, log: (line: string) => ctx.log(line) };
-    const runtime = await this.#opts.runtimes.ensure(plan.runtime, options);
+    const runtime = await this.#opts.runtimes.ensure(plan.runtime, {
+      ...options,
+      ...(plan.packageManager && { packageManager: plan.packageManager }),
+    });
     if (plan.runtime) ctx.log(`Using ${runtime.name} ${runtime.version} (${runtime.source})`);
     const env = withPath({ ...this.#opts.baseEnv, ...ctx.env }, runtime.pathDirs);
 
