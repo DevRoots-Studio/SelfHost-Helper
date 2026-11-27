@@ -34,6 +34,11 @@ export async function startTestDaemon(transport: "pipe" | "tcp"): Promise<TestDa
                 ? `\\\\.\\pipe\\${unique}`
                 : path.join(os.tmpdir(), `${unique}.sock`),
           },
+    // Each test daemon gets its own supervisor pipe.
+    supervisorPipe:
+      process.platform === "win32"
+        ? `\\\\.\\pipe\\${unique}-supervisor`
+        : path.join(os.tmpdir(), `${unique}-supervisor.sock`),
   };
   const app = await createDaemonApp(config);
   const where = await listen(app, config.listen);

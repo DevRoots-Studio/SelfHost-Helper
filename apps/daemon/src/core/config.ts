@@ -1,6 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { defaultDataDir } from "@selfhost/contracts";
+import { supervisorPipePath } from "@selfhost/supervisor-protocol";
 import type { DatabaseConfig } from "@selfhost/db";
 import { resolveListenAddress, type ListenAddress } from "./listen-address.js";
 
@@ -8,6 +9,8 @@ export interface DaemonConfig {
   dataDir: string;
   database: DatabaseConfig;
   listen: ListenAddress;
+  /** Pipe/socket of selfhost-supervisor, which owns native app processes (ADR-0013). */
+  supervisorPipe: string;
 }
 
 /** Nest injection token for the resolved {@link DaemonConfig}. */
@@ -18,6 +21,7 @@ export const DAEMON_CONFIG = Symbol("DAEMON_CONFIG");
  * - `SELFHOST_DATA_DIR` — data directory (default: per-user app data, 03-daemon)
  * - `SELFHOST_DATABASE_URL` — `postgres://…` to use Postgres; SQLite in the data dir otherwise (ADR-0007)
  * - `SELFHOST_LISTEN` — see {@link resolveListenAddress}
+ * - `SELFHOST_SUPERVISOR_PIPE` — supervisor pipe/socket (default: per user)
  */
 export function loadDaemonConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
   const dataDir = path.resolve(
@@ -33,5 +37,12 @@ export function loadDaemonConfig(env: NodeJS.ProcessEnv = process.env): DaemonCo
       ? { dialect: "pg", url }
       : { dialect: "sqlite", file: path.join(dataDir, "db.sqlite") },
     listen: resolveListenAddress(env.SELFHOST_LISTEN),
+    supervisorPipe:
+      env.SELFHOST_SUPERVISOR_PIPE ??
+      supervisorPipePath({
+        platform: process.platform,
+        username: os.userInfo().username,
+        runtimeDir: env.XDG_RUNTIME_DIR ?? os.tmpdir(),
+      }),
   };
 }
