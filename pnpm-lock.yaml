@@ -234,6 +234,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@selfhost/daemon':
+        specifier: workspace:*
+        version: link:../daemon
       concurrently:
         specifier: 10.0.7
         version: 10.0.7
