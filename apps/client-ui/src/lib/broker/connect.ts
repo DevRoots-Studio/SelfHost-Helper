@@ -9,6 +9,8 @@ const BROKER_PORT_MESSAGE = "selfhost:broker-port";
 interface SelfhostBridge {
   platform: string;
   requestBrokerPort(): void;
+  /** Native folder picker (local daemon only); null if cancelled. */
+  pickFolder(): Promise<string | null>;
 }
 
 declare global {

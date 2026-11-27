@@ -15,7 +15,9 @@ import { Route as WConnectionIdIndexRouteImport } from './routes/w/$connectionId
 import { Route as WConnectionIdAuditRouteImport } from './routes/w/$connectionId/audit'
 import { Route as WConnectionIdDevicesRouteImport } from './routes/w/$connectionId/devices'
 import { Route as WConnectionIdMembersRouteImport } from './routes/w/$connectionId/members'
+import { Route as WConnectionIdNewRouteImport } from './routes/w/$connectionId/new'
 import { Route as WConnectionIdRolesRouteImport } from './routes/w/$connectionId/roles'
+import { Route as WConnectionIdPProjectIdRouteImport } from './routes/w/$connectionId/p/$projectId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -47,9 +49,19 @@ const WConnectionIdMembersRoute = WConnectionIdMembersRouteImport.update({
   path: '/members',
   getParentRoute: () => WConnectionIdRouteRoute,
 } as any)
+const WConnectionIdNewRoute = WConnectionIdNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => WConnectionIdRouteRoute,
+} as any)
 const WConnectionIdRolesRoute = WConnectionIdRolesRouteImport.update({
   id: '/roles',
   path: '/roles',
+  getParentRoute: () => WConnectionIdRouteRoute,
+} as any)
+const WConnectionIdPProjectIdRoute = WConnectionIdPProjectIdRouteImport.update({
+  id: '/p/$projectId',
+  path: '/p/$projectId',
   getParentRoute: () => WConnectionIdRouteRoute,
 } as any)
 
@@ -59,16 +71,20 @@ export interface FileRoutesByFullPath {
   '/w/$connectionId/audit': typeof WConnectionIdAuditRoute
   '/w/$connectionId/devices': typeof WConnectionIdDevicesRoute
   '/w/$connectionId/members': typeof WConnectionIdMembersRoute
+  '/w/$connectionId/new': typeof WConnectionIdNewRoute
   '/w/$connectionId/roles': typeof WConnectionIdRolesRoute
   '/w/$connectionId/': typeof WConnectionIdIndexRoute
+  '/w/$connectionId/p/$projectId': typeof WConnectionIdPProjectIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/w/$connectionId/audit': typeof WConnectionIdAuditRoute
   '/w/$connectionId/devices': typeof WConnectionIdDevicesRoute
   '/w/$connectionId/members': typeof WConnectionIdMembersRoute
+  '/w/$connectionId/new': typeof WConnectionIdNewRoute
   '/w/$connectionId/roles': typeof WConnectionIdRolesRoute
   '/w/$connectionId': typeof WConnectionIdIndexRoute
+  '/w/$connectionId/p/$projectId': typeof WConnectionIdPProjectIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -77,8 +93,10 @@ export interface FileRoutesById {
   '/w/$connectionId/audit': typeof WConnectionIdAuditRoute
   '/w/$connectionId/devices': typeof WConnectionIdDevicesRoute
   '/w/$connectionId/members': typeof WConnectionIdMembersRoute
+  '/w/$connectionId/new': typeof WConnectionIdNewRoute
   '/w/$connectionId/roles': typeof WConnectionIdRolesRoute
   '/w/$connectionId/': typeof WConnectionIdIndexRoute
+  '/w/$connectionId/p/$projectId': typeof WConnectionIdPProjectIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -88,16 +106,20 @@ export interface FileRouteTypes {
     | '/w/$connectionId/audit'
     | '/w/$connectionId/devices'
     | '/w/$connectionId/members'
+    | '/w/$connectionId/new'
     | '/w/$connectionId/roles'
     | '/w/$connectionId/'
+    | '/w/$connectionId/p/$projectId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/w/$connectionId/audit'
     | '/w/$connectionId/devices'
     | '/w/$connectionId/members'
+    | '/w/$connectionId/new'
     | '/w/$connectionId/roles'
     | '/w/$connectionId'
+    | '/w/$connectionId/p/$projectId'
   id:
     | '__root__'
     | '/'
@@ -105,8 +127,10 @@ export interface FileRouteTypes {
     | '/w/$connectionId/audit'
     | '/w/$connectionId/devices'
     | '/w/$connectionId/members'
+    | '/w/$connectionId/new'
     | '/w/$connectionId/roles'
     | '/w/$connectionId/'
+    | '/w/$connectionId/p/$projectId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -158,11 +182,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WConnectionIdMembersRouteImport
       parentRoute: typeof WConnectionIdRouteRoute
     }
+    '/w/$connectionId/new': {
+      id: '/w/$connectionId/new'
+      path: '/new'
+      fullPath: '/w/$connectionId/new'
+      preLoaderRoute: typeof WConnectionIdNewRouteImport
+      parentRoute: typeof WConnectionIdRouteRoute
+    }
     '/w/$connectionId/roles': {
       id: '/w/$connectionId/roles'
       path: '/roles'
       fullPath: '/w/$connectionId/roles'
       preLoaderRoute: typeof WConnectionIdRolesRouteImport
+      parentRoute: typeof WConnectionIdRouteRoute
+    }
+    '/w/$connectionId/p/$projectId': {
+      id: '/w/$connectionId/p/$projectId'
+      path: '/p/$projectId'
+      fullPath: '/w/$connectionId/p/$projectId'
+      preLoaderRoute: typeof WConnectionIdPProjectIdRouteImport
       parentRoute: typeof WConnectionIdRouteRoute
     }
   }
@@ -172,16 +210,20 @@ interface WConnectionIdRouteRouteChildren {
   WConnectionIdAuditRoute: typeof WConnectionIdAuditRoute
   WConnectionIdDevicesRoute: typeof WConnectionIdDevicesRoute
   WConnectionIdMembersRoute: typeof WConnectionIdMembersRoute
+  WConnectionIdNewRoute: typeof WConnectionIdNewRoute
   WConnectionIdRolesRoute: typeof WConnectionIdRolesRoute
   WConnectionIdIndexRoute: typeof WConnectionIdIndexRoute
+  WConnectionIdPProjectIdRoute: typeof WConnectionIdPProjectIdRoute
 }
 
 const WConnectionIdRouteRouteChildren: WConnectionIdRouteRouteChildren = {
   WConnectionIdAuditRoute: WConnectionIdAuditRoute,
   WConnectionIdDevicesRoute: WConnectionIdDevicesRoute,
   WConnectionIdMembersRoute: WConnectionIdMembersRoute,
+  WConnectionIdNewRoute: WConnectionIdNewRoute,
   WConnectionIdRolesRoute: WConnectionIdRolesRoute,
   WConnectionIdIndexRoute: WConnectionIdIndexRoute,
+  WConnectionIdPProjectIdRoute: WConnectionIdPProjectIdRoute,
 }
 
 const WConnectionIdRouteRouteWithChildren =
