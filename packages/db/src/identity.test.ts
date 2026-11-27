@@ -97,6 +97,37 @@ describe.each(TEST_DIALECTS)("identity queries (%s)", (_name, open) => {
     expect((await store.run((db) => q.findRefreshToken(db, "rt1")))?.deviceRevokedAt).toBeNull();
   });
 
+  it("lists the permissions of a member's roles, scoped to the workspace", async () => {
+    const { userId } = await seedDevice();
+    const role = (id: string, workspaceId: string, name: string, permissions: string) => ({
+      id,
+      workspaceId,
+      name,
+      position: 1,
+      permissions,
+      createdAt: 1,
+    });
+    await store.run((db) =>
+      db
+        .insert(store.t.roles)
+        .values([
+          role("r1", ws.id, "Viewer", "1"),
+          role("r2", ws.id, "Ops", "12"),
+          role("r3", "other", "X", "2"),
+        ]),
+    );
+    await store.run((db) =>
+      db.insert(store.t.memberRoles).values([
+        { workspaceId: ws.id, userId, roleId: "r1" },
+        { workspaceId: ws.id, userId, roleId: "r2" },
+        // Cross-workspace link must never leak a foreign role in.
+        { workspaceId: ws.id, userId, roleId: "r3" },
+      ]),
+    );
+    const perms = await store.run((db) => q.memberRolePermissions(db, ws.id, userId));
+    expect(perms.sort()).toEqual(["1", "12"]);
+  });
+
   it("appends audit events", async () => {
     await store.run((db) =>
       q.appendAudit(db, {

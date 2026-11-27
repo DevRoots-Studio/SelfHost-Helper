@@ -143,6 +143,22 @@ export function identityQueries(t: Tables) {
       return row;
     },
 
+    /** Permission bitfields (decimal strings, ADR-0009) of every role the member holds. */
+    async memberRolePermissions(db: Db, workspaceId: string, userId: string) {
+      const rows = await db
+        .select({ permissions: t.roles.permissions })
+        .from(t.memberRoles)
+        .innerJoin(
+          t.roles,
+          and(
+            eq(t.roles.id, t.memberRoles.roleId),
+            eq(t.roles.workspaceId, t.memberRoles.workspaceId),
+          ),
+        )
+        .where(and(eq(t.memberRoles.workspaceId, workspaceId), eq(t.memberRoles.userId, userId)));
+      return rows.map((r) => r.permissions);
+    },
+
     async appendAudit(
       db: Db,
       event: {
