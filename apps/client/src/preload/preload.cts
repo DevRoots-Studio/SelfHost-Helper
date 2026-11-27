@@ -1,12 +1,18 @@
+/// <reference lib="dom" />
 // Sandboxed preload (must be CommonJS). Exposes a minimal, typed bridge — no Node APIs, no tokens.
 import { contextBridge, ipcRenderer } from "electron";
 
 // Duplicated from ipc/channels.ts on purpose: sandboxed preloads cannot require local modules.
-const LOCAL_DAEMON_HELLO = "local-daemon:hello";
+const BROKER_PORT = "broker:port";
+const BROKER_PORT_MESSAGE = "selfhost:broker-port";
+
+// MessagePorts cannot cross contextBridge; forward it to the page with window.postMessage.
+ipcRenderer.on(BROKER_PORT, (event) => {
+  window.postMessage(BROKER_PORT_MESSAGE, window.location.origin, event.ports);
+});
 
 contextBridge.exposeInMainWorld("selfhost", {
   platform: process.platform,
-  localDaemon: {
-    hello: () => ipcRenderer.invoke(LOCAL_DAEMON_HELLO),
-  },
+  /** Ask the main process for a broker port; it arrives as a window "message" event. */
+  requestBrokerPort: () => ipcRenderer.send(BROKER_PORT),
 });
