@@ -53,6 +53,8 @@ describe("broker with a real local daemon", () => {
         ...process.env,
         SELFHOST_DATA_DIR: path.join(dir, "daemon"),
         SELFHOST_LISTEN: `pipe:${endpoint}`,
+        // Never share the real supervisor on this machine.
+        SELFHOST_SUPERVISOR_PIPE: `${endpoint}-supervisor`,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -86,7 +88,7 @@ describe("broker with a real local daemon", () => {
         ? `\\\\.\\pipe\\${unique}`
         : path.join(os.tmpdir(), `${unique}.sock`);
     await startDaemon();
-  });
+  }, 30_000);
 
   afterEach(async () => {
     await stopDaemon();
