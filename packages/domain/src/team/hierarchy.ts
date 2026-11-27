@@ -1,5 +1,5 @@
 import { permissionsOf, type PermissionName } from "@selfhost/contracts";
-import { ungrantableBits } from "./authz.js";
+import { ungrantableBits } from "../authz/authz.js";
 
 /** Roles seeded into every new workspace (07-identity-and-permissions). Editable afterwards. */
 export const DEFAULT_ROLES: readonly {
