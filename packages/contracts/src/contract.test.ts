@@ -29,7 +29,12 @@ describe("daemon contract", () => {
 
   it("keeps public procedures to an explicit allowlist", () => {
     const publicOnes = procedures.filter(([, m]) => m.access?.kind === "public").map(([p]) => p);
-    expect(publicOnes).toEqual(["system.hello", "auth.redeemSetup", "auth.refresh"]);
+    expect(publicOnes).toEqual([
+      "system.hello",
+      "auth.redeemSetup",
+      "auth.refresh",
+      "invites.redeem",
+    ]);
   });
 
   it("keeps local-only procedures to an explicit allowlist", () => {
