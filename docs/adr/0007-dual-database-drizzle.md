@@ -20,7 +20,7 @@ Postgres. Drizzle requires a separate schema per dialect.
   `jsonb` (Postgres), permission bitfields as decimal `text`.
 - Migrations generated per dialect with drizzle-kit and shipped with the daemon; applied automatically at startup after
   a backup.
-- A `shh db migrate-to-postgres` command copies a SQLite workspace into Postgres.
+- A `selfhost db migrate-to-postgres` command copies a SQLite workspace into Postgres.
 
 ## Consequences
 

@@ -26,7 +26,7 @@ stop with grace, logs continuity, stats, exec, reconcile after daemon restart).
 ```mermaid
 sequenceDiagram
     participant D as Daemon
-    participant S as shh-supervisor
+    participant S as selfhost-supervisor
     participant A as App process
     D->>S: hello(protocolVersion)
     S-->>D: state(snapshot of all managed processes)

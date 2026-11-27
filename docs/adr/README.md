@@ -37,3 +37,9 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0022](0022-client-ui-stack.md) | Client UI: TanStack Start (SPA mode) inside Electron | Accepted |
 | [0023](0023-persistent-job-queue-and-event-bus.md) | In-process event bus + database-backed job queue (no Redis) | Accepted |
 | [0024](0024-ids-and-time.md) | UUIDv7 identifiers and epoch-millisecond timestamps | Accepted |
+| [0025](0025-caddy-for-domains-and-https.md) | Caddy for custom domains and HTTPS of user apps | Accepted |
+| [0026](0026-cli-name-selfhost.md) | The CLI is called `selfhost` | Accepted |
+| [0027](0027-one-click-databases-docker-only.md) | One-click databases for user projects (Docker only in V1) | Accepted |
+| [0028](0028-log-storage-compressed-segments.md) | App logs stored as compressed segment files | Accepted |
+| [0029](0029-single-window-single-instance-client.md) | Single-window, single-instance client | Accepted |
+| [0030](0030-resource-limits.md) | Per-service CPU/memory limits: hard where possible, enforced elsewhere | Proposed |

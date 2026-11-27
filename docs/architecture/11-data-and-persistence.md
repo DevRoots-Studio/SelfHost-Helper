@@ -54,9 +54,9 @@ argument — there is no unscoped query method for tenant data.
 
 ## Backups of daemon state
 
-`shh backup` / Settings → Backups: DB + secrets (encrypted with a user passphrase) + config + blobs → single archive.
+`selfhost backup` / Settings → Backups: DB + secrets (encrypted with a user passphrase) + config + blobs → single archive.
 Restore validates version compatibility and migrates forward.
 
 ## SQLite → Postgres
 
-`shh db migrate-to-postgres --url …` streams all tables in dependency order, verifies row counts, switches config.
+`selfhost db migrate-to-postgres --url …` streams all tables in dependency order, verifies row counts, switches config.

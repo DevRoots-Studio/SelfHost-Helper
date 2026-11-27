@@ -11,7 +11,7 @@ independently of the daemon.)
 
 ## Decision
 
-The native driver delegates process ownership to a small, separate **supervisor** process (`shh-supervisor`):
+The native driver delegates process ownership to a small, separate **supervisor** process (`selfhost-supervisor`):
 
 - One supervisor per daemon installation. It is started by the daemon if not running and **outlives** daemon restarts.
 - It spawns and holds app processes, applies OS process grouping (Windows Job Objects; Linux process groups + cgroups v2
