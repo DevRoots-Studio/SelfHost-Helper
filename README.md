@@ -27,7 +27,7 @@ what the app is, installs what it needs, runs it, keeps it alive, and helps you 
 Requirements: Node.js 22.12+ (24 recommended, see `.node-version`) and pnpm (pinned in `package.json`; `corepack enable`).
 
 ```sh
-pnpm install          # also approve Electron's download when prompted (allowBuilds in pnpm-workspace.yaml)
+pnpm install
 pnpm build            # build every package (Turborepo, cached)
 pnpm test             # unit + integration tests
 pnpm typecheck
@@ -42,6 +42,9 @@ pnpm --filter @selfhost/daemon start      # daemon on this user's named pipe / u
 node apps/cli/dist/main.js status         # ask the local daemon who it is
 pnpm --filter @selfhost/client start      # Electron client (build @selfhost/client-ui first)
 ```
+
+If the Electron binary is missing after install (pnpm may skip its download script), run
+`node apps/client/node_modules/electron/install.js` once.
 
 Set `SELFHOST_LISTEN=tcp:7420` to expose the daemon on `127.0.0.1:7420` for debugging (development only).
 
