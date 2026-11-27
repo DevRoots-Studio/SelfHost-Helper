@@ -13,6 +13,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import type { Plan, ServiceSource } from "@selfhost/contracts";
 
 const ts = (name: string) => integer(name, { mode: "number" });
 
@@ -133,4 +134,85 @@ export const auditEvents = sqliteTable(
     at: ts("at").notNull(),
   },
   (t) => [index("audit_events_workspace_at_idx").on(t.workspaceId, t.at)],
+);
+
+export const projects = sqliteTable(
+  "projects",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    name: text("name").notNull(),
+    /** URL-safe name, unique per workspace. */
+    slug: text("slug").notNull(),
+    description: text("description"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: ts("created_at").notNull(),
+    updatedAt: ts("updated_at").notNull(),
+  },
+  (t) => [uniqueIndex("projects_workspace_slug_idx").on(t.workspaceId, t.slug)],
+);
+
+export const services = sqliteTable(
+  "services",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    projectId: text("project_id").notNull(),
+    name: text("name").notNull(),
+    /** web | api | worker | static | other */
+    kind: text("kind").notNull(),
+    /** native | docker | kubernetes (ADR-0012) */
+    driver: text("driver").notNull(),
+    source: text("source", { mode: "json" }).$type<ServiceSource>().notNull(),
+    /** The reviewed plan deployments start from; null until detected. */
+    plan: text("plan", { mode: "json" }).$type<Plan>(),
+    restartPolicy: text("restart_policy").notNull(),
+    autoStart: integer("auto_start", { mode: "boolean" }).notNull(),
+    /** Host port allocated for the "web" port, stable across deployments. */
+    port: integer("port"),
+    createdAt: ts("created_at").notNull(),
+    updatedAt: ts("updated_at").notNull(),
+  },
+  (t) => [
+    index("services_project_idx").on(t.workspaceId, t.projectId),
+    uniqueIndex("services_port_idx").on(t.port),
+  ],
+);
+
+export const deployments = sqliteTable(
+  "deployments",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    serviceId: text("service_id").notNull(),
+    /** 1, 2, 3 … per service. */
+    number: integer("number").notNull(),
+    /** manual | autostart | git | import */
+    trigger: text("trigger").notNull(),
+    /** Frozen copy of the plan this deployment ran. */
+    plan: text("plan", { mode: "json" }).$type<Plan>().notNull(),
+    /** queued | preparing | building | starting | running | failed | stopping | stopped | crashed */
+    state: text("state").notNull(),
+    error: text("error"),
+    createdByUserId: text("created_by_user_id"),
+    createdAt: ts("created_at").notNull(),
+    startedAt: ts("started_at"),
+    finishedAt: ts("finished_at"),
+  },
+  (t) => [uniqueIndex("deployments_service_number_idx").on(t.serviceId, t.number)],
+);
+
+/** Settings per service; secret values are encrypted with the workspace key (02-domain-model). */
+export const envVars = sqliteTable(
+  "env_vars",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    serviceId: text("service_id").notNull(),
+    key: text("key").notNull(),
+    value: text("value").notNull(),
+    secret: integer("secret", { mode: "boolean" }).notNull(),
+    updatedAt: ts("updated_at").notNull(),
+  },
+  (t) => [uniqueIndex("env_vars_service_key_idx").on(t.serviceId, t.key)],
 );
