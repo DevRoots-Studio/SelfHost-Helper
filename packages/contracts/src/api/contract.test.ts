@@ -2,7 +2,7 @@ import { isContractProcedure } from "@orpc/contract";
 import { describe, expect, it } from "vitest";
 import { contract } from "./contract.js";
 import type { ProcedureMeta } from "./meta.js";
-import { Permission } from "./permissions.js";
+import { Permission } from "../permissions/permissions.js";
 
 function collectProcedures(router: object, path: string[] = []): [string, ProcedureMeta][] {
   return Object.entries(router).flatMap(([key, value]) => {

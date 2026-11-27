@@ -1,9 +1,14 @@
-export * from "./permissions.js";
-export * from "./meta.js";
-export * from "./version.js";
-export * from "./system.js";
-export * from "./auth.js";
-export * from "./contract.js";
-export * from "./local-endpoint.js";
-export * from "./data-dir.js";
-export * from "./team.js";
+// API contract (05-api-and-transport)
+export * from "./api/contract.js";
+export * from "./api/meta.js";
+export * from "./api/version.js";
+export * from "./api/routers/system.js";
+export * from "./api/routers/auth.js";
+export * from "./api/routers/team.js";
+
+// Permissions (ADR-0009)
+export * from "./permissions/permissions.js";
+
+// Platform conventions shared by daemon, client and CLI
+export * from "./platform/data-dir.js";
+export * from "./platform/local-endpoint.js";

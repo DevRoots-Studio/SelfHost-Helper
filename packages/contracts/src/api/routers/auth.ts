@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { base } from "./meta.js";
+import { base } from "../meta.js";
 
 /** Setup codes look like `ABCD-EFGH-JKMN` (Crockford base32, no ambiguous letters). */
 export const SetupCodeSchema = z

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DeviceInfoSchema, SessionOutputSchema, SetupCodeSchema } from "./auth.js";
-import { base } from "./meta.js";
+import { base } from "../meta.js";
 
 /** Permission bitfield on the wire: a decimal string (ADR-0009). */
 export const PermissionBitsSchema = z
