@@ -6,6 +6,9 @@ export * from "./api/routers/system.js";
 export * from "./api/routers/auth.js";
 export * from "./api/routers/team.js";
 
+// Deploy plans produced by detectors (09-detection-pipeline)
+export * from "./deploy/plan.js";
+
 // Permissions (ADR-0009)
 export * from "./permissions/permissions.js";
 
