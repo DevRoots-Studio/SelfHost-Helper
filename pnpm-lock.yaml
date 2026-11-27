@@ -249,6 +249,12 @@ importers:
 
   apps/client-ui:
     dependencies:
+      '@orpc/client':
+        specifier: 1.16.6
+        version: 1.16.6
+      '@orpc/contract':
+        specifier: 1.16.6
+        version: 1.16.6
       '@selfhost/client-sdk':
         specifier: workspace:*
         version: link:../../packages/client-sdk
