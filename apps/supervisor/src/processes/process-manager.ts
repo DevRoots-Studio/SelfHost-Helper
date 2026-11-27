@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import type { ProcessSpec, ProcessState } from "@selfhost/supervisor-protocol";
 import { LogWriter } from "@selfhost/supervisor-protocol";
-import { signalTree } from "./kill-tree.js";
+import { signalTree } from "@selfhost/supervisor-protocol";
 import { CRASH_LOOP, STABLE_AFTER_MS, decideOnExit } from "./restart-policy.js";
 
 /** After a forced kill, how long to wait for the exit before giving up on it. */
