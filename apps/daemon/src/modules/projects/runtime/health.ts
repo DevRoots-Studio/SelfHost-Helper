@@ -1,0 +1,43 @@
+import net from "node:net";
+
+/** Resolves true once something accepts TCP connections on `port` (localhost). */
+export function canConnect(port: number, timeoutMs = 1000): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.connect({ port, host: "127.0.0.1" });
+    const done = (ok: boolean) => {
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.setTimeout(timeoutMs, () => done(false));
+    socket.once("connect", () => done(true));
+    socket.once("error", () => done(false));
+  });
+}
+
+export type StartOutcome = "ready" | "exited" | "timeout" | "cancelled";
+
+/**
+ * Wait for a freshly started app (02-domain-model: starting → running). With a port it must accept
+ * connections; without one (workers) it must simply still be alive after a short settle time.
+ */
+export async function waitUntilReady(opts: {
+  port: number | undefined;
+  /** False once the process has exited/crashed. */
+  isAlive(): Promise<boolean>;
+  timeoutMs: number;
+  signal: AbortSignal;
+  settleMs?: number;
+  pollMs?: number;
+}): Promise<StartOutcome> {
+  const deadline =
+    Date.now() + (opts.port === undefined ? (opts.settleMs ?? 3000) : opts.timeoutMs);
+  const pollMs = opts.pollMs ?? 250;
+  while (Date.now() < deadline) {
+    if (opts.signal.aborted) return "cancelled";
+    if (opts.port !== undefined && (await canConnect(opts.port))) return "ready";
+    if (!(await opts.isAlive())) return "exited";
+    await new Promise((r) => setTimeout(r, pollMs));
+  }
+  if (opts.port === undefined) return (await opts.isAlive()) ? "ready" : "exited";
+  return "timeout";
+}
