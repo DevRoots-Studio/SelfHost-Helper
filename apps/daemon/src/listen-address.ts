@@ -1,21 +1,16 @@
 import os from "node:os";
-import path from "node:path";
+import { localDaemonPipePath } from "@selfhost/contracts";
 
 export type ListenAddress =
   { kind: "pipe"; path: string } | { kind: "tcp"; host: string; port: number };
 
-/**
- * Default local endpoint (ADR-0010): a named pipe on Windows, a unix socket elsewhere,
- * protected by OS permissions. No TCP listener unless explicitly requested.
- */
-export function defaultPipePath(
-  platform: NodeJS.Platform = process.platform,
-  username: string = os.userInfo().username,
-  runtimeDir: string = process.env.XDG_RUNTIME_DIR ?? os.tmpdir(),
-): string {
-  const safeUser = username.replace(/[^A-Za-z0-9_.-]/g, "_");
-  if (platform === "win32") return `\\\\.\\pipe\\selfhost-daemon-${safeUser}`;
-  return path.posix.join(runtimeDir, `selfhost-daemon-${safeUser}.sock`);
+/** Default per-user pipe/socket for this machine (ADR-0010). */
+export function defaultPipePath(): string {
+  return localDaemonPipePath({
+    platform: process.platform,
+    username: os.userInfo().username,
+    runtimeDir: process.env.XDG_RUNTIME_DIR ?? os.tmpdir(),
+  });
 }
 
 /**
