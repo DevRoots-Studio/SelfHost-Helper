@@ -1,0 +1,49 @@
+import { createORPCClient } from "@orpc/client";
+import { RPCLink } from "@orpc/client/message-port";
+import type { BrokerClient } from "@selfhost/client-sdk";
+
+/** Must match apps/client/src/ipc/channels.ts. */
+const BROKER_PORT_MESSAGE = "selfhost:broker-port";
+
+/** The bridge exposed by the Electron preload. */
+interface SelfhostBridge {
+  platform: string;
+  requestBrokerPort(): void;
+}
+
+declare global {
+  interface Window {
+    selfhost?: SelfhostBridge;
+  }
+}
+
+/** True inside the Electron client; false in a plain browser (e.g. `vite dev` without Electron). */
+export const insideClient = (): boolean => typeof window !== "undefined" && !!window.selfhost;
+
+let broker: Promise<BrokerClient> | undefined;
+
+/**
+ * Connect to the main-process connection broker (04-client). The page asks for a MessagePort and
+ * the preload forwards it here; all daemon traffic then flows through that port.
+ */
+export function connectBroker(): Promise<BrokerClient> {
+  broker ??= new Promise<BrokerClient>((resolve, reject) => {
+    const bridge = window.selfhost;
+    if (!bridge) {
+      reject(new Error("SelfHost Helper must be opened from the desktop app"));
+      return;
+    }
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window || event.data !== BROKER_PORT_MESSAGE) return;
+      const [port] = event.ports;
+      if (!port) return;
+      window.removeEventListener("message", onMessage);
+      const link = new RPCLink({ port });
+      port.start();
+      resolve(createORPCClient<BrokerClient>(link));
+    };
+    window.addEventListener("message", onMessage);
+    bridge.requestBrokerPort();
+  });
+  return broker;
+}
