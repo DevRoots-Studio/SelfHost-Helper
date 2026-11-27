@@ -19,6 +19,7 @@
     "@orpc/nest": "1.16.6",
     "@orpc/server": "1.16.6",
     "@selfhost/contracts": "workspace:*",
+    "@selfhost/db": "workspace:*",
     "@selfhost/domain": "workspace:*",
     "@selfhost/plugin-sdk": "workspace:*",
     "fastify": "5.12.8",

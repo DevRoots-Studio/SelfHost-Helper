@@ -301,6 +301,9 @@ importers:
       '@selfhost/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@selfhost/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@selfhost/domain':
         specifier: workspace:*
         version: link:../../packages/domain

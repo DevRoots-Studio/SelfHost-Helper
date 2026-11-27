@@ -1,0 +1,258 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { ORPCError } from "@orpc/server";
+import {
+  OWNER_SETUP_CODE_FILE,
+  parsePermissions,
+  serializePermissions,
+  type SessionOutput,
+  type WhoAmIOutput,
+} from "@selfhost/contracts";
+import { identityQueries, uuidv7, type IdentityQueries, type Store } from "@selfhost/db";
+import { basePermissions } from "@selfhost/domain";
+import { AccessTokens, type Principal } from "./access-tokens.js";
+import { generateSetupCode, generateToken, hashSecret } from "./secrets.js";
+
+export const REFRESH_TOKEN_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+
+export interface AuthServiceOptions {
+  dataDir: string;
+  now?: () => number;
+  log?: (message: string) => void;
+}
+
+export interface DeviceInfo {
+  name: string;
+  platform: string;
+}
+
+/** Every refresh failure looks the same to the caller, so it learns nothing about why. */
+const invalidSession = () =>
+  new ORPCError("UNAUTHORIZED", { message: "Session expired or revoked" });
+
+/**
+ * Device pairing and sessions (ADR-0008, 07-identity-and-permissions).
+ */
+export class AuthService {
+  readonly #q: IdentityQueries;
+  readonly #now: () => number;
+  readonly #log: (message: string) => void;
+  readonly #codeFile: string;
+  readonly accessTokens: AccessTokens;
+  /** Plain setup code while no owner exists; only ever shown locally. */
+  #setupCode: string | null = null;
+  #workspaceId: string | undefined;
+
+  constructor(
+    private readonly store: Store,
+    options: AuthServiceOptions,
+  ) {
+    this.#q = identityQueries(store.t);
+    this.#now = options.now ?? Date.now;
+    this.#log = options.log ?? (() => {});
+    this.#codeFile = path.join(options.dataDir, OWNER_SETUP_CODE_FILE);
+    this.accessTokens = new AccessTokens(this.#now);
+  }
+
+  get workspaceId(): string {
+    if (!this.#workspaceId) throw new Error("AuthService.init() has not run");
+    return this.#workspaceId;
+  }
+
+  /**
+   * Ensure the workspace exists; while it has no owner, issue a fresh one-time setup code
+   * (each start replaces the previous one) and publish it to the console and the data dir.
+   */
+  async init(): Promise<void> {
+    let ws = await this.store.run((db) => this.#q.getWorkspace(db));
+    if (!ws) {
+      const created = { id: uuidv7(), name: os.hostname(), createdAt: this.#now() };
+      await this.store.run((db) => this.#q.createWorkspace(db, created));
+      ws = await this.store.run((db) => this.#q.getWorkspace(db));
+    }
+    this.#workspaceId = ws!.id;
+
+    if (ws!.ownerUserId) {
+      this.#removeCodeFile();
+      return;
+    }
+    const code = generateSetupCode();
+    await this.store.run((db) => this.#q.setSetupCodeHash(db, ws!.id, hashSecret(code)));
+    this.#setupCode = code;
+    fs.mkdirSync(path.dirname(this.#codeFile), { recursive: true });
+    fs.writeFileSync(this.#codeFile, `${code}\n`, { mode: 0o600 });
+    this.#log(`No owner yet. Owner setup code: ${code} (also shown by "selfhost pair")`);
+  }
+
+  setupStatus(): { ownerClaimed: boolean; setupCode: string | null } {
+    return { ownerClaimed: this.#setupCode === null, setupCode: this.#setupCode };
+  }
+
+  async redeemSetup(input: {
+    code: string;
+    displayName: string;
+    device: DeviceInfo;
+  }): Promise<SessionOutput> {
+    const now = this.#now();
+    const userId = uuidv7();
+    const deviceId = uuidv7();
+    const refreshToken = generateToken("refresh");
+
+    const workspaceId = await this.store.tx(async (db) => {
+      const claimed = await this.#q.claimOwnership(db, {
+        setupCodeHash: hashSecret(input.code),
+        userId,
+      });
+      if (!claimed) return undefined;
+      await this.#q.insertUser(db, {
+        id: userId,
+        workspaceId: claimed,
+        displayName: input.displayName,
+        createdAt: now,
+      });
+      await this.#q.insertDevice(db, {
+        id: deviceId,
+        workspaceId: claimed,
+        userId,
+        ...input.device,
+        createdAt: now,
+      });
+      await this.#q.insertRefreshToken(db, {
+        id: uuidv7(),
+        workspaceId: claimed,
+        deviceId,
+        tokenHash: hashSecret(refreshToken),
+        createdAt: now,
+        expiresAt: now + REFRESH_TOKEN_TTL_MS,
+      });
+      await this.#q.appendAudit(db, {
+        id: uuidv7(),
+        workspaceId: claimed,
+        actorUserId: userId,
+        actorDeviceId: deviceId,
+        action: "workspace.owner_claimed",
+        metadata: { device: input.device.name },
+        at: now,
+      });
+      return claimed;
+    });
+
+    if (!workspaceId) {
+      throw new ORPCError("UNAUTHORIZED", { message: "Invalid or already used setup code" });
+    }
+    this.#setupCode = null;
+    this.#removeCodeFile();
+    this.#log(`Owner "${input.displayName}" paired device "${input.device.name}"`);
+    return this.#session({ workspaceId, userId, deviceId }, refreshToken, now);
+  }
+
+  async refresh(refreshToken: string): Promise<SessionOutput> {
+    const now = this.#now();
+    const token = await this.store.run((db) =>
+      this.#q.findRefreshToken(db, hashSecret(refreshToken)),
+    );
+    if (!token) throw invalidSession();
+
+    if (token.rotatedAt !== null) {
+      // An already-used token came back: someone has a copy. Cut the device off (ADR-0008).
+      await this.#revokeForReuse(token.workspaceId, token.userId, token.deviceId, now);
+      throw invalidSession();
+    }
+    if (token.expiresAt <= now || token.deviceRevokedAt !== null || token.userDisabledAt !== null) {
+      throw invalidSession();
+    }
+
+    const next = generateToken("refresh");
+    const rotated = await this.store.tx(async (db) => {
+      if (!(await this.#q.markRotated(db, token.id, now))) return false;
+      await this.#q.insertRefreshToken(db, {
+        id: uuidv7(),
+        workspaceId: token.workspaceId,
+        deviceId: token.deviceId,
+        tokenHash: hashSecret(next),
+        createdAt: now,
+        expiresAt: now + REFRESH_TOKEN_TTL_MS,
+      });
+      await this.#q.touchDevice(db, token.workspaceId, token.deviceId, now);
+      return true;
+    });
+    if (!rotated) {
+      // Lost a race with another use of the same token: also a reuse.
+      await this.#revokeForReuse(token.workspaceId, token.userId, token.deviceId, now);
+      throw invalidSession();
+    }
+    return this.#session(token, next, now);
+  }
+
+  /** Resolve a bearer access token. */
+  authenticate(accessToken: string): Principal | undefined {
+    return this.accessTokens.verify(accessToken);
+  }
+
+  /** Effective workspace permissions of a principal (ADR-0009). Throws if the user is gone. */
+  async permissionsOf(
+    principal: Principal,
+  ): Promise<{ isOwner: boolean; permissions: bigint; displayName: string }> {
+    const [ws, user, roleBits] = await this.store.run(
+      async (db) =>
+        [
+          await this.#q.getWorkspace(db),
+          await this.#q.getUser(db, principal.workspaceId, principal.userId),
+          await this.#q.memberRolePermissions(db, principal.workspaceId, principal.userId),
+        ] as const,
+    );
+    if (!ws || ws.id !== principal.workspaceId || !user || user.disabledAt !== null)
+      throw invalidSession();
+    const isOwner = ws.ownerUserId === principal.userId;
+    const permissions = basePermissions({
+      isOwner,
+      rolePermissions: roleBits.map(parsePermissions),
+    });
+    return { isOwner, permissions, displayName: user.displayName };
+  }
+
+  async whoami(principal: Principal): Promise<WhoAmIOutput> {
+    const { isOwner, permissions, displayName } = await this.permissionsOf(principal);
+    return { ...principal, displayName, isOwner, permissions: serializePermissions(permissions) };
+  }
+
+  async #revokeForReuse(workspaceId: string, userId: string, deviceId: string, now: number) {
+    this.accessTokens.revokeDevice(deviceId);
+    await this.store.tx(async (db) => {
+      await this.#q.revokeDevice(db, workspaceId, deviceId, now);
+      await this.#q.appendAudit(db, {
+        id: uuidv7(),
+        workspaceId,
+        actorUserId: userId,
+        actorDeviceId: deviceId,
+        action: "device.revoked",
+        target: deviceId,
+        metadata: { reason: "refresh_token_reuse" },
+        at: now,
+      });
+    });
+    this.#log(`Device ${deviceId} revoked: a refresh token was used twice`);
+  }
+
+  #session(principal: Principal, refreshToken: string, now: number): SessionOutput {
+    const access = this.accessTokens.issue({
+      workspaceId: principal.workspaceId,
+      userId: principal.userId,
+      deviceId: principal.deviceId,
+    });
+    return {
+      workspaceId: principal.workspaceId,
+      userId: principal.userId,
+      deviceId: principal.deviceId,
+      accessToken: access.token,
+      accessTokenExpiresAt: access.expiresAt,
+      refreshToken,
+      refreshTokenExpiresAt: now + REFRESH_TOKEN_TTL_MS,
+    };
+  }
+
+  #removeCodeFile(): void {
+    fs.rmSync(this.#codeFile, { force: true });
+  }
+}
