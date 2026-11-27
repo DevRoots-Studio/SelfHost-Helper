@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { Permission, parsePermissions, type SessionOutput } from "@selfhost/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { startTestDaemon, type TestDaemon } from "../test-daemon.js";
+import { startTestDaemon, type TestDaemon } from "../../testing/test-daemon.js";
 
 const device = { name: "Laptop", platform: process.platform };
 

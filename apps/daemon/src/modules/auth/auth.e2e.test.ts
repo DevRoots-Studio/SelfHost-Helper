@@ -3,7 +3,7 @@ import path from "node:path";
 import { ORPCError } from "@orpc/server";
 import { OWNER_SETUP_CODE_FILE } from "@selfhost/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { startTestDaemon, type TestDaemon } from "../test-daemon.js";
+import { startTestDaemon, type TestDaemon } from "../../testing/test-daemon.js";
 
 const device = { name: "Laptop", platform: process.platform };
 

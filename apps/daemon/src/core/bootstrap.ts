@@ -2,7 +2,7 @@ import "reflect-metadata";
 import fs from "node:fs";
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
-import { AppModule } from "./app.module.js";
+import { AppModule } from "../app.module.js";
 import type { DaemonConfig } from "./config.js";
 import { acquireDataDirLock, isListening } from "./instance-lock.js";
 import type { ListenAddress } from "./listen-address.js";

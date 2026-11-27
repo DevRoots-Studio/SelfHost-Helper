@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { hasAll, permissionsOf, type Access, type ProcedureMeta } from "@selfhost/contracts";
-import type { Principal } from "../auth/access-tokens.js";
+import type { Principal } from "../modules/auth/access-tokens.js";
 
 /** How the request reached the daemon. Only the per-user pipe/socket counts as local (ADR-0010). */
 export type Transport = "local" | "network";

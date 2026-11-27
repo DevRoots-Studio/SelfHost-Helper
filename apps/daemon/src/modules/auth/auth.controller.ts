@@ -1,7 +1,7 @@
 import { Controller, Inject } from "@nestjs/common";
 import { Implement, implement } from "@orpc/nest";
 import { contract } from "@selfhost/contracts";
-import { requireCaller } from "../gateway/context.js";
+import { requireCaller } from "../../gateway/context.js";
 import { AuthService } from "./auth.service.js";
 
 @Controller()

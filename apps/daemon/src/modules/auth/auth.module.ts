@@ -1,7 +1,7 @@
 import { Logger, Module } from "@nestjs/common";
 import type { Store } from "@selfhost/db";
-import { DAEMON_CONFIG, type DaemonConfig } from "../config.js";
-import { STORE } from "../database/database.module.js";
+import { DAEMON_CONFIG, type DaemonConfig } from "../../core/config.js";
+import { STORE } from "../../database/database.module.js";
 import { AuthController } from "./auth.controller.js";
 import { AuthService } from "./auth.service.js";
 
