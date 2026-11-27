@@ -50,7 +50,12 @@ describe("supervisor server", () => {
     const [reply] = await exchange([
       { type: "hello", reqId: "1", protocolVersion: PROTOCOL_VERSION },
     ]);
-    expect(reply).toMatchObject({ type: "hello", reqId: "1", supervisorVersion: "9.9.9" });
+    expect(reply).toMatchObject({
+      type: "hello",
+      reqId: "1",
+      supervisorVersion: "9.9.9",
+      pid: process.pid,
+    });
   });
 
   it("rejects a mismatched protocol version", async () => {
