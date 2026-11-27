@@ -32,7 +32,7 @@ an interface so it can be faked in tests.
 | **detection** | Run detectors over a source, rank plans | [09](09-detection-pipeline.md) |
 | **deployments** | Deployment state machine; orchestrates driver calls via jobs | |
 | **drivers** | Registry of driver plugins; routing per service | [08](08-execution-and-supervision.md) |
-| **supervisor-link** | Connect/reconcile with `shh-supervisor` | ADR-0013 |
+| **supervisor-link** | Connect/reconcile with `selfhost-supervisor` | ADR-0013 |
 | **runtimes** | Managed runtimes (Node, Python, Java, .NET, Go, …): list/install/uninstall/resolve | Evolved from v0 runtimeService |
 | **toolchain** | Host tool discovery, capability map, managed tools, safe tool execution | ADR-0015 |
 | **git** | Clone/pull/status/diff/stage/commit/push/branches/remotes; uses `git` CLI via toolchain | from v0 gitService |

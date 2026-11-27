@@ -6,10 +6,10 @@ Monorepo: pnpm workspaces + Turborepo, TypeScript strict (ADR-0005).
 selfhost-helper/
 ├─ apps/
 │  ├─ daemon/            NestJS daemon (the engine)
-│  ├─ supervisor/        shh-supervisor: owns native app processes (ADR-0013)
+│  ├─ supervisor/        selfhost-supervisor: owns native app processes (ADR-0013)
 │  ├─ client/            Electron shell (main + preload)
 │  ├─ client-ui/         TanStack Start SPA rendered inside the client
-│  └─ cli/               `shh` command-line tool (pairing, status, server admin)
+│  └─ cli/               `selfhost` command-line tool (pairing, status, server admin)
 ├─ packages/
 │  ├─ contracts/         oRPC contracts, Zod schemas, domain events, permission registry,
 │  │                     telemetry event catalogue, error codes — shared by everyone
@@ -30,7 +30,7 @@ selfhost-helper/
 │  │  ├─ native/  docker/  kubernetes/
 │  └─ providers/
 │     ├─ cloudflare-tunnel/  tailscale/  github/  git-generic/
-│     ├─ domains-caddy/      (proposed, see open questions)
+│     ├─ domains-caddy/      (ADR-0025)
 │     ├─ exporters-otlp/  exporters-prometheus/
 │     └─ notifications/      (email, webhook, Discord, …)
 ├─ samples/              Sample apps used by onboarding and as E2E fixtures (ADR-0021)

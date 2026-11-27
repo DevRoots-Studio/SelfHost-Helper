@@ -11,7 +11,7 @@ team must be individually revocable.
 ## Decision
 
 - **Bootstrap:** on first start the daemon generates a one-time **owner setup code** (printed to its console/log, shown by
-  `shh pair`, and shown automatically to a client connecting over the local pipe). Redeeming it creates the owner account
+  `selfhost pair`, and shown automatically to a client connecting over the local pipe). Redeeming it creates the owner account
   and pairs that device.
 - **Invites:** owners/admins create invitations (single-use code or link, expiring, carrying the roles to grant).
   Redeeming creates the member's account on that daemon and pairs their device.
@@ -27,7 +27,7 @@ team must be individually revocable.
 ## Consequences
 
 - No password database to leak; possession of a paired device is the credential.
-- Lost device = revoke from another device; a daemon-side recovery command (`shh owner reset`) requires shell access to the host.
+- Lost device = revoke from another device; a daemon-side recovery command (`selfhost owner reset`) requires shell access to the host.
 
 ## Alternatives considered
 

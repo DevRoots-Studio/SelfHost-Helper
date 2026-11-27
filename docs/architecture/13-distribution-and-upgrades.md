@@ -8,7 +8,7 @@
 | **Daemon standalone** | Linux x64/arm64 (primary), Windows, macOS | Single executable (Node SEA or packaged) + native addons; tarball/zip |
 | **Daemon container** | linux/amd64, linux/arm64 | `ghcr.io/devroots-studio/selfhost-helper-daemon` |
 | **Install script** | Linux, macOS | `curl -fsSL … | sh` → installs daemon as system service, prints pairing info |
-| **CLI** (`shh`) | all | Bundled with daemon; also standalone |
+| **CLI** (`selfhost`) | all | Bundled with daemon; also standalone |
 
 All releases ship SHA-256 checksums, SBOM, and GitHub provenance attestations (ADR-0018).
 
@@ -25,7 +25,7 @@ All releases ship SHA-256 checksums, SBOM, and GitHub provenance attestations (A
 - **Client:** `electron-updater` (Windows, Linux AppImage); custom download-and-replace flow on macOS (unsigned).
 - **Bundled daemon:** updated by the client after the client updates: start new daemon → it reconnects to the supervisor →
   old daemon exits. Apps keep running (ADR-0013).
-- **Server daemon:** `shh update` (binary), `docker pull` + restart (container), or package manager. The client shows
+- **Server daemon:** `selfhost update` (binary), `docker pull` + restart (container), or package manager. The client shows
   "update available" for remote daemons to users with `DAEMON_UPDATE`.
 - **Compatibility:** client supports daemon API current + previous major (see [05](05-api-and-transport.md)).
 - Channels: `stable`, `beta`, `v0` (legacy maintenance).

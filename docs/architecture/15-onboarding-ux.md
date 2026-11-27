@@ -49,4 +49,4 @@ Each sample has an in-app guided "quest" (checklist of small tasks) and doubles 
 - **Contextual tips** on first visit of each screen (dismissible, tracked per user).
 - **Command palette** (Ctrl/Cmd+K) for power users.
 - **Accessibility:** keyboard navigation, focus states, color-blind-safe status colors, reduced motion setting.
-- **i18n-ready** from day one (string catalogs), English first.
+- **English only** (UI strings still kept in one place per feature, not scattered in components).

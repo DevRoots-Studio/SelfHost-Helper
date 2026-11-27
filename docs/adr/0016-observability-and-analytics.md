@@ -26,7 +26,7 @@ Two different audiences need observability:
 - Used for product analytics, error tracking and feature-health signals for the client and the daemon.
 - **Privacy rules (non-negotiable):**
   - Asked at onboarding; can be changed anytime. Daemon telemetry follows its owner's setting.
-  - `DO_NOT_TRACK=1` and `SHH_TELEMETRY=0` disable it unconditionally.
+  - `DO_NOT_TRACK=1` and `SELFHOST_TELEMETRY=0` disable it unconditionally.
   - Anonymous install ID only. **Never** send: file paths, project names, repo URLs, env vars, logs, IPs (IP capture
     disabled), hostnames, usernames.
   - Every event is defined in a typed **event catalogue** in `packages/contracts`; sending an undeclared event is

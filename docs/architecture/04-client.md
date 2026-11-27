@@ -60,7 +60,7 @@ interface DaemonConnection {
 
 - **Local:** detected automatically through the local pipe; first connection redeems the owner setup code silently.
 - **Remote (owner):** enter address → client shows the certificate fingerprint → user confirms it matches the one printed
-  by `shh pair` on the server (or scans a QR) → redeem setup code.
+  by `selfhost pair` on the server (or scans a QR) → redeem setup code.
 - **Remote (member):** open an invite link / paste invite code → same pinning flow.
 
 ## Local daemon management

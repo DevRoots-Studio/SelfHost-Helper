@@ -40,7 +40,7 @@ server operators.
 ## B. Maintainer analytics — PostHog
 
 - **Client** and **daemon** both report through a `telemetry` module using a typed event catalogue in `contracts`.
-- Consent: asked during onboarding; daemon follows its owner's choice; `DO_NOT_TRACK=1` / `SHH_TELEMETRY=0` always win.
+- Consent: asked during onboarding; daemon follows its owner's choice; `DO_NOT_TRACK=1` / `SELFHOST_TELEMETRY=0` always win.
 - Anonymous install ID (random UUID per client install / per daemon); no person profiles; IP capture disabled.
 - **Allowed** data: app/daemon version, OS/arch, driver used, detector id + success/failure, feature used, durations,
   error codes, scrubbed stack traces.
