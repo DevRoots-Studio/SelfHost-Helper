@@ -42,4 +42,8 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0027](0027-one-click-databases-docker-only.md) | One-click databases for user projects (Docker only in V1) | Accepted |
 | [0028](0028-log-storage-compressed-segments.md) | App logs stored as compressed segment files | Accepted |
 | [0029](0029-single-window-single-instance-client.md) | Single-window, single-instance client | Accepted |
-| [0030](0030-resource-limits.md) | Per-service CPU/memory limits: hard where possible, enforced elsewhere | Proposed |
+| [0030](0030-resource-limits.md) | Resource limits only for containerized services; accurate metrics everywhere | Accepted |
+| [0031](0031-license-polyform-shield.md) | License V1 under PolyForm Shield 1.0.0 | Accepted |
+| [0032](0032-daemon-packaging-and-integrity.md) | Daemon shipped as a compiled folder with a signed integrity manifest | Accepted |
+| [0033](0033-sample-apps-distribution.md) | Sample apps live in the monorepo and ship as standalone archives | Accepted |
+| [0034](0034-push-to-deploy.md) | Push-to-deploy via `git ls-remote` polling, with optional webhooks | Accepted |
