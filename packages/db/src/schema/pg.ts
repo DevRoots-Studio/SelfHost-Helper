@@ -4,6 +4,7 @@
  */
 import {
   bigint,
+  boolean,
   index,
   integer,
   jsonb,
@@ -12,6 +13,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { Plan, ServiceSource } from "@selfhost/contracts";
 
 const ts = (name: string) => bigint(name, { mode: "number" });
 
@@ -122,4 +124,75 @@ export const auditEvents = pgTable(
     at: ts("at").notNull(),
   },
   (t) => [index("audit_events_workspace_at_idx").on(t.workspaceId, t.at)],
+);
+
+export const projects = pgTable(
+  "projects",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    description: text("description"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: ts("created_at").notNull(),
+    updatedAt: ts("updated_at").notNull(),
+  },
+  (t) => [uniqueIndex("projects_workspace_slug_idx").on(t.workspaceId, t.slug)],
+);
+
+export const services = pgTable(
+  "services",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    projectId: text("project_id").notNull(),
+    name: text("name").notNull(),
+    kind: text("kind").notNull(),
+    driver: text("driver").notNull(),
+    source: jsonb("source").$type<ServiceSource>().notNull(),
+    plan: jsonb("plan").$type<Plan>(),
+    restartPolicy: text("restart_policy").notNull(),
+    autoStart: boolean("auto_start").notNull(),
+    port: integer("port"),
+    createdAt: ts("created_at").notNull(),
+    updatedAt: ts("updated_at").notNull(),
+  },
+  (t) => [
+    index("services_project_idx").on(t.workspaceId, t.projectId),
+    uniqueIndex("services_port_idx").on(t.port),
+  ],
+);
+
+export const deployments = pgTable(
+  "deployments",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    serviceId: text("service_id").notNull(),
+    number: integer("number").notNull(),
+    trigger: text("trigger").notNull(),
+    plan: jsonb("plan").$type<Plan>().notNull(),
+    state: text("state").notNull(),
+    error: text("error"),
+    createdByUserId: text("created_by_user_id"),
+    createdAt: ts("created_at").notNull(),
+    startedAt: ts("started_at"),
+    finishedAt: ts("finished_at"),
+  },
+  (t) => [uniqueIndex("deployments_service_number_idx").on(t.serviceId, t.number)],
+);
+
+export const envVars = pgTable(
+  "env_vars",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    serviceId: text("service_id").notNull(),
+    key: text("key").notNull(),
+    value: text("value").notNull(),
+    secret: boolean("secret").notNull(),
+    updatedAt: ts("updated_at").notNull(),
+  },
+  (t) => [uniqueIndex("env_vars_service_key_idx").on(t.serviceId, t.key)],
 );
