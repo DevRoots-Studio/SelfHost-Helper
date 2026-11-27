@@ -64,6 +64,8 @@ export const SupervisorMessageSchema = z.discriminatedUnion("type", [
     reqId: z.string(),
     protocolVersion: z.number().int(),
     supervisorVersion: z.string(),
+    /** So the daemon can show (and tests can stop) the exact supervisor process. */
+    pid: z.number().int().optional(),
     processes: z.array(ProcessStateSchema),
   }),
   z.object({ type: z.literal("ok"), reqId: z.string() }),

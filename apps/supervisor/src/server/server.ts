@@ -50,6 +50,7 @@ export async function startSupervisorServer(
           reqId: msg.reqId,
           protocolVersion: PROTOCOL_VERSION,
           supervisorVersion: version,
+          pid: process.pid,
           processes: processes.list(),
         };
       case "list":
