@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -62,24 +63,58 @@ describe("supervisor server", () => {
     expect(reply).toMatchObject({ type: "list", processes: [] });
   });
 
-  it("reports start as not implemented yet", async () => {
-    const [reply] = await exchange([
-      {
-        type: "start",
-        reqId: "4",
-        spec: {
-          id: "x",
-          command: "node",
-          args: [],
-          cwd: ".",
-          env: {},
-          restartPolicy: "never",
-          logDir: ".",
-          pty: false,
-        },
-      },
-    ]);
-    expect(reply).toMatchObject({ type: "error", code: "NOT_IMPLEMENTED" });
+  it("starts a process, pushes its state changes and stops it", async () => {
+    const socket = net.connect(pipePath);
+    const received: SupervisorMessage[] = [];
+    readline
+      .createInterface({ input: socket })
+      .on("line", (line) => received.push(decodeSupervisorMessage(line)));
+    const waitFor = async (pred: (m: SupervisorMessage) => boolean) => {
+      for (let i = 0; i < 200; i++) {
+        const hit = received.find(pred);
+        if (hit) return hit;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      throw new Error(`Timed out; got ${JSON.stringify(received)}`);
+    };
+    const logDir = fs.mkdtempSync(path.join(os.tmpdir(), "selfhost-sup-logs-"));
+    const send = (m: DaemonMessage) => socket.write(encodeMessage(m));
+
+    const spec = {
+      id: "app",
+      command: process.execPath,
+      args: ["-e", "setInterval(() => {}, 1000)"],
+      cwd: logDir,
+      env: { ...process.env } as Record<string, string>,
+      restartPolicy: "always" as const,
+      logDir,
+      pty: false,
+    };
+    send({ type: "start", reqId: "4", spec });
+    expect(await waitFor((m) => "reqId" in m && m.reqId === "4")).toMatchObject({ type: "ok" });
+    await waitFor((m) => m.type === "state" && m.process.state === "running");
+
+    send({ type: "start", reqId: "5", spec });
+    expect(await waitFor((m) => "reqId" in m && m.reqId === "5")).toMatchObject({
+      type: "error",
+      code: "ALREADY_RUNNING",
+    });
+    send({ type: "list", reqId: "6" });
+    expect(await waitFor((m) => "reqId" in m && m.reqId === "6")).toMatchObject({
+      processes: [{ id: "app", state: "running" }],
+    });
+
+    send({ type: "stop", reqId: "7", id: "app", graceMs: 1000 });
+    expect(await waitFor((m) => "reqId" in m && m.reqId === "7")).toMatchObject({ type: "ok" });
+    expect(received.some((m) => m.type === "state" && m.process.state === "exited")).toBe(true);
+
+    send({ type: "stop", reqId: "8", id: "missing", graceMs: 0 });
+    expect(await waitFor((m) => "reqId" in m && m.reqId === "8")).toMatchObject({
+      type: "error",
+      code: "NOT_FOUND",
+    });
+    socket.end();
+    fs.rmSync(logDir, { recursive: true, force: true });
   });
 
   it("answers malformed input with an error instead of crashing", async () => {

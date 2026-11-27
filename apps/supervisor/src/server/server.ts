@@ -6,25 +6,35 @@ import {
   decodeDaemonMessage,
   encodeMessage,
   type DaemonMessage,
-  type ProcessState,
   type SupervisorMessage,
 } from "@selfhost/supervisor-protocol";
+import { ProcessError, ProcessManager } from "../processes/process-manager.js";
 
 export interface SupervisorServer {
-  close(): Promise<void>;
+  readonly processes: ProcessManager;
+  /** Stop listening. App processes keep running unless `stopApps` is set. */
+  close(opts?: { stopApps?: boolean; graceMs?: number }): Promise<void>;
 }
 
 /**
- * Skeleton supervisor (ADR-0013): speaks the protocol and reports its (empty) process table.
- * Spawning/stopping processes arrives with the native driver.
+ * The supervisor's protocol endpoint (ADR-0013). Requests get a reply with the same `reqId`;
+ * process state changes are pushed to every connected daemon as `state` events.
  */
 export async function startSupervisorServer(
   pipePath: string,
   version: string,
 ): Promise<SupervisorServer> {
-  const processes = new Map<string, ProcessState>();
+  const sockets = new Set<net.Socket>();
+  const send = (socket: net.Socket, message: SupervisorMessage) => {
+    if (!socket.destroyed) socket.write(encodeMessage(message));
+  };
+  const processes = new ProcessManager({
+    onState: (process) => {
+      for (const socket of sockets) send(socket, { type: "state", process });
+    },
+  });
 
-  const handle = (msg: DaemonMessage): SupervisorMessage | undefined => {
+  const handle = async (msg: DaemonMessage): Promise<SupervisorMessage | undefined> => {
     switch (msg.type) {
       case "hello":
         if (msg.protocolVersion !== PROTOCOL_VERSION) {
@@ -40,35 +50,50 @@ export async function startSupervisorServer(
           reqId: msg.reqId,
           protocolVersion: PROTOCOL_VERSION,
           supervisorVersion: version,
-          processes: [...processes.values()],
+          processes: processes.list(),
         };
       case "list":
-        return { type: "list", reqId: msg.reqId, processes: [...processes.values()] };
+        return { type: "list", reqId: msg.reqId, processes: processes.list() };
       case "start":
+        processes.start(msg.spec);
+        return { type: "ok", reqId: msg.reqId };
       case "stop":
-        return {
-          type: "error",
-          reqId: msg.reqId,
-          code: "NOT_IMPLEMENTED",
-          message: "Process management arrives with the native driver",
-        };
+        await processes.stop(msg.id, msg.graceMs);
+        return { type: "ok", reqId: msg.reqId };
       case "stdin":
+        processes.write(msg.id, msg.data);
         return undefined;
     }
   };
 
   const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+    socket.on("error", () => socket.destroy());
     const lines = readline.createInterface({ input: socket });
     lines.on("line", (line) => {
-      let reply: SupervisorMessage | undefined;
+      let msg: DaemonMessage;
       try {
-        reply = handle(decodeDaemonMessage(line));
+        msg = decodeDaemonMessage(line);
       } catch {
-        reply = { type: "error", reqId: "", code: "BAD_MESSAGE", message: "Malformed message" };
+        send(socket, {
+          type: "error",
+          reqId: "",
+          code: "BAD_MESSAGE",
+          message: "Malformed message",
+        });
+        return;
       }
-      if (reply) socket.write(encodeMessage(reply));
+      handle(msg).then(
+        (reply) => reply && send(socket, reply),
+        (error: unknown) => {
+          if (!("reqId" in msg)) return;
+          const code = error instanceof ProcessError ? error.code : "INTERNAL";
+          const message = error instanceof Error ? error.message : String(error);
+          send(socket, { type: "error", reqId: msg.reqId, code, message });
+        },
+      );
     });
-    socket.on("error", () => socket.destroy());
   });
 
   if (process.platform !== "win32" && fs.existsSync(pipePath)) fs.rmSync(pipePath);
@@ -79,6 +104,11 @@ export async function startSupervisorServer(
   if (process.platform !== "win32") fs.chmodSync(pipePath, 0o600);
 
   return {
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    processes,
+    close: async ({ stopApps = false, graceMs = 10_000 } = {}) => {
+      if (stopApps) await processes.shutdown(graceMs);
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
   };
 }
