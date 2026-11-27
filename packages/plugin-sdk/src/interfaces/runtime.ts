@@ -28,6 +28,12 @@ export interface RuntimeOptions {
 
 /** Provided by the daemon's toolchain module; drivers ask it for a plan's runtime. */
 export interface RuntimeProvider {
-  /** `undefined` runtime = plain commands from PATH (e.g. a custom command). */
-  ensure(runtime: PlanRuntime | undefined, opts: RuntimeOptions): Promise<RuntimeEnvironment>;
+  /**
+   * `undefined` runtime = plain commands from PATH (e.g. a custom command). `packageManager` is
+   * the plan's pinned one ("pnpm@9.12.0"), used when a step runs it.
+   */
+  ensure(
+    runtime: PlanRuntime | undefined,
+    opts: RuntimeOptions & { packageManager?: string },
+  ): Promise<RuntimeEnvironment>;
 }
