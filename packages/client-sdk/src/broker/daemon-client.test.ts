@@ -1,36 +1,45 @@
-import { ORPCError, createRouterClient, implement } from "@orpc/server";
-import { describe, expect, it } from "vitest";
+import { MessageChannel } from "node:worker_threads";
+import { createORPCClient } from "@orpc/client";
+import { RPCLink } from "@orpc/client/message-port";
+import { ORPCError, implement } from "@orpc/server";
+import { RPCHandler } from "@orpc/server/message-port";
+import { afterAll, describe, expect, it } from "vitest";
 import { brokerContract } from "./contract.js";
-import { createBrokeredDaemonClient } from "./daemon-client.js";
+import { createBrokeredDaemonClient, type BrokerClient } from "./daemon-client.js";
 
 const calls: unknown[] = [];
 
 const os = implement(brokerContract);
-const broker = createRouterClient(
-  os.router({
-    connections: {
-      list: os.connections.list.handler(() => []),
-      remove: os.connections.remove.handler(({ input }) => input),
-    },
-    local: {
-      status: os.local.status.handler(() => ({
-        running: false,
-        daemonVersion: null,
-        ownerClaimed: null,
-        connectionId: null,
-      })),
-      claim: os.local.claim.handler(() => {
-        throw new ORPCError("NOT_IMPLEMENTED");
-      }),
-    },
-    call: os.call.handler(({ input }) => {
-      calls.push(input);
-      if (input.path.join(".") === "audit.list")
-        throw new ORPCError("FORBIDDEN", { message: "nope" });
-      return { echoed: input.input };
+const router = os.router({
+  connections: {
+    list: os.connections.list.handler(() => []),
+    remove: os.connections.remove.handler(({ input }) => input),
+  },
+  local: {
+    status: os.local.status.handler(() => ({
+      running: false,
+      daemonVersion: null,
+      ownerClaimed: null,
+      connectionId: null,
+    })),
+    claim: os.local.claim.handler(() => {
+      throw new ORPCError("NOT_IMPLEMENTED");
     }),
+  },
+  call: os.call.handler(({ input }) => {
+    calls.push(input);
+    if (input.path.join(".") === "audit.list")
+      throw new ORPCError("FORBIDDEN", { message: "nope" });
+    return { echoed: input.input };
   }),
-);
+});
+
+// A real MessagePort with the same handler/link as the Electron app, so serialization is covered.
+const { port1, port2 } = new MessageChannel();
+new RPCHandler(router).upgrade(port1 as never);
+port1.start();
+const broker = createORPCClient<BrokerClient>(new RPCLink({ port: port2 as never }));
+port2.start();
 
 describe("createBrokeredDaemonClient", () => {
   const daemon = createBrokeredDaemonClient(broker, "conn-1");
@@ -45,10 +54,19 @@ describe("createBrokeredDaemonClient", () => {
     });
   });
 
+  it("forwards procedures without input", async () => {
+    await daemon.auth.whoami();
+    expect(calls.at(-1)).toEqual({ connectionId: "conn-1", path: ["auth", "whoami"] });
+  });
+
   it("passes daemon errors through unchanged", async () => {
     await expect(daemon.audit.list({})).rejects.toMatchObject({
       code: "FORBIDDEN",
       message: "nope",
     });
   });
+});
+
+afterAll(() => {
+  port1.close();
 });

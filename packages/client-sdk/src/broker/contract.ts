@@ -66,7 +66,8 @@ export const brokerContract = {
       z.object({
         connectionId: Id,
         path: z.array(z.string().min(1).max(40)).min(1).max(4),
-        input: z.unknown(),
+        /** Optional: procedures without input send none (undefined is dropped on the wire). */
+        input: z.unknown().optional(),
       }),
     )
     .output(z.unknown()),
