@@ -498,6 +498,25 @@ importers:
         specifier: workspace:*
         version: link:../../../packages/config
 
+  plugins/drivers/native:
+    dependencies:
+      '@selfhost/domain':
+        specifier: workspace:*
+        version: link:../../../packages/domain
+      '@selfhost/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../../packages/plugin-sdk
+      '@selfhost/supervisor-protocol':
+        specifier: workspace:*
+        version: link:../../../packages/supervisor-protocol
+    devDependencies:
+      '@selfhost/config':
+        specifier: workspace:*
+        version: link:../../../packages/config
+      '@selfhost/supervisor':
+        specifier: workspace:*
+        version: link:../../../apps/supervisor
+
 packages:
 
   '@babel/code-frame@7.29.7':

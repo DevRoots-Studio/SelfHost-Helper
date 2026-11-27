@@ -1,0 +1,30 @@
+{
+  "name": "@selfhost/driver-native",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Driver plugin: runs apps as native processes under selfhost-supervisor (ADR-0012, ADR-0013)",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@selfhost/domain": "workspace:*",
+    "@selfhost/plugin-sdk": "workspace:*",
+    "@selfhost/supervisor-protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@selfhost/config": "workspace:*",
+    "@selfhost/supervisor": "workspace:*"
+  }
+}
