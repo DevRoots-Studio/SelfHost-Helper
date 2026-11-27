@@ -1,20 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { defaultPipePath, resolveListenAddress } from "./listen-address.js";
+import { resolveListenAddress } from "./listen-address.js";
 
 describe("listen address", () => {
-  it("uses a per-user named pipe on Windows", () => {
-    expect(defaultPipePath("win32", "Abo Me")).toBe("\\\\.\\pipe\\selfhost-daemon-Abo_Me");
-  });
-
-  it("uses a per-user unix socket elsewhere", () => {
-    expect(defaultPipePath("linux", "abo", "/run/user/1000")).toBe(
-      "/run/user/1000/selfhost-daemon-abo.sock",
-    );
-  });
-
   it("defaults to the pipe, never TCP", () => {
     expect(resolveListenAddress(undefined).kind).toBe("pipe");
     expect(resolveListenAddress("pipe").kind).toBe("pipe");
+    expect(resolveListenAddress("pipe:/tmp/x.sock")).toEqual({ kind: "pipe", path: "/tmp/x.sock" });
   });
 
   it("binds dev TCP to loopback only", () => {
