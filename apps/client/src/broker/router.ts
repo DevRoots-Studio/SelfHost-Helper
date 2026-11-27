@@ -1,0 +1,19 @@
+import { implement } from "@orpc/server";
+import { brokerContract } from "@selfhost/client-sdk";
+import type { Broker } from "./broker.js";
+
+/** Serves the broker contract to the renderer over its MessagePort (04-client). */
+export function createBrokerRouter(broker: Broker) {
+  const os = implement(brokerContract);
+  return os.router({
+    connections: {
+      list: os.connections.list.handler(() => broker.list()),
+      remove: os.connections.remove.handler(({ input }) => broker.remove(input.id)),
+    },
+    local: {
+      status: os.local.status.handler(() => broker.localStatus()),
+      claim: os.local.claim.handler(({ input }) => broker.claimLocal(input)),
+    },
+    call: os.call.handler(({ input }) => broker.call(input.connectionId, input.path, input.input)),
+  });
+}
