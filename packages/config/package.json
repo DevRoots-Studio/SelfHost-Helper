@@ -1,0 +1,17 @@
+{
+  "name": "@selfhost/config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared TypeScript and ESLint configuration",
+  "exports": {
+    "./eslint": "./eslint.js",
+    "./tsconfig/base.json": "./tsconfig/base.json",
+    "./tsconfig/node.json": "./tsconfig/node.json",
+    "./tsconfig/react.json": "./tsconfig/react.json"
+  },
+  "peerDependencies": {
+    "@eslint/js": "*",
+    "typescript-eslint": "*"
+  }
+}

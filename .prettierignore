@@ -1,0 +1,10 @@
+node_modules
+dist
+.turbo
+pnpm-lock.yaml
+LICENSE.md
+docs/adr/*.md
+docs/architecture/*.md
+**/routeTree.gen.ts
+/electron
+/MyToDo.md
