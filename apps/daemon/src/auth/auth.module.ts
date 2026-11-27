@@ -1,0 +1,27 @@
+import { Logger, Module } from "@nestjs/common";
+import type { Store } from "@selfhost/db";
+import { DAEMON_CONFIG, type DaemonConfig } from "../config.js";
+import { STORE } from "../database/database.module.js";
+import { AuthController } from "./auth.controller.js";
+import { AuthService } from "./auth.service.js";
+
+@Module({
+  providers: [
+    {
+      provide: AuthService,
+      inject: [STORE, DAEMON_CONFIG],
+      useFactory: async (store: Store, config: DaemonConfig) => {
+        const logger = new Logger("Auth");
+        const auth = new AuthService(store, {
+          dataDir: config.dataDir,
+          log: (message) => logger.log(message),
+        });
+        await auth.init();
+        return auth;
+      },
+    },
+  ],
+  controllers: [AuthController],
+  exports: [AuthService],
+})
+export class AuthModule {}
