@@ -1,0 +1,139 @@
+import type { Plan } from "@selfhost/contracts";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createStore, type Store } from "../core/store.js";
+import { TEST_DIALECTS } from "../testing/dialects.js";
+import { projectQueries, type ProjectQueries, type ServiceRow } from "./projects.js";
+
+const plan: Plan = {
+  detector: "node",
+  confidence: 0.9,
+  install: [{ command: "npm", args: ["ci"] }],
+  build: [],
+  start: { command: "npm", args: ["start"] },
+  workdir: ".",
+  ports: [{ name: "web", protocol: "http" }],
+  env: [],
+  notes: [],
+};
+
+describe.each(TEST_DIALECTS)("project queries (%s)", (_name, open) => {
+  let store: Store;
+  let q: ProjectQueries;
+  const ws = "ws-1";
+
+  beforeEach(async () => {
+    store = createStore(await open());
+    q = projectQueries(store.t);
+  });
+  afterEach(() => store.close());
+
+  const project = (id: string, workspaceId = ws) => ({
+    id,
+    workspaceId,
+    name: `Project ${id}`,
+    slug: id,
+    description: null,
+    sortOrder: 0,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  const service = (id: string, projectId: string, port: number | null): ServiceRow => ({
+    id,
+    workspaceId: ws,
+    projectId,
+    name: "web",
+    kind: "web",
+    driver: "native",
+    source: { type: "localPath", path: "/srv/app" },
+    plan,
+    restartPolicy: "on-failure",
+    autoStart: true,
+    port,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+
+  it("stores projects and services with JSON and boolean columns intact", async () => {
+    await store.run((db) => q.insertProject(db, project("p1")));
+    await store.run((db) => q.insertProject(db, project("p2", "ws-2")));
+    await store.run((db) => q.insertService(db, service("s1", "p1", 41000)));
+
+    expect((await store.run((db) => q.listProjects(db, ws))).map((p) => p.id)).toEqual(["p1"]);
+    expect(await store.run((db) => q.slugExists(db, ws, "p1"))).toBe(true);
+    expect(await store.run((db) => q.slugExists(db, ws, "p2"))).toBe(false);
+    expect(await store.run((db) => q.getService(db, ws, "s1"))).toEqual(service("s1", "p1", 41000));
+    expect(await store.run((db) => q.getService(db, "ws-2", "s1"))).toBeUndefined();
+    expect(await store.run((db) => q.allocatedPorts(db))).toEqual([41000]);
+  });
+
+  it("refuses to give the same host port to two services", async () => {
+    await store.run((db) => q.insertProject(db, project("p1")));
+    await store.run((db) => q.insertService(db, service("s1", "p1", 41000)));
+    await expect(
+      store.run((db) => q.insertService(db, service("s2", "p1", 41000))),
+    ).rejects.toThrow();
+    // Services without a port don't collide.
+    await store.run((db) => q.insertService(db, service("s3", "p1", null)));
+    await store.run((db) => q.insertService(db, service("s4", "p1", null)));
+  });
+
+  it("numbers deployments per service and finds them by state", async () => {
+    await store.run((db) => q.insertProject(db, project("p1")));
+    await store.run((db) => q.insertService(db, service("s1", "p1", null)));
+    for (const id of ["d1", "d2"]) {
+      const number = await store.run((db) => q.nextDeploymentNumber(db, ws, "s1"));
+      await store.run((db) =>
+        q.insertDeployment(db, {
+          id,
+          workspaceId: ws,
+          serviceId: "s1",
+          number,
+          trigger: "manual",
+          plan,
+          state: "queued",
+          error: null,
+          createdByUserId: null,
+          createdAt: number,
+          startedAt: null,
+          finishedAt: null,
+        }),
+      );
+    }
+    await store.run((db) => q.updateDeployment(db, ws, "d1", { state: "stopped", finishedAt: 5 }));
+    const list = await store.run((db) => q.listDeployments(db, ws, "s1"));
+    expect(list.map((d) => [d.id, d.number, d.state])).toEqual([
+      ["d2", 2, "queued"],
+      ["d1", 1, "stopped"],
+    ]);
+    expect(list[1]?.plan).toEqual(plan);
+    const live = await store.run((db) => q.deploymentsInState(db, ws, ["queued", "running"]));
+    expect(live.map((d) => d.id)).toEqual(["d2"]);
+  });
+
+  it("replaces settings and deletes a project with everything in it", async () => {
+    await store.run((db) => q.insertProject(db, project("p1")));
+    await store.run((db) => q.insertService(db, service("s1", "p1", 41000)));
+    const env = (key: string, secret = false) => ({
+      id: `e-${key}`,
+      workspaceId: ws,
+      serviceId: "s1",
+      key,
+      value: "v",
+      secret,
+      updatedAt: 1,
+    });
+    await store.tx((db) => q.replaceEnv(db, ws, "s1", [env("B"), env("A", true)]));
+    await store.tx((db) => q.replaceEnv(db, ws, "s1", [env("C"), env("A", true)]));
+    expect(
+      (await store.run((db) => q.listEnv(db, ws, "s1"))).map((e) => [e.key, e.secret]),
+    ).toEqual([
+      ["A", true],
+      ["C", false],
+    ]);
+
+    await store.tx((db) => q.deleteProject(db, ws, "p1"));
+    expect(await store.run((db) => q.listServices(db, ws))).toEqual([]);
+    expect(await store.run((db) => q.listEnv(db, ws, "s1"))).toEqual([]);
+    expect(await store.run((db) => q.allocatedPorts(db))).toEqual([]);
+  });
+});

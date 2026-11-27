@@ -10,3 +10,4 @@ export * from "./core/ids.js";
 // Workspace-scoped queries
 export * from "./queries/identity.js";
 export * from "./queries/team.js";
+export * from "./queries/projects.js";
