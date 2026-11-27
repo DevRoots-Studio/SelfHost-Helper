@@ -159,6 +159,25 @@ describe("NodeRuntimeProvider", () => {
     await expect(
       fresh.ensure({ name: "node", version: "41", source: "managed" }, silent),
     ).rejects.toThrow(/Node 41 isn't available/);
+
+    // No version asked for: any supported LTS on hand will do, but not an odd/old one.
+    const lts = provider(path.join(tmp, "data-empty"), {
+      fetch: () => Promise.reject(new Error("offline")),
+      systemNode: { executable: process.execPath, version: "24.3.0" },
+    });
+    const flexible = { name: "node", version: "26", source: "managed", flexible: true } as const;
+    expect(await lts.ensure(flexible, silent)).toMatchObject({
+      version: "24.3.0",
+      source: "system",
+    });
+    await expect(lts.ensure({ ...flexible, flexible: false }, silent)).rejects.toThrow(
+      /Node 26 isn't available/,
+    );
+    const odd = provider(path.join(tmp, "data-empty"), {
+      fetch: () => Promise.reject(new Error("offline")),
+      systemNode: { executable: process.execPath, version: "25.1.0" },
+    });
+    await expect(odd.ensure(flexible, silent)).rejects.toThrow(/Node 26 isn't available/);
   });
 
   it("rejects runtimes it doesn't manage", async () => {

@@ -107,6 +107,13 @@ describe("node detector", () => {
     expect(detection).toMatchObject({ confidence: 0.95, specificity: 2 });
     expect(detection?.plan.start).toEqual({ command: "node", args: ["src/server.js"] });
     expect(detection?.plan.install).toEqual([{ command: "npm", args: ["install"] }]);
+    // No version asked for: the current LTS, but any supported LTS will do.
+    expect(detection?.plan.runtime).toEqual({
+      name: "node",
+      version: "26",
+      source: "managed",
+      flexible: true,
+    });
     expect(detection?.warnings).toEqual([
       "There's no lockfile, so installs may pick newer package versions.",
     ]);
