@@ -322,6 +322,12 @@ importers:
       '@selfhost/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@selfhost/detector-node':
+        specifier: workspace:*
+        version: link:../../plugins/detectors/node
+      '@selfhost/detector-static':
+        specifier: workspace:*
+        version: link:../../plugins/detectors/static
       '@selfhost/domain':
         specifier: workspace:*
         version: link:../../packages/domain
@@ -331,6 +337,12 @@ importers:
       '@selfhost/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      '@selfhost/supervisor':
+        specifier: workspace:*
+        version: link:../supervisor
+      '@selfhost/supervisor-protocol':
+        specifier: workspace:*
+        version: link:../../packages/supervisor-protocol
       fastify:
         specifier: 5.12.8
         version: 5.12.8
