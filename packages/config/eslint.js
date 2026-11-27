@@ -3,7 +3,12 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 /** Packages the client side (renderer, Electron shell, CLI) must never import (ADR-0005, 01-repository-layout). */
-const DAEMON_ONLY = ["@selfhost/db", "@selfhost/daemon", "@selfhost/plugin-*", "@selfhost/supervisor*"];
+const DAEMON_ONLY = [
+  "@selfhost/db",
+  "@selfhost/daemon",
+  "@selfhost/plugin-*",
+  "@selfhost/supervisor*",
+];
 
 export default [
   {
@@ -33,7 +38,11 @@ export default [
     rules: {
       "no-restricted-imports": [
         "error",
-        { patterns: [{ group: DAEMON_ONLY, message: "Client code must not import daemon-side packages." }] },
+        {
+          patterns: [
+            { group: DAEMON_ONLY, message: "Client code must not import daemon-side packages." },
+          ],
+        },
       ],
     },
   },
@@ -45,7 +54,10 @@ export default [
         "error",
         {
           patterns: [
-            { group: ["node:*", "fs", "path", "child_process", "os"], message: "contracts/domain must stay I/O-free." },
+            {
+              group: ["node:*", "fs", "path", "child_process", "os"],
+              message: "contracts/domain must stay I/O-free.",
+            },
           ],
         },
       ],
