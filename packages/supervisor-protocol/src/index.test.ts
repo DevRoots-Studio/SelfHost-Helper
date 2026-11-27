@@ -4,6 +4,7 @@ import {
   decodeDaemonMessage,
   decodeSupervisorMessage,
   encodeMessage,
+  supervisorPipePath,
   type DaemonMessage,
 } from "./index.js";
 
@@ -49,6 +50,15 @@ describe("supervisor protocol", () => {
       }),
     );
     expect(decoded.type).toBe("hello");
+  });
+
+  it("builds per-user supervisor pipe paths", () => {
+    expect(supervisorPipePath({ platform: "win32", username: "Abo Me", runtimeDir: "" })).toBe(
+      "\\\\.\\pipe\\selfhost-supervisor-Abo_Me",
+    );
+    expect(supervisorPipePath({ platform: "linux", username: "abo", runtimeDir: "/run/u/" })).toBe(
+      "/run/u/selfhost-supervisor-abo.sock",
+    );
   });
 
   it("rejects unknown message types", () => {

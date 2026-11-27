@@ -83,3 +83,14 @@ export function decodeDaemonMessage(line: string): DaemonMessage {
 export function decodeSupervisorMessage(line: string): SupervisorMessage {
   return SupervisorMessageSchema.parse(JSON.parse(line));
 }
+
+/** Default supervisor pipe/socket for a user (pure; callers pass OS facts). */
+export function supervisorPipePath(facts: {
+  platform: string;
+  username: string;
+  runtimeDir: string;
+}): string {
+  const safeUser = facts.username.replace(/[^A-Za-z0-9_.-]/g, "_");
+  if (facts.platform === "win32") return `\\\\.\\pipe\\selfhost-supervisor-${safeUser}`;
+  return `${facts.runtimeDir.replace(/\/+$/, "")}/selfhost-supervisor-${safeUser}.sock`;
+}
