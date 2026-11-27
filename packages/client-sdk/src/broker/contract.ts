@@ -1,0 +1,75 @@
+/**
+ * Contract between the client's renderer and its main-process connection broker (04-client).
+ * The renderer never sees tokens or transports: it asks the broker, which owns every daemon
+ * connection, and daemon procedures are forwarded through `call`.
+ */
+import { oc } from "@orpc/contract";
+import { z } from "zod";
+
+export const ConnectionStateSchema = z.enum([
+  /** Last request succeeded. */
+  "connected",
+  /** The daemon rejected this device (revoked, removed): it must be paired again. */
+  "unauthorized",
+  /** The daemon could not be reached. */
+  "unreachable",
+]);
+export type ConnectionState = z.infer<typeof ConnectionStateSchema>;
+
+export const ConnectionSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  kind: z.enum(["local", "remote"]),
+  workspaceId: z.string(),
+  userId: z.string(),
+  deviceId: z.string(),
+  state: ConnectionStateSchema,
+});
+export type Connection = z.infer<typeof ConnectionSchema>;
+
+export const LocalDaemonStatusSchema = z.object({
+  running: z.boolean(),
+  daemonVersion: z.string().nullable(),
+  /** null when not running. */
+  ownerClaimed: z.boolean().nullable(),
+  /** The saved connection to the local daemon, if paired. */
+  connectionId: z.string().nullable(),
+});
+export type LocalDaemonStatus = z.infer<typeof LocalDaemonStatusSchema>;
+
+const Id = z.string().min(1).max(64);
+
+export const brokerContract = {
+  connections: {
+    list: oc.output(z.array(ConnectionSchema)),
+    /** Forget a connection on this device (its refresh token is deleted). */
+    remove: oc.input(z.object({ id: Id })).output(z.object({ id: z.string() })),
+  },
+  local: {
+    status: oc.output(LocalDaemonStatusSchema),
+    /**
+     * Become the owner of the local daemon: the broker reads the one-time setup code over the
+     * local pipe and redeems it, so the user never has to type it (04-client).
+     */
+    claim: oc
+      .input(
+        z.object({
+          displayName: z.string().trim().min(1).max(100),
+          label: z.string().trim().min(1).max(60).optional(),
+        }),
+      )
+      .output(ConnectionSchema),
+  },
+  /** Forward a daemon procedure (`path` in the daemon contract) on one connection. */
+  call: oc
+    .input(
+      z.object({
+        connectionId: Id,
+        path: z.array(z.string().min(1).max(40)).min(1).max(4),
+        input: z.unknown(),
+      }),
+    )
+    .output(z.unknown()),
+};
+
+export type BrokerContract = typeof brokerContract;
