@@ -1,0 +1,247 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { ORPCError } from "@orpc/server";
+import type { Plan, Project, SessionOutput } from "@selfhost/contracts";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { startTestDaemon, type TestDaemon } from "../../testing/test-daemon.js";
+
+// Real daemon + real supervisor + real app processes. Node downloads are pointed at a dead mirror
+// so the runtime falls back to the test's own Node (no network in tests).
+const device = { name: "Laptop", platform: process.platform };
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "selfhost-projects-e2e-"));
+
+function folder(name: string, files: Record<string, string>): string {
+  const root = path.join(tmp, name);
+  for (const [rel, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), text);
+  }
+  return root;
+}
+
+const SERVER = `
+const http = require("http");
+console.log("token is " + process.env.API_TOKEN);
+http.createServer((req, res) => res.end("hello " + process.env.GREETING)).listen(process.env.PORT);
+`;
+
+const nodePlan = (overrides: Partial<Plan> = {}): Plan => ({
+  detector: "node",
+  confidence: 0.8,
+  runtime: { name: "node", version: process.versions.node, source: "managed" },
+  install: [],
+  build: [],
+  start: { command: "node", args: ["server.js"] },
+  workdir: ".",
+  ports: [{ name: "web", protocol: "http" }],
+  env: [{ key: "GREETING", required: true, secret: false }],
+  notes: [],
+  ...overrides,
+});
+
+async function codeOf(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+    return "OK";
+  } catch (error) {
+    if (error instanceof ORPCError) return error.code;
+    throw error;
+  }
+}
+
+describe("projects (end to end)", () => {
+  let daemon: TestDaemon;
+  let owner: SessionOutput;
+  let developer: SessionOutput;
+  const as = (s: SessionOutput) => daemon.client(s.accessToken);
+
+  /** Poll until the project's only service matches, or fail with what we saw. */
+  async function waitFor(projectId: string, pred: (p: Project) => boolean): Promise<Project> {
+    let last: Project | undefined;
+    for (let i = 0; i < 150; i++) {
+      last = await as(owner).projects.get({ id: projectId });
+      if (pred(last)) return last;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    throw new Error(`Timed out; last state ${JSON.stringify(last?.services[0]?.latestDeployment)}`);
+  }
+  const service = (p: Project) => p.services[0]!;
+
+  beforeAll(async () => {
+    process.env.SELFHOST_NODE_MIRROR = "http://127.0.0.1:9";
+    daemon = await startTestDaemon("pipe");
+    const { setupCode } = await daemon.client().auth.setupStatus();
+    owner = await daemon
+      .client()
+      .auth.redeemSetup({ code: setupCode!, displayName: "Owner", device });
+    const roles = await as(owner).roles.list();
+    const invite = await as(owner).invites.create({
+      roleIds: [roles.find((r) => r.name === "Developer")!.id],
+      expiresInHours: 1,
+    });
+    developer = await daemon
+      .client()
+      .invites.redeem({ code: invite.code, displayName: "Dev", device });
+  }, 60_000);
+
+  afterAll(async () => {
+    await daemon.close();
+    delete process.env.SELFHOST_NODE_MIRROR;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it("detects a folder and proposes a plan", async () => {
+    const root = folder("site", { "index.html": "<h1>static site</h1>" });
+    const result = await as(owner).projects.detect({ path: root });
+    expect(result).toMatchObject({ suggestedName: "site", plan: { detector: "static" } });
+    expect(await codeOf(as(owner).projects.detect({ path: path.join(tmp, "missing") }))).toBe(
+      "BAD_REQUEST",
+    );
+  });
+
+  it("creates, runs, redeploys and stops a Node app, with secrets kept out of logs", async () => {
+    const root = folder("api", { "server.js": SERVER });
+    const created = await as(owner).projects.create({
+      name: "My API",
+      path: root,
+      plan: nodePlan(),
+      env: [
+        { key: "GREETING", value: "world", secret: false },
+        { key: "API_TOKEN", value: "s3cr3t-value", secret: true },
+      ],
+    });
+    expect(created).toMatchObject({ name: "My API", slug: "my-api" });
+
+    const running = await waitFor(
+      created.id,
+      (p) => service(p).latestDeployment?.state === "running",
+    );
+    const svc = service(running);
+    expect(svc).toMatchObject({ status: "running", kind: "web", driver: "native" });
+    expect(await (await fetch(svc.url!)).text()).toBe("hello world");
+
+    const logs = await as(owner).services.logs({ id: svc.id });
+    const text = logs.lines.map((l) => l.text);
+    expect(text).toContain("token is ••••••");
+    expect(text.join("\n")).not.toContain("s3cr3t-value");
+    expect(text.some((t) => t.startsWith("Running at http://127.0.0.1:"))).toBe(true);
+
+    // Settings: a developer sees the secret exists but not its value.
+    expect(await as(developer).services.env({ id: svc.id })).toEqual([
+      { key: "API_TOKEN", value: null, secret: true },
+      { key: "GREETING", value: "world", secret: false },
+    ]);
+    await as(owner).services.setEnv({
+      id: svc.id,
+      vars: [
+        { key: "GREETING", value: "again", secret: false },
+        { key: "API_TOKEN", value: null, secret: true }, // keep the stored secret
+      ],
+    });
+    const kept = (await as(owner).services.env({ id: svc.id })).find((v) => v.key === "API_TOKEN");
+    expect(kept?.value).toBe("s3cr3t-value");
+
+    const second = await as(owner).services.deploy({ id: svc.id });
+    expect(second.number).toBe(2);
+    await waitFor(
+      created.id,
+      (p) =>
+        service(p).latestDeployment?.number === 2 &&
+        service(p).latestDeployment?.state === "running",
+    );
+    expect(await (await fetch(svc.url!)).text()).toBe("hello again");
+    const history = await as(owner).services.deployments({ id: svc.id });
+    expect(history.map((d) => [d.number, d.state])).toEqual([
+      [2, "running"],
+      [1, "superseded"],
+    ]);
+
+    // New log lines can be followed from the cursor.
+    const after = await as(owner).services.logs({ id: svc.id, cursor: logs.cursor });
+    expect(after.lines.some((l) => l.deploymentId === second.id)).toBe(true);
+
+    const stopped = await as(owner).services.stop({ id: svc.id });
+    expect(stopped.status).toBe("stopped");
+    expect(stopped.latestDeployment?.state).toBe("stopped");
+    await expect(fetch(svc.url!)).rejects.toThrow();
+  });
+
+  it("serves a static site", async () => {
+    const root = folder("static", { "index.html": "<h1>static site</h1>", ".env": "SECRET=1" });
+    const detected = await as(owner).projects.detect({ path: root });
+    const project = await as(owner).projects.create({
+      name: "Static",
+      path: root,
+      plan: detected.plan!,
+    });
+    const running = await waitFor(
+      project.id,
+      (p) => service(p).latestDeployment?.state === "running",
+    );
+    expect(service(running).kind).toBe("static");
+    expect(await (await fetch(service(running).url!)).text()).toBe("<h1>static site</h1>");
+    expect(await (await fetch(`${service(running).url}/.env`)).text()).not.toContain("SECRET");
+    await as(owner).projects.delete({ id: project.id });
+    expect(await codeOf(as(owner).projects.get({ id: project.id }))).toBe("NOT_FOUND");
+  });
+
+  it("explains failed deployments in plain language", async () => {
+    const root = folder("broken", { "server.js": SERVER });
+    const missing = await as(owner).projects.create({
+      name: "Missing settings",
+      path: root,
+      plan: nodePlan(),
+    });
+    const failed = await waitFor(
+      missing.id,
+      (p) => service(p).latestDeployment?.state === "failed",
+    );
+    expect(service(failed).latestDeployment?.error).toBe("Fill in the required setting: GREETING");
+
+    const build = await as(owner).projects.create({
+      name: "Bad build",
+      path: root,
+      plan: nodePlan({
+        env: [],
+        build: [
+          { command: "node", args: ["-e", "console.error('compile error'); process.exit(2)"] },
+        ],
+      }),
+    });
+    const buildFailed = await waitFor(
+      build.id,
+      (p) => service(p).latestDeployment?.state === "failed",
+    );
+    expect(service(buildFailed).latestDeployment?.error).toMatch(/Exited with code 2/);
+    const lines = (await as(owner).services.logs({ id: service(buildFailed).id })).lines;
+    expect(lines.some((l) => l.stream === "stderr" && l.text === "compile error")).toBe(true);
+  });
+
+  it("needs the edit-commands permission to run commands detection didn't propose", async () => {
+    const root = folder("dev-app", { "server.js": SERVER });
+    expect(
+      await codeOf(
+        as(developer).projects.create({
+          name: "Custom",
+          path: root,
+          plan: nodePlan(),
+          deploy: false,
+        }),
+      ),
+    ).toBe("FORBIDDEN");
+
+    const site = folder("dev-site", { "index.html": "hi" });
+    const detected = await as(developer).projects.detect({ path: site });
+    expect(
+      await codeOf(
+        as(developer).projects.create({
+          name: "Detected",
+          path: site,
+          plan: detected.plan!,
+          deploy: false,
+        }),
+      ),
+    ).toBe("OK");
+  });
+});

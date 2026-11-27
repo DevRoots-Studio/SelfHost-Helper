@@ -1,0 +1,418 @@
+import fs from "node:fs";
+import { ORPCError } from "@orpc/server";
+import {
+  Permission,
+  hasAll,
+  type Deployment,
+  type DetectionResult,
+  type EnvVar,
+  type LogLine,
+  type Plan,
+  type Project,
+  type RuntimeStatus,
+  type Service,
+} from "@selfhost/contracts";
+import {
+  identityQueries,
+  projectQueries,
+  uuidv7,
+  type DeploymentRow,
+  type Db,
+  type EnvVarRow,
+  type IdentityQueries,
+  type ProjectQueries,
+  type ProjectRow,
+  type ServiceRow,
+  type Store,
+} from "@selfhost/db";
+import { readLogsAfter, tailLogs } from "@selfhost/supervisor-protocol";
+import type { Caller } from "../../gateway/access.js";
+import { FolderError, checkFolder, detectFolder } from "./detection/detect.js";
+import type { DeploymentRunner } from "./runtime/deployment-runner.js";
+import { allocatePort } from "./runtime/ports.js";
+import type { SecretBox } from "./settings/secret-box.js";
+
+const notFound = (what: string) => new ORPCError("NOT_FOUND", { message: `${what} not found` });
+const MASK = "••••••";
+
+export interface EnvInput {
+  key: string;
+  value: string | null;
+  secret: boolean;
+}
+
+/** URL-safe name: "My Blog!" → "my-blog". */
+export function slugify(name: string): string {
+  const slug = name
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 50);
+  return slug || "app";
+}
+
+/** The parts of a plan that are code: changing them needs SERVICE_EDIT_COMMANDS. */
+const commandsOf = (plan: Plan) =>
+  JSON.stringify([
+    plan.install,
+    plan.build,
+    plan.start ?? null,
+    plan.workdir,
+    plan.staticOutput ?? null,
+  ]);
+
+const kindOf = (plan: Plan): Service["kind"] =>
+  plan.staticOutput !== undefined ? "static" : plan.ports.length > 0 ? "web" : "worker";
+
+const toDeployment = (row: DeploymentRow): Deployment => ({
+  id: row.id,
+  serviceId: row.serviceId,
+  number: row.number,
+  trigger: row.trigger as Deployment["trigger"],
+  state: row.state as Deployment["state"],
+  error: row.error,
+  createdAt: row.createdAt,
+  startedAt: row.startedAt,
+  finishedAt: row.finishedAt,
+});
+
+/**
+ * Projects and their services (02-domain-model): create from a detected folder, deploy, stop,
+ * settings and logs. The access gate checked the procedure permission; extra rules live here.
+ */
+export class ProjectsService {
+  readonly #q: ProjectQueries;
+  readonly #id: IdentityQueries;
+
+  constructor(
+    private readonly store: Store,
+    private readonly runner: DeploymentRunner,
+    private readonly secrets: SecretBox,
+    private readonly now: () => number = Date.now,
+  ) {
+    this.#q = projectQueries(store.t);
+    this.#id = identityQueries(store.t);
+  }
+
+  // ---- projects ------------------------------------------------------------------------------
+
+  async list(caller: Caller): Promise<Project[]> {
+    const { projects, services } = await this.store.run(async (db) => ({
+      projects: await this.#q.listProjects(db, caller.workspaceId),
+      services: await this.#q.listServices(db, caller.workspaceId),
+    }));
+    const statuses = await this.#statuses();
+    return Promise.all(
+      projects.map(async (p) =>
+        this.#toProject(
+          p,
+          await Promise.all(
+            services.filter((s) => s.projectId === p.id).map((s) => this.#toService(s, statuses)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  async get(caller: Caller, id: string): Promise<Project> {
+    const project = await this.store.run((db) => this.#q.getProject(db, caller.workspaceId, id));
+    if (!project) throw notFound("Project");
+    const services = await this.store.run((db) => this.#q.listServices(db, caller.workspaceId, id));
+    const statuses = await this.#statuses();
+    return this.#toProject(
+      project,
+      await Promise.all(services.map((s) => this.#toService(s, statuses))),
+    );
+  }
+
+  async detect(_caller: Caller, folder: string): Promise<DetectionResult> {
+    try {
+      return await detectFolder(folder);
+    } catch (error) {
+      if (error instanceof FolderError)
+        throw new ORPCError("BAD_REQUEST", { message: error.message });
+      throw error;
+    }
+  }
+
+  async create(
+    caller: Caller,
+    input: { name: string; path: string; plan: Plan; env: EnvInput[]; deploy: boolean },
+  ): Promise<Project> {
+    let folder: string;
+    let detected: DetectionResult;
+    try {
+      folder = checkFolder(input.path);
+      detected = await detectFolder(folder);
+    } catch (error) {
+      if (error instanceof FolderError)
+        throw new ORPCError("BAD_REQUEST", { message: error.message });
+      throw error;
+    }
+    const custom = !detected.plan || commandsOf(detected.plan) !== commandsOf(input.plan);
+    if (custom && !hasAll(caller.permissions, Permission.SERVICE_EDIT_COMMANDS)) {
+      throw new ORPCError("FORBIDDEN", {
+        message:
+          "Changing how an app is installed, built or started needs the “Edit commands” permission",
+        data: { reason: "SERVICE_EDIT_COMMANDS" },
+      });
+    }
+
+    const at = this.now();
+    const needsPort = input.plan.staticOutput !== undefined || input.plan.ports.length > 0;
+    const port = needsPort
+      ? await allocatePort(await this.store.run((db) => this.#q.allocatedPorts(db)))
+      : null;
+    const project: ProjectRow = {
+      id: uuidv7(),
+      workspaceId: caller.workspaceId,
+      name: input.name,
+      slug: "",
+      description: null,
+      sortOrder: 0,
+      createdAt: at,
+      updatedAt: at,
+    };
+    const service: ServiceRow = {
+      id: uuidv7(),
+      workspaceId: caller.workspaceId,
+      projectId: project.id,
+      name: "app",
+      kind: kindOf(input.plan),
+      driver: "native",
+      source: { type: "localPath", path: folder },
+      plan: input.plan,
+      restartPolicy: "on-failure",
+      autoStart: true,
+      port,
+      createdAt: at,
+      updatedAt: at,
+    };
+    await this.store.tx(async (db) => {
+      const base = slugify(input.name);
+      let slug = base;
+      for (let n = 2; await this.#q.slugExists(db, caller.workspaceId, slug); n++)
+        slug = `${base}-${n}`;
+      project.slug = slug;
+      await this.#q.insertProject(db, project);
+      await this.#q.insertService(db, service);
+      await this.#q.replaceEnv(
+        db,
+        caller.workspaceId,
+        service.id,
+        this.#envRows(caller, service.id, input.env, []),
+      );
+      await this.#audit(db, caller, "project.created", project.id, {
+        name: project.name,
+        path: folder,
+        custom,
+      });
+    });
+    if (input.deploy)
+      await this.runner.deploy(service, { trigger: "manual", userId: caller.userId });
+    return this.get(caller, project.id);
+  }
+
+  async delete(caller: Caller, id: string): Promise<{ id: string }> {
+    const project = await this.store.run((db) => this.#q.getProject(db, caller.workspaceId, id));
+    if (!project) throw notFound("Project");
+    const services = await this.store.run((db) => this.#q.listServices(db, caller.workspaceId, id));
+    for (const service of services) await this.runner.stop(service).catch(() => {});
+    await this.store.tx(async (db) => {
+      await this.#q.deleteProject(db, caller.workspaceId, id);
+      await this.#audit(db, caller, "project.deleted", id, { name: project.name });
+    });
+    for (const service of services) {
+      fs.rmSync(this.runner.logDir(service.id), { recursive: true, force: true });
+    }
+    return { id };
+  }
+
+  // ---- services ------------------------------------------------------------------------------
+
+  async deploy(caller: Caller, serviceId: string): Promise<Deployment> {
+    const service = await this.#service(caller, serviceId);
+    const deployment = await this.runner.deploy(service, {
+      trigger: "manual",
+      userId: caller.userId,
+    });
+    await this.store.run((db) =>
+      this.#audit(db, caller, "service.deployed", service.id, { number: deployment.number }),
+    );
+    return toDeployment(deployment);
+  }
+
+  async stop(caller: Caller, serviceId: string): Promise<Service> {
+    const service = await this.#service(caller, serviceId);
+    await this.runner.stop(service);
+    await this.store.run((db) => this.#audit(db, caller, "service.stopped", service.id));
+    return this.#toService(service, await this.#statuses());
+  }
+
+  async deployments(caller: Caller, serviceId: string, limit: number): Promise<Deployment[]> {
+    await this.#service(caller, serviceId);
+    const rows = await this.store.run((db) =>
+      this.#q.listDeployments(db, caller.workspaceId, serviceId, limit),
+    );
+    return rows.map(toDeployment);
+  }
+
+  async logs(
+    caller: Caller,
+    serviceId: string,
+    cursor: string | undefined,
+    limit: number,
+  ): Promise<{ lines: LogLine[]; cursor: string }> {
+    await this.#service(caller, serviceId);
+    const dir = this.runner.logDir(serviceId);
+    const page = cursor === undefined ? tailLogs(dir, limit) : readLogsAfter(dir, cursor, limit);
+    // Secret values never show up in logs (12-observability).
+    const secrets = (await this.#settings(caller.workspaceId, serviceId))
+      .filter((s) => s.secret)
+      .map((s) => this.secrets.decrypt(s.value))
+      .filter((v) => v.length >= 4);
+    const mask = (text: string) => secrets.reduce((t, s) => t.split(s).join(MASK), text);
+    return {
+      cursor: page.cursor,
+      lines: page.lines.map((l) => ({
+        ts: l.ts,
+        stream: l.stream,
+        text: mask(l.text),
+        ...(l.deploymentId && { deploymentId: l.deploymentId }),
+      })),
+    };
+  }
+
+  async env(caller: Caller, serviceId: string): Promise<EnvVar[]> {
+    await this.#service(caller, serviceId);
+    return this.#toEnv(caller, await this.#settings(caller.workspaceId, serviceId));
+  }
+
+  async setEnv(caller: Caller, serviceId: string, vars: EnvInput[]): Promise<EnvVar[]> {
+    const service = await this.#service(caller, serviceId);
+    const existing = await this.#settings(caller.workspaceId, service.id);
+    const rows = this.#envRows(caller, service.id, vars, existing);
+    await this.store.tx(async (db) => {
+      await this.#q.replaceEnv(db, caller.workspaceId, service.id, rows);
+      await this.#audit(db, caller, "service.settings_changed", service.id, {
+        keys: vars.map((v) => v.key),
+      });
+    });
+    return this.#toEnv(caller, rows);
+  }
+
+  // ---- helpers -------------------------------------------------------------------------------
+
+  async #service(caller: Caller, id: string): Promise<ServiceRow> {
+    const service = await this.store.run((db) => this.#q.getService(db, caller.workspaceId, id));
+    if (!service) throw notFound("Service");
+    return service;
+  }
+
+  #settings(workspaceId: string, serviceId: string): Promise<EnvVarRow[]> {
+    return this.store.run((db) => this.#q.listEnv(db, workspaceId, serviceId));
+  }
+
+  /** Stored rows for new settings; a secret sent as null keeps its stored value. */
+  #envRows(
+    caller: Caller,
+    serviceId: string,
+    vars: EnvInput[],
+    existing: EnvVarRow[],
+  ): EnvVarRow[] {
+    const at = this.now();
+    return vars.map((v) => {
+      let value: string;
+      if (v.value === null) {
+        const kept = existing.find((e) => e.key === v.key && e.secret);
+        if (!kept || !v.secret) {
+          throw new ORPCError("BAD_REQUEST", { message: `Enter a value for ${v.key}` });
+        }
+        value = kept.value;
+      } else {
+        value = v.secret ? this.secrets.encrypt(v.value) : v.value;
+      }
+      return {
+        id: uuidv7(),
+        workspaceId: caller.workspaceId,
+        serviceId,
+        key: v.key,
+        value,
+        secret: v.secret,
+        updatedAt: at,
+      };
+    });
+  }
+
+  #toEnv(caller: Caller, rows: EnvVarRow[]): EnvVar[] {
+    const canRead = hasAll(caller.permissions, Permission.SECRETS_READ);
+    return rows.map((r) => ({
+      key: r.key,
+      secret: r.secret,
+      value: !r.secret ? r.value : canRead ? this.secrets.decrypt(r.value) : null,
+    }));
+  }
+
+  #statuses(): Promise<Map<string, RuntimeStatus> | undefined> {
+    return this.runner.statuses().catch(() => undefined);
+  }
+
+  async #toService(
+    row: ServiceRow,
+    statuses: Map<string, RuntimeStatus> | undefined,
+  ): Promise<Service> {
+    const [latest] = await this.store.run((db) =>
+      this.#q.listDeployments(db, row.workspaceId, row.id, 1),
+    );
+    const serves =
+      row.plan !== null && (row.plan.staticOutput !== undefined || row.plan.ports.length > 0);
+    return {
+      id: row.id,
+      projectId: row.projectId,
+      name: row.name,
+      kind: row.kind as Service["kind"],
+      driver: row.driver as Service["driver"],
+      source: row.source,
+      plan: row.plan,
+      restartPolicy: row.restartPolicy as Service["restartPolicy"],
+      autoStart: row.autoStart,
+      port: row.port,
+      url: serves && row.port !== null ? `http://127.0.0.1:${row.port}` : null,
+      status: statuses ? (statuses.get(row.id) ?? "stopped") : "unknown",
+      latestDeployment: latest ? toDeployment(latest) : null,
+    };
+  }
+
+  #toProject(row: ProjectRow, services: Service[]): Project {
+    return {
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      description: row.description,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      services,
+    };
+  }
+
+  async #audit(
+    db: Db,
+    caller: Caller,
+    action: string,
+    target: string,
+    metadata: Record<string, unknown> = {},
+  ): Promise<void> {
+    await this.#id.appendAudit(db, {
+      id: uuidv7(),
+      workspaceId: caller.workspaceId,
+      actorUserId: caller.userId,
+      actorDeviceId: caller.deviceId,
+      action,
+      target,
+      metadata,
+      at: this.now(),
+    });
+  }
+}

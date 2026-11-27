@@ -8,6 +8,7 @@ import { DAEMON_CONFIG, type DaemonConfig } from "./core/config.js";
 import { DatabaseModule } from "./database/database.module.js";
 import { accessGate, type GatewayContext } from "./gateway/access.js";
 import "./gateway/context.js";
+import { ProjectsModule } from "./modules/projects/projects.module.js";
 import { SystemModule } from "./modules/system/system.module.js";
 import { TeamModule } from "./modules/team/team.module.js";
 
@@ -42,6 +43,7 @@ export class AppModule {
         }),
         SystemModule,
         TeamModule,
+        ProjectsModule,
       ],
     };
   }
