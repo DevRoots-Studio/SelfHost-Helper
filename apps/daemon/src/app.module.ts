@@ -9,6 +9,7 @@ import { DatabaseModule } from "./database/database.module.js";
 import { accessGate, type GatewayContext } from "./gateway/access.js";
 import "./gateway/context.js";
 import { SystemModule } from "./system/system.module.js";
+import { TeamModule } from "./team/team.module.js";
 
 @Module({})
 export class AppModule {
@@ -40,6 +41,7 @@ export class AppModule {
           }),
         }),
         SystemModule,
+        TeamModule,
       ],
     };
   }
