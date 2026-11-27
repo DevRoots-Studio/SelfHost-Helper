@@ -6,3 +6,4 @@ export * from "./auth.js";
 export * from "./contract.js";
 export * from "./local-endpoint.js";
 export * from "./data-dir.js";
+export * from "./team.js";
