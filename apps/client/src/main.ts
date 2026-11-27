@@ -1,10 +1,10 @@
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, ipcMain, shell } from "electron";
-import { createLocalDaemonClient } from "@selfhost/client-sdk/node";
+import { app, BrowserWindow, shell } from "electron";
+import { createAppBroker } from "./broker/setup.js";
+import { serveBrokerPorts } from "./ipc/broker-port.js";
 import { APP_ORIGIN, registerAppScheme, serveClientUi } from "./window/app-protocol.js";
-import { IPC } from "./ipc/channels.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -40,20 +40,16 @@ function clientUiRoot(): string {
   );
 }
 
-function registerIpc(): void {
-  // The main process owns daemon connections; the renderer only asks (04-client).
-  ipcMain.handle(IPC.localDaemonHello, async () => {
-    try {
-      return { ok: true as const, hello: await createLocalDaemonClient().system.hello() };
-    } catch (error) {
-      return { ok: false as const, error: error instanceof Error ? error.message : String(error) };
-    }
-  });
-}
-
 async function start(): Promise<void> {
-  registerIpc();
   if (!devUrl) serveClientUi(clientUiRoot());
+  const allowedOrigin = devUrl ? new URL(devUrl).origin : APP_ORIGIN;
+
+  // The main process owns every daemon connection; the renderer gets a port to the broker.
+  const { handler } = createAppBroker();
+  serveBrokerPorts(
+    handler,
+    (sender, origin) => sender === mainWindow?.webContents && origin === allowedOrigin,
+  );
 
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -71,7 +67,6 @@ async function start(): Promise<void> {
   });
 
   // Lock navigation to the UI origin; external links open in the system browser.
-  const allowedOrigin = devUrl ? new URL(devUrl).origin : APP_ORIGIN;
   mainWindow.webContents.on("will-navigate", (event, url) => {
     if (new URL(url).origin !== allowedOrigin) event.preventDefault();
   });
