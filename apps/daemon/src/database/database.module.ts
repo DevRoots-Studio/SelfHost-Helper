@@ -1,6 +1,6 @@
 import { Global, Inject, Logger, Module, type OnApplicationShutdown } from "@nestjs/common";
 import { createStore, openDatabase, type Store } from "@selfhost/db";
-import { DAEMON_CONFIG, type DaemonConfig } from "../config.js";
+import { DAEMON_CONFIG, type DaemonConfig } from "../core/config.js";
 
 /** Nest injection token for the {@link Store}. */
 export const STORE = Symbol("STORE");

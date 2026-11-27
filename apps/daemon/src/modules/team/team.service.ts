@@ -18,7 +18,7 @@ import {
 } from "@selfhost/domain";
 import type { AccessTokens } from "../auth/access-tokens.js";
 import { generateShortCode, hashSecret } from "../auth/secrets.js";
-import type { Caller } from "../gateway/access.js";
+import type { Caller } from "../../gateway/access.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 

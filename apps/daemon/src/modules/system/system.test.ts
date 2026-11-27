@@ -1,6 +1,6 @@
 import { API_VERSION, HelloOutputSchema } from "@selfhost/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { startTestDaemon, type TestDaemon } from "../test-daemon.js";
+import { startTestDaemon, type TestDaemon } from "../../testing/test-daemon.js";
 
 describe.each(["pipe", "tcp"] as const)("system.hello (%s)", (transport) => {
   let daemon: TestDaemon;

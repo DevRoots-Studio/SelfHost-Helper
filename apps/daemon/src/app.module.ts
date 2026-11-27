@@ -2,14 +2,14 @@ import { Module, type DynamicModule } from "@nestjs/common";
 import { REQUEST } from "@nestjs/core";
 import { ORPCModule } from "@orpc/nest";
 import type { FastifyRequest } from "fastify";
-import { AuthModule } from "./auth/auth.module.js";
-import { AuthService } from "./auth/auth.service.js";
-import { DAEMON_CONFIG, type DaemonConfig } from "./config.js";
+import { AuthModule } from "./modules/auth/auth.module.js";
+import { AuthService } from "./modules/auth/auth.service.js";
+import { DAEMON_CONFIG, type DaemonConfig } from "./core/config.js";
 import { DatabaseModule } from "./database/database.module.js";
 import { accessGate, type GatewayContext } from "./gateway/access.js";
 import "./gateway/context.js";
-import { SystemModule } from "./system/system.module.js";
-import { TeamModule } from "./team/team.module.js";
+import { SystemModule } from "./modules/system/system.module.js";
+import { TeamModule } from "./modules/team/team.module.js";
 
 @Module({})
 export class AppModule {

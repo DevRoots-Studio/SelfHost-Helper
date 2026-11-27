@@ -4,7 +4,7 @@ import { Implement, implement } from "@orpc/nest";
 import { API_VERSION, contract } from "@selfhost/contracts";
 
 const require = createRequire(import.meta.url);
-const { version: DAEMON_VERSION } = require("../../package.json") as { version: string };
+const { version: DAEMON_VERSION } = require("../../../package.json") as { version: string };
 
 @Controller()
 export class SystemController {

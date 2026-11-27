@@ -1,6 +1,6 @@
 import { Logger } from "@nestjs/common";
-import { createDaemonApp, listen } from "./bootstrap.js";
-import { loadDaemonConfig } from "./config.js";
+import { createDaemonApp, listen } from "./core/bootstrap.js";
+import { loadDaemonConfig } from "./core/config.js";
 
 async function main(): Promise<void> {
   const config = loadDaemonConfig();

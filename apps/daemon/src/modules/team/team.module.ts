@@ -2,14 +2,14 @@ import { Module } from "@nestjs/common";
 import type { Store } from "@selfhost/db";
 import { AuthModule } from "../auth/auth.module.js";
 import { AuthService } from "../auth/auth.service.js";
-import { STORE } from "../database/database.module.js";
+import { STORE } from "../../database/database.module.js";
 import {
   AuditController,
   DevicesController,
   InvitesController,
   MembersController,
   RolesController,
-} from "./team.controller.js";
+} from "./controllers/index.js";
 import { TeamService } from "./team.service.js";
 
 @Module({

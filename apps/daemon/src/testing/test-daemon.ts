@@ -5,8 +5,8 @@ import path from "node:path";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { createDaemonClient, type DaemonClient } from "@selfhost/client-sdk";
 import { createLocalDaemonClient } from "@selfhost/client-sdk/node";
-import { createDaemonApp, listen } from "./bootstrap.js";
-import type { DaemonConfig } from "./config.js";
+import { createDaemonApp, listen } from "../core/bootstrap.js";
+import type { DaemonConfig } from "../core/config.js";
 
 export interface TestDaemon {
   app: NestFastifyApplication;
