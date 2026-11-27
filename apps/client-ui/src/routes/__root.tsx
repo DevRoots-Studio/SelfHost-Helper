@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
+import { ClientOnly, HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 
@@ -33,10 +33,14 @@ function RootDocument({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   // One cache per window for now; per-daemon namespaces arrive with the connection broker (04-client).
+  // ClientOnly: the prerendered SPA shell contains only the root layout, so routes must not take part
+  // in hydration — otherwise React reports a mismatch (ADR-0022).
   const [queryClient] = useState(() => new QueryClient());
   return (
     <QueryClientProvider client={queryClient}>
-      <Outlet />
+      <ClientOnly fallback={null}>
+        <Outlet />
+      </ClientOnly>
     </QueryClientProvider>
   );
 }
