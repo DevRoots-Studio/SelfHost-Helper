@@ -29,3 +29,17 @@ export function useDaemon(connectionId: string): DaemonClient {
   const broker = useBroker();
   return useMemo(() => createBrokeredDaemonClient(broker, connectionId), [broker, connectionId]);
 }
+
+/** This device's paired connections (local daemon and remote ones). */
+export function useConnections() {
+  const broker = useBroker();
+  return useSuspenseQuery({
+    queryKey: keys.connections,
+    queryFn: () => broker.connections.list(),
+  }).data;
+}
+
+/** One paired connection, or undefined when it isn't paired on this device. */
+export function useConnection(connectionId: string) {
+  return useConnections().find((c) => c.id === connectionId);
+}

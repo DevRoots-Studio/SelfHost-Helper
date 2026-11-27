@@ -1,14 +1,13 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, Outlet, createFileRoute } from "@tanstack/react-router";
 import { Notice } from "../../../components/ui";
-import { keys, useBroker } from "../../../lib/broker/hooks";
+import { useConnection } from "../../../lib/broker/hooks";
 
 export const Route = createFileRoute("/w/$connectionId")({
   component: WorkspaceLayout,
 });
 
 const tabs = [
-  { to: "/w/$connectionId", label: "Overview", exact: true },
+  { to: "/w/$connectionId", label: "Apps", exact: true },
   { to: "/w/$connectionId/members", label: "Members" },
   { to: "/w/$connectionId/roles", label: "Roles" },
   { to: "/w/$connectionId/devices", label: "Devices" },
@@ -17,12 +16,7 @@ const tabs = [
 
 function WorkspaceLayout() {
   const { connectionId } = Route.useParams();
-  const broker = useBroker();
-  const { data: connections } = useSuspenseQuery({
-    queryKey: keys.connections,
-    queryFn: () => broker.connections.list(),
-  });
-  const connection = connections.find((c) => c.id === connectionId);
+  const connection = useConnection(connectionId);
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
