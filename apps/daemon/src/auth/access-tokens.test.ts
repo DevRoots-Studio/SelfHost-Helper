@@ -1,7 +1,7 @@
 import { SetupCodeSchema } from "@selfhost/contracts";
 import { describe, expect, it } from "vitest";
 import { ACCESS_TOKEN_TTL_MS, AccessTokens } from "./access-tokens.js";
-import { generateSetupCode, generateToken, hashSecret } from "./secrets.js";
+import { generateShortCode, generateToken, hashSecret } from "./secrets.js";
 
 const alice = { workspaceId: "w", userId: "u1", deviceId: "d1" };
 const bob = { workspaceId: "w", userId: "u2", deviceId: "d2" };
@@ -9,7 +9,7 @@ const bob = { workspaceId: "w", userId: "u2", deviceId: "d2" };
 describe("secrets", () => {
   it("generates setup codes the contract accepts", () => {
     for (let i = 0; i < 200; i++) {
-      const code = generateSetupCode();
+      const code = generateShortCode();
       expect(SetupCodeSchema.parse(code)).toBe(code);
     }
   });
@@ -49,6 +49,17 @@ describe("AccessTokens", () => {
     const b = tokens.issue(bob).token;
     tokens.revokeDevice("d1");
     expect(tokens.verify(a)).toBeUndefined();
+    expect(tokens.verify(b)).toEqual(bob);
+  });
+
+  it("revokes every device of a user", () => {
+    const tokens = new AccessTokens();
+    const a1 = tokens.issue(alice).token;
+    const a2 = tokens.issue({ ...alice, deviceId: "d3" }).token;
+    const b = tokens.issue(bob).token;
+    tokens.revokeUser("u1");
+    expect(tokens.verify(a1)).toBeUndefined();
+    expect(tokens.verify(a2)).toBeUndefined();
     expect(tokens.verify(b)).toEqual(bob);
   });
 
