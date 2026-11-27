@@ -13,6 +13,9 @@
     "dev": "concurrently -k -n tsc,electron \"tsc -p tsconfig.build.json --watch --preserveWatchOutput\" \"cross-env SELFHOST_UI_DEV_URL=http://localhost:5173 electron .\""
   },
   "dependencies": {
+    "@orpc/client": "1.16.6",
+    "@orpc/contract": "1.16.6",
+    "@orpc/server": "1.16.6",
     "@selfhost/client-sdk": "workspace:*",
     "@selfhost/contracts": "workspace:*"
   },
