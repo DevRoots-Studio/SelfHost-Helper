@@ -2,7 +2,7 @@
 import { createRequire } from "node:module";
 import { parseArgs } from "node:util";
 import { createLocalDaemonClient } from "@selfhost/client-sdk/node";
-import { HELP, pairCommand, statusCommand, type Output } from "./commands.js";
+import { HELP, pairCommand, statusCommand, type Output } from "./commands/index.js";
 
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json") as { version: string };
