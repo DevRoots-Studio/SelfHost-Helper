@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ProcessSpec, ProcessState } from "@selfhost/supervisor-protocol";
 import { afterEach, describe, expect, it } from "vitest";
-import type { LogLine } from "../logs/log-writer.js";
+import type { LogLine } from "@selfhost/supervisor-protocol";
 import { ProcessManager } from "./process-manager.js";
 
 // Real child processes (node itself), so spawning, output capture and tree kills are exercised.
