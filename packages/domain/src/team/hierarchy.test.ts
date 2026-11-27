@@ -7,7 +7,7 @@ import {
   defaultRolePermissions,
   rankOf,
   type Actor,
-} from "./team.js";
+} from "./hierarchy.js";
 
 const owner: Actor & { userId: string } = {
   userId: "owner",
