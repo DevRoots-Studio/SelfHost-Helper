@@ -20,7 +20,7 @@ export const workspaces = pgTable("workspaces", {
   name: text("name").notNull(),
   ownerUserId: text("owner_user_id"),
   setupCodeHash: text("setup_code_hash"),
-  settings: jsonb("settings").notNull().default({}),
+  settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: ts("created_at").notNull(),
 });
 
