@@ -1,0 +1,37 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`permission registry > is append-only (bit positions are frozen) 1`] = `
+{
+  "ADMINISTRATOR": 1,
+  "BACKUPS_MANAGE": 40,
+  "DAEMON_UPDATE": 45,
+  "ENV_EDIT": 18,
+  "ENV_VIEW": 17,
+  "EXPOSURE_MANAGE": 36,
+  "EXPOSURE_VIEW": 35,
+  "FILES_READ": 25,
+  "FILES_WRITE": 26,
+  "GIT_READ": 27,
+  "GIT_WRITE": 28,
+  "LOGS_VIEW": 20,
+  "MANAGE_MEMBERS": 3,
+  "MANAGE_ROLES": 4,
+  "MANAGE_WORKSPACE": 2,
+  "METRICS_VIEW": 21,
+  "NOTIFICATIONS_MANAGE": 44,
+  "PROJECT_CREATE": 11,
+  "PROJECT_DELETE": 13,
+  "PROJECT_EDIT": 12,
+  "PROJECT_VIEW": 10,
+  "RUNTIMES_MANAGE": 42,
+  "SCHEDULES_MANAGE": 41,
+  "SECRETS_READ": 19,
+  "SERVICE_CONTROL": 14,
+  "SERVICE_DEPLOY": 15,
+  "SERVICE_EDIT_COMMANDS": 16,
+  "TERMINAL_OPEN": 29,
+  "TOOLS_MANAGE": 43,
+  "VIEW_AUDIT_LOG": 5,
+  "VIEW_WORKSPACE": 0,
+}
+`;
