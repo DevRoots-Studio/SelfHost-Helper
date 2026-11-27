@@ -1,0 +1,21 @@
+{
+  "name": "@selfhost/supervisor",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "selfhost-supervisor — owns native app processes across daemon restarts (ADR-0013)",
+  "bin": {
+    "selfhost-supervisor": "./dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@selfhost/supervisor-protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@selfhost/config": "workspace:*"
+  }
+}
