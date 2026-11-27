@@ -39,6 +39,24 @@ selfhost-helper/
 └─ .github/workflows/    CI/CD (see 14-ci-cd)
 ```
 
+## Source layout inside a package
+
+No flat `src/` folders: sources are grouped by concern, and only entry points sit at the root of `src/`
+(`index.ts` barrels, `main.ts`, `app.module.ts`). Tests live next to the file they test (`x.ts` + `x.test.ts`).
+
+| Package | Folders |
+| --- | --- |
+| `packages/contracts` | `api/` (contract, meta, version, `routers/<router>.ts`), `permissions/`, `platform/` |
+| `packages/db` | `schema/` (one file per dialect + parity test), `core/` (connection, store, ids), `queries/<area>.ts`, `testing/` |
+| `packages/domain` | one folder per domain area: `authz/`, `team/`, `deploy/`, … |
+| `packages/client-sdk` | `daemon/` (typed client), `broker/` (renderer ⇄ main), `node/` (pipe transport, Node-only) |
+| `apps/daemon` | `core/` (bootstrap, config, listener, instance lock), `database/`, `gateway/` (access gate, request context), `modules/<feature>/` (`*.module.ts`, `*.service.ts`, `controllers/` once there is more than one), `testing/` |
+| `apps/client` | `window/` (protocol, CSP), `preload/`, `ipc/`, `broker/` (connections, sessions, vault) |
+| `apps/client-ui` | `routes/` (file-based), `features/<feature>/`, `components/`, `lib/` |
+| `apps/cli` | `commands/<command>.ts` |
+
+When a folder grows past a handful of files or mixes concerns, split it further.
+
 ## Dependency rules
 
 Enforced with lint rules (e.g. `eslint-plugin-boundaries` / dependency-cruiser) in CI.
