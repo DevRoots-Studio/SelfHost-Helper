@@ -325,6 +325,9 @@ importers:
       '@selfhost/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@selfhost/driver-native':
+        specifier: workspace:*
+        version: link:../../plugins/drivers/native
       '@selfhost/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk

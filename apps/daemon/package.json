@@ -21,6 +21,7 @@
     "@selfhost/contracts": "workspace:*",
     "@selfhost/db": "workspace:*",
     "@selfhost/domain": "workspace:*",
+    "@selfhost/driver-native": "workspace:*",
     "@selfhost/plugin-sdk": "workspace:*",
     "fastify": "5.12.8",
     "reflect-metadata": "0.2.2",
