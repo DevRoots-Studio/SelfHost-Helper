@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ClientOnly, HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -39,8 +39,14 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <ClientOnly fallback={null}>
-        <Outlet />
+        <Suspense fallback={<Loading />}>
+          <Outlet />
+        </Suspense>
       </ClientOnly>
     </QueryClientProvider>
   );
+}
+
+function Loading() {
+  return <div className="p-8 text-sm text-neutral-500">Loading…</div>;
 }
