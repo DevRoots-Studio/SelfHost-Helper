@@ -22,7 +22,10 @@ export const workspaces = sqliteTable("workspaces", {
   ownerUserId: text("owner_user_id"),
   /** Hash of the one-time owner setup code; null once the owner exists (ADR-0008). */
   setupCodeHash: text("setup_code_hash"),
-  settings: text("settings").notNull().default("{}"),
+  settings: text("settings", { mode: "json" })
+    .$type<Record<string, unknown>>()
+    .notNull()
+    .default({}),
   createdAt: ts("created_at").notNull(),
 });
 
@@ -103,7 +106,7 @@ export const invites = sqliteTable(
     workspaceId: text("workspace_id").notNull(),
     codeHash: text("code_hash").notNull(),
     /** JSON array of role ids granted on redemption. */
-    roleIds: text("role_ids").notNull(),
+    roleIds: text("role_ids", { mode: "json" }).$type<string[]>().notNull(),
     createdByUserId: text("created_by_user_id").notNull(),
     createdAt: ts("created_at").notNull(),
     expiresAt: ts("expires_at").notNull(),
@@ -123,7 +126,10 @@ export const auditEvents = sqliteTable(
     actorDeviceId: text("actor_device_id"),
     action: text("action").notNull(),
     target: text("target"),
-    metadata: text("metadata").notNull().default("{}"),
+    metadata: text("metadata", { mode: "json" })
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
     at: ts("at").notNull(),
   },
   (t) => [index("audit_events_workspace_at_idx").on(t.workspaceId, t.at)],
