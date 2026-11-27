@@ -2,7 +2,7 @@
 import { createRequire } from "node:module";
 import os from "node:os";
 import { supervisorPipePath } from "@selfhost/supervisor-protocol";
-import { startSupervisorServer } from "./server/server.js";
+import { startSupervisorServer } from "./server.js";
 
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json") as { version: string };
