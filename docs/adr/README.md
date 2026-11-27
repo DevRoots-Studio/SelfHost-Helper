@@ -1,0 +1,39 @@
+# Architecture Decision Records
+
+An ADR captures one significant decision: the context, what we chose, what we gave up, and what it costs us.
+
+## Rules
+
+1. One decision per ADR. Numbered sequentially, never renumbered.
+2. ADRs are **append-only** once `Accepted`. To change a decision, write a new ADR and mark the old one `Superseded by ADR-XXXX`.
+3. Status lifecycle: `Proposed` → `Accepted` → (`Deprecated` | `Superseded`).
+4. Copy [`0000-template.md`](0000-template.md) to start a new one.
+
+## Index
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-ground-up-rebuild.md) | Rebuild V1 from zero instead of refactoring v0 | Accepted |
+| [0003](0003-client-daemon-topology.md) | Split into a client app and daemons | Accepted |
+| [0004](0004-workspace-is-a-daemon.md) | One daemon = one workspace; no central service (yet) | Accepted |
+| [0005](0005-monorepo-pnpm-turborepo.md) | TypeScript monorepo with pnpm workspaces + Turborepo | Accepted |
+| [0006](0006-daemon-stack.md) | Daemon stack: Node 22+, NestJS, oRPC | Accepted |
+| [0007](0007-dual-database-drizzle.md) | Drizzle with hand-written SQLite **and** Postgres schemas | Accepted |
+| [0008](0008-device-pairing-auth.md) | Authentication by device pairing and rotating tokens | Accepted |
+| [0009](0009-bitwise-permissions.md) | Custom roles on BigInt bitwise permissions | Accepted |
+| [0010](0010-transport-security.md) | Transport: local pipes, remote TLS with certificate pinning | Accepted |
+| [0011](0011-built-in-plugin-seams.md) | Detectors, drivers and providers as built-in plugins | Accepted |
+| [0012](0012-execution-drivers.md) | Execution drivers: native, Docker, Kubernetes | Accepted |
+| [0013](0013-native-supervisor-process.md) | A separate supervisor process keeps native apps alive across daemon restarts | Accepted |
+| [0014](0014-local-daemon-lifecycle.md) | Local daemon runs as a per-user agent by default | Accepted |
+| [0015](0015-toolchain-capability-map.md) | Toolchain discovery and capability map with graceful degradation | Accepted |
+| [0016](0016-observability-and-analytics.md) | OpenTelemetry-based exporters from day one; PostHog for maintainer analytics | Accepted |
+| [0017](0017-v0-upgrade-bridge-release.md) | v0 → v1 via an opt-in bridge release and an importer | Accepted |
+| [0018](0018-unsigned-distribution.md) | Ship without code-signing certificates | Accepted |
+| [0019](0019-ci-cd-pipeline.md) | CI/CD on GitHub Actions with a cross-OS matrix | Accepted |
+| [0020](0020-remote-access-without-relay.md) | Remote access via Cloudflare Tunnel / Tailscale; relay deferred | Accepted |
+| [0021](0021-onboarding-and-sample-apps.md) | Guided onboarding with optional sample apps | Accepted |
+| [0022](0022-client-ui-stack.md) | Client UI: TanStack Start (SPA mode) inside Electron | Accepted |
+| [0023](0023-persistent-job-queue-and-event-bus.md) | In-process event bus + database-backed job queue (no Redis) | Proposed |
+| [0024](0024-ids-and-time.md) | UUIDv7 identifiers and epoch-millisecond timestamps | Proposed |
