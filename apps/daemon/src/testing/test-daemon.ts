@@ -7,6 +7,7 @@ import { createDaemonClient, type DaemonClient } from "@selfhost/client-sdk";
 import { createLocalDaemonClient } from "@selfhost/client-sdk/node";
 import { createDaemonApp, listen } from "../core/bootstrap.js";
 import type { DaemonConfig } from "../core/config.js";
+import { SupervisorLink } from "../modules/projects/runtime/supervisor-link.js";
 
 export interface TestDaemon {
   app: NestFastifyApplication;
@@ -34,6 +35,11 @@ export async function startTestDaemon(transport: "pipe" | "tcp"): Promise<TestDa
                 ? `\\\\.\\pipe\\${unique}`
                 : path.join(os.tmpdir(), `${unique}.sock`),
           },
+    // Each test daemon gets its own supervisor, stopped again on close.
+    supervisorPipe:
+      process.platform === "win32"
+        ? `\\\\.\\pipe\\${unique}-supervisor`
+        : path.join(os.tmpdir(), `${unique}-supervisor.sock`),
   };
   const app = await createDaemonApp(config);
   const where = await listen(app, config.listen);
@@ -48,6 +54,7 @@ export async function startTestDaemon(transport: "pipe" | "tcp"): Promise<TestDa
         ? createDaemonClient({ url: where, ...headers(token) })
         : createLocalDaemonClient(where, headers(token)),
     async close() {
+      await app.get(SupervisorLink).terminate();
       await app.close();
       fs.rmSync(dataDir, { recursive: true, force: true });
     },
