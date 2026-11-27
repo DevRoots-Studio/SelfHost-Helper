@@ -8,3 +8,4 @@ docs/architecture/*.md
 **/routeTree.gen.ts
 /electron
 /MyToDo.md
+packages/db/migrations
