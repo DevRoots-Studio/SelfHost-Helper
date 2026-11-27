@@ -4,3 +4,4 @@ packages:
   - plugins/*/*
 allowBuilds:
   electron: true
+  esbuild: false

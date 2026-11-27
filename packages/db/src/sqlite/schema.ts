@@ -1,0 +1,130 @@
+/**
+ * SQLite schema (ADR-0007). MUST stay structurally identical to ../pg/schema.ts —
+ * enforced by schema-parity.test.ts.
+ *
+ * Portable conventions (ADR-0024): UUIDv7 text ids, epoch-ms integer timestamps,
+ * JSON as validated text, permission bitfields as decimal text (ADR-0009).
+ */
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+const ts = (name: string) => integer(name, { mode: "number" });
+
+export const workspaces = sqliteTable("workspaces", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  ownerUserId: text("owner_user_id"),
+  /** Hash of the one-time owner setup code; null once the owner exists (ADR-0008). */
+  setupCodeHash: text("setup_code_hash"),
+  settings: text("settings").notNull().default("{}"),
+  createdAt: ts("created_at").notNull(),
+});
+
+export const users = sqliteTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    displayName: text("display_name").notNull(),
+    createdAt: ts("created_at").notNull(),
+    disabledAt: ts("disabled_at"),
+  },
+  (t) => [index("users_workspace_idx").on(t.workspaceId)],
+);
+
+export const devices = sqliteTable(
+  "devices",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    platform: text("platform").notNull(),
+    createdAt: ts("created_at").notNull(),
+    lastSeenAt: ts("last_seen_at"),
+    revokedAt: ts("revoked_at"),
+  },
+  (t) => [index("devices_workspace_user_idx").on(t.workspaceId, t.userId)],
+);
+
+/** Rotating refresh tokens; a reused (already rotated) token revokes its device (ADR-0008). */
+export const refreshTokens = sqliteTable(
+  "refresh_tokens",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    deviceId: text("device_id").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    createdAt: ts("created_at").notNull(),
+    expiresAt: ts("expires_at").notNull(),
+    rotatedAt: ts("rotated_at"),
+  },
+  (t) => [
+    uniqueIndex("refresh_tokens_hash_idx").on(t.tokenHash),
+    index("refresh_tokens_device_idx").on(t.workspaceId, t.deviceId),
+  ],
+);
+
+export const roles = sqliteTable(
+  "roles",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    name: text("name").notNull(),
+    color: text("color"),
+    /** Higher = more senior; members manage only roles below their highest (ADR-0009). */
+    position: integer("position").notNull(),
+    permissions: text("permissions").notNull(),
+    createdAt: ts("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("roles_workspace_name_idx").on(t.workspaceId, t.name)],
+);
+
+export const memberRoles = sqliteTable(
+  "member_roles",
+  {
+    workspaceId: text("workspace_id").notNull(),
+    userId: text("user_id").notNull(),
+    roleId: text("role_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.userId, t.roleId] })],
+);
+
+export const invites = sqliteTable(
+  "invites",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    codeHash: text("code_hash").notNull(),
+    /** JSON array of role ids granted on redemption. */
+    roleIds: text("role_ids").notNull(),
+    createdByUserId: text("created_by_user_id").notNull(),
+    createdAt: ts("created_at").notNull(),
+    expiresAt: ts("expires_at").notNull(),
+    redeemedAt: ts("redeemed_at"),
+    redeemedByUserId: text("redeemed_by_user_id"),
+    revokedAt: ts("revoked_at"),
+  },
+  (t) => [uniqueIndex("invites_code_hash_idx").on(t.codeHash)],
+);
+
+export const auditEvents = sqliteTable(
+  "audit_events",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    actorUserId: text("actor_user_id"),
+    actorDeviceId: text("actor_device_id"),
+    action: text("action").notNull(),
+    target: text("target"),
+    metadata: text("metadata").notNull().default("{}"),
+    at: ts("at").notNull(),
+  },
+  (t) => [index("audit_events_workspace_at_idx").on(t.workspaceId, t.at)],
+);
