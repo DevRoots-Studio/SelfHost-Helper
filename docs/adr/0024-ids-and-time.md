@@ -1,6 +1,6 @@
 # ADR-0024: UUIDv7 identifiers and epoch-millisecond timestamps
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-27
 
 ## Context
