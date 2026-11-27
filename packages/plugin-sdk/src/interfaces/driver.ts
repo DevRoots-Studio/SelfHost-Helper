@@ -6,15 +6,22 @@ export type DriverId = "native" | "docker" | "kubernetes";
 export type RuntimeStatus =
   "stopped" | "starting" | "running" | "degraded" | "crashed" | "stopping" | "unknown";
 
+export type RestartPolicy = "never" | "on-failure" | "always";
+
 export interface DriverContext {
   workspaceId: string;
   serviceId: string;
+  deploymentId: string;
   /** Absolute path of the service's source root on the daemon host. */
   sourceRoot: string;
+  /** The service's settings plus what the daemon injects (PORT …). */
   env: Readonly<Record<string, string>>;
+  restartPolicy: RestartPolicy;
+  /** Folder of the service's log segments (12-observability). */
+  logDir: string;
   signal: AbortSignal;
-  /** Streams deploy-step output into the service's "system" log lines. */
-  log(line: string): void;
+  /** Output of deploy steps (install, build); `stream` defaults to "system". */
+  log(line: string, stream?: "stdout" | "stderr" | "system"): void;
 }
 
 /** Opaque driver-specific result of `prepare` (installed runtime, built image, …). */
