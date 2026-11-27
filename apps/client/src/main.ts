@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, shell } from "electron";
 import { createAppBroker } from "./broker/setup.js";
 import { serveBrokerPorts } from "./ipc/broker-port.js";
+import { serveFolderPicker } from "./ipc/folder-picker.js";
 import { APP_ORIGIN, registerAppScheme, serveClientUi } from "./window/app-protocol.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -46,10 +47,10 @@ async function start(): Promise<void> {
 
   // The main process owns every daemon connection; the renderer gets a port to the broker.
   const { handler } = createAppBroker();
-  serveBrokerPorts(
-    handler,
-    (sender, origin) => sender === mainWindow?.webContents && origin === allowedOrigin,
-  );
+  const isOurWindow = (sender: Electron.WebContents, origin: string) =>
+    sender === mainWindow?.webContents && origin === allowedOrigin;
+  serveBrokerPorts(handler, isOurWindow);
+  serveFolderPicker(isOurWindow);
 
   mainWindow = new BrowserWindow({
     width: 1280,

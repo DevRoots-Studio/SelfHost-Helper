@@ -5,6 +5,7 @@ import { contextBridge, ipcRenderer } from "electron";
 // Duplicated from ipc/channels.ts on purpose: sandboxed preloads cannot require local modules.
 const BROKER_PORT = "broker:port";
 const BROKER_PORT_MESSAGE = "selfhost:broker-port";
+const PICK_FOLDER = "dialog:pick-folder";
 
 // MessagePorts cannot cross contextBridge; forward it to the page with window.postMessage.
 ipcRenderer.on(BROKER_PORT, (event) => {
@@ -15,4 +16,6 @@ contextBridge.exposeInMainWorld("selfhost", {
   platform: process.platform,
   /** Ask the main process for a broker port; it arrives as a window "message" event. */
   requestBrokerPort: () => ipcRenderer.send(BROKER_PORT),
+  /** Native folder picker; resolves to the chosen path or null. */
+  pickFolder: (): Promise<string | null> => ipcRenderer.invoke(PICK_FOLDER),
 });
