@@ -3,8 +3,8 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, ipcMain, shell } from "electron";
 import { createLocalDaemonClient } from "@selfhost/client-sdk/node";
-import { APP_ORIGIN, registerAppScheme, serveClientUi } from "./app-protocol.js";
-import { IPC } from "./ipc.js";
+import { APP_ORIGIN, registerAppScheme, serveClientUi } from "./window/app-protocol.js";
+import { IPC } from "./ipc/channels.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -61,7 +61,7 @@ async function start(): Promise<void> {
     title: "SelfHost Helper",
     show: false,
     webPreferences: {
-      preload: path.join(here, "preload.cjs"),
+      preload: path.join(here, "preload", "preload.cjs"),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
