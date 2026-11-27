@@ -6,7 +6,7 @@ import {
   encodeMessage,
   supervisorPipePath,
   type DaemonMessage,
-} from "./index.js";
+} from "./messages.js";
 
 describe("supervisor protocol", () => {
   it("round-trips a start request as one NDJSON line", () => {
