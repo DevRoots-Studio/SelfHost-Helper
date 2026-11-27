@@ -1,0 +1,63 @@
+# 09 — Detection pipeline
+
+How "any language, any framework" works for someone who cannot write `npm start`.
+
+```mermaid
+flowchart LR
+    SRC[Source<br/>folder / git / sample] --> SNAP[Snapshot<br/>file index + key files]
+    SNAP --> MONO{Monorepo /<br/>multi-service?}
+    MONO -- yes --> SPLIT[Propose one service<br/>per app directory]
+    MONO -- no --> RUN
+    SPLIT --> RUN[Run all detectors]
+    RUN --> RANK[Rank by confidence<br/>+ specificity]
+    RANK --> PLAN[Plan + explanation]
+    PLAN --> REVIEW[User reviews in plain language<br/>advanced: edit commands]
+    REVIEW --> DEPLOY[Deployment]
+```
+
+## Detector interface
+
+```ts
+interface Detector {
+  id: string;                                  // "node"
+  ecosystems: string[];                        // ["javascript", "typescript"]
+  detect(snapshot: SourceSnapshot): Promise<Detection | null>;
+}
+interface Detection {
+  confidence: number;                          // 0..1
+  specificity: number;                         // framework-level beats language-level
+  plan: Plan;                                  // see 02-domain-model
+  explanation: string[];                       // "Found package.json with a `start` script"
+  warnings: string[];                          // "No lockfile — installs may differ"
+}
+```
+
+## Detector catalogue (V1)
+
+| Detector | Signals | Plan highlights |
+|---|---|---|
+| **dockerfile** | `Dockerfile` | Use as-is (docker/k8s); native driver not applicable |
+| **compose** | `compose.yaml` / `docker-compose.yml` | One service per compose service |
+| **node** | `package.json`, lockfiles | PM from lockfile/`packageManager` (npm/pnpm/yarn/bun); framework presets: Next, Nuxt, Remix/RR7, SvelteKit, Astro, Vite SPA (→ static), NestJS, Express, Fastify; Node version from `engines`/`.nvmrc`/`.node-version` |
+| **python** | `pyproject.toml`, `requirements.txt`, `Pipfile`, `uv.lock`, `poetry.lock` | uv/pip/poetry; Django, Flask, FastAPI (uvicorn/gunicorn), Streamlit; version from `.python-version`/`requires-python` |
+| **java** | `pom.xml`, `build.gradle(.kts)`, wrapper scripts | Maven/Gradle via wrapper; Spring Boot; JDK version from build file |
+| **dotnet** | `*.csproj`, `*.sln`, `global.json` | `dotnet publish` + run; ASP.NET Core |
+| **go** | `go.mod` | `go build`; version from `go.mod` |
+| **php** | `composer.json` | Laravel, Symfony; PHP built-in server or FrankenPHP (proposed) |
+| **ruby** | `Gemfile` | Rails, Sinatra |
+| **rust** | `Cargo.toml` | `cargo build --release` |
+| **static** | `index.html` without a build system, or build output dir | Served by the daemon's static server / proxy |
+| **procfile** | `Procfile` | One service per process type |
+
+Fallback: if nothing matches, the user can choose "Run a custom command" (advanced) — the old v0 model, now the exception.
+
+## Rules
+
+- Detectors are **pure** over the snapshot (no network, no execution) → fast, deterministic, testable with fixture trees.
+- Every plan comes with human-readable `explanation` lines; the review screen shows them in plain language
+  ("This is a **Next.js website**. We'll install it with **pnpm** and use **Node 22**.").
+- Env vars detected from `.env.example`, framework conventions, and config files → prompted with descriptions.
+- Ports: detected from framework defaults/config; the daemon allocates a free port and injects `PORT` when the framework
+  supports it.
+- Fixture corpus: each detector has a folder of real-world sample trees in `packages/testing`; samples in `/samples`
+  are also detector fixtures.
