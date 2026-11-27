@@ -15,12 +15,12 @@ what the app is, installs what it needs, runs it, keeps it alive, and helps you 
 
 ## Where to read next
 
-| You want to… | Read |
-|---|---|
-| Understand the big picture | [docs/architecture/00-overview.md](docs/architecture/00-overview.md) |
-| See *why* a decision was made | [docs/adr/](docs/adr/README.md) |
+| You want to…                        | Read                                                                                   |
+| ----------------------------------- | -------------------------------------------------------------------------------------- |
+| Understand the big picture          | [docs/architecture/00-overview.md](docs/architecture/00-overview.md)                   |
+| See _why_ a decision was made       | [docs/adr/](docs/adr/README.md)                                                        |
 | Find where a v0 feature lives in V1 | [docs/architecture/16-v0-feature-parity.md](docs/architecture/16-v0-feature-parity.md) |
-| See what's still undecided | [docs/architecture/open-questions.md](docs/architecture/open-questions.md) |
+| See what's still undecided          | [docs/architecture/open-questions.md](docs/architecture/open-questions.md)             |
 
 ## License
 
