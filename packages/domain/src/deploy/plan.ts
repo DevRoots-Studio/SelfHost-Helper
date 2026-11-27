@@ -48,13 +48,14 @@ export interface Plan {
   packageManager?: string;
   install: readonly Step[];
   build: readonly Step[];
-  start: Step;
+  /** Absent when the service is only static files (`staticOutput`), served without an app process. */
+  start?: Step;
   /** Relative to the source root. */
   workdir: string;
   ports: readonly PlanPort[];
   env: readonly PlanEnvVar[];
   healthCheck?: HealthCheckSpec;
-  /** For static sites served by Caddy (ADR-0025). */
+  /** Static files to serve (relative to the source root, after the build), e.g. "dist" (ADR-0025). */
   staticOutput?: string;
   /** Plain-language explanation lines shown to the user. */
   notes: readonly string[];
