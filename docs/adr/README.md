@@ -35,5 +35,5 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0020](0020-remote-access-without-relay.md) | Remote access via Cloudflare Tunnel / Tailscale; relay deferred | Accepted |
 | [0021](0021-onboarding-and-sample-apps.md) | Guided onboarding with optional sample apps | Accepted |
 | [0022](0022-client-ui-stack.md) | Client UI: TanStack Start (SPA mode) inside Electron | Accepted |
-| [0023](0023-persistent-job-queue-and-event-bus.md) | In-process event bus + database-backed job queue (no Redis) | Proposed |
-| [0024](0024-ids-and-time.md) | UUIDv7 identifiers and epoch-millisecond timestamps | Proposed |
+| [0023](0023-persistent-job-queue-and-event-bus.md) | In-process event bus + database-backed job queue (no Redis) | Accepted |
+| [0024](0024-ids-and-time.md) | UUIDv7 identifiers and epoch-millisecond timestamps | Accepted |

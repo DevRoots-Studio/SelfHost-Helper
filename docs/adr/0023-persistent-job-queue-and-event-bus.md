@@ -1,6 +1,6 @@
 # ADR-0023: In-process event bus + database-backed job queue (no Redis)
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-27
 
 ## Context
