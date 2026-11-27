@@ -1,11 +1,12 @@
-/**
- * Node-only transport helpers (Electron main process, CLI). Not for the renderer.
- * Exposed as `@selfhost/client-sdk/node`.
- */
+/** Pipe / unix-socket HTTP transport and the local daemon client (ADR-0010). */
 import http from "node:http";
 import os from "node:os";
 import { localDaemonPipePath } from "@selfhost/contracts";
-import { createDaemonClient, type DaemonClient, type DaemonClientOptions } from "./index.js";
+import {
+  createDaemonClient,
+  type DaemonClient,
+  type DaemonClientOptions,
+} from "../daemon/client.js";
 
 /** The local daemon's default pipe/socket on this machine (ADR-0010). */
 export function defaultLocalPipePath(): string {
