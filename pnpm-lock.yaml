@@ -357,7 +357,13 @@ importers:
       '@selfhost/contracts':
         specifier: workspace:*
         version: link:../contracts
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
+      '@orpc/server':
+        specifier: 1.16.6
+        version: 1.16.6(fastify@5.12.8)
       '@selfhost/config':
         specifier: workspace:*
         version: link:../config
