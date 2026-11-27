@@ -20,6 +20,8 @@ export const PlanRuntimeSchema = z.object({
   name: z.string().min(1).max(40),
   version: z.string().min(1).max(40),
   source: z.enum(["managed", "system", "image"]),
+  /** The app doesn't ask for a version: any supported LTS will do when `version` can't be had. */
+  flexible: z.boolean().optional(),
 });
 export type PlanRuntime = z.infer<typeof PlanRuntimeSchema>;
 

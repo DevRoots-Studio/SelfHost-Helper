@@ -12,6 +12,7 @@ import {
   NODE_DIST,
   nodeArchive,
   pickNodeRelease,
+  isSupportedLts,
   versionMatches,
   type NodeReleaseEntry,
 } from "./node-releases.js";
@@ -60,7 +61,11 @@ export class NodeRuntimeProvider implements RuntimeProvider {
     if (!runtime) return pathOnlyRuntime();
     if (runtime.name !== "node") throw new Error(`The ${runtime.name} runtime isn't supported yet`);
 
-    const { version, root, source } = await this.#locate(runtime.version, opts);
+    const { version, root, source } = await this.#locate(
+      runtime.version,
+      runtime.flexible === true,
+      opts,
+    );
     const layout = root ? nodeLayout(root) : undefined;
     const node = layout?.node ?? this.#opts.systemNode?.executable ?? process.execPath;
     const npmCli = layout?.npmCli;
@@ -112,6 +117,7 @@ export class NodeRuntimeProvider implements RuntimeProvider {
   /** Find or install a Node matching `spec`, falling back to what's available offline. */
   async #locate(
     spec: string,
+    flexible: boolean,
     opts: RuntimeOptions,
   ): Promise<{ version: string; root?: string; source: "managed" | "system" }> {
     let version: string | undefined;
@@ -129,7 +135,9 @@ export class NodeRuntimeProvider implements RuntimeProvider {
       }
     }
     // Offline (or the download failed): an installed match, then the daemon's own Node.
-    const installed = installedNodeVersions(this.#runtimesDir).find((v) => versionMatches(v, spec));
+    // An app that doesn't ask for a version takes any supported LTS rather than failing.
+    const fits = (v: string) => versionMatches(v, spec) || (flexible && isSupportedLts(v));
+    const installed = installedNodeVersions(this.#runtimesDir).find(fits);
     if (installed) {
       opts.log(`Using already installed Node ${installed} (couldn't check for a newer one)`);
       return {
@@ -139,8 +147,8 @@ export class NodeRuntimeProvider implements RuntimeProvider {
       };
     }
     const system = this.#opts.systemNode;
-    if (system && versionMatches(system.version, spec)) {
-      opts.log(`Using the system Node ${system.version}`);
+    if (system && fits(system.version)) {
+      opts.log(`Couldn't get Node ${spec}, so using the Node already on this computer`);
       return { version: system.version, source: "system" };
     }
     const reason = lookupError instanceof Error ? lookupError.message : "not found";

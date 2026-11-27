@@ -94,7 +94,12 @@ export const nodeDetector: Detector = {
     const plan: Plan = {
       detector: "node",
       confidence: 0,
-      runtime: { name: "node", version: node.version, source: "managed" },
+      runtime: {
+        name: "node",
+        version: node.version,
+        source: "managed",
+        ...(node.source === "default" && { flexible: true }),
+      },
       packageManager: pm.version ? `${pm.name}@${pm.version}` : pm.name,
       install: [installStep(pm, files)],
       build: fw.build,

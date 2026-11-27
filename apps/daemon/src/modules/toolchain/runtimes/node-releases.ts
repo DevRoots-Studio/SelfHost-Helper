@@ -74,6 +74,12 @@ export function checksumFor(shasums: string, file: string): string | undefined {
 }
 
 /** Whether `version` satisfies `spec` ("24" / "24.11" / exact). */
+/** Even majors from 22 on: the LTS lines we support when an app doesn't ask for a version. */
+export function isSupportedLts(version: string): boolean {
+  const major = Number(version.replace(/^v/, "").split(".")[0]);
+  return Number.isInteger(major) && major >= 22 && major % 2 === 0;
+}
+
 export function versionMatches(version: string, spec: string): boolean {
   const wanted = spec.replace(/^v/, "");
   return EXACT.test(wanted)
