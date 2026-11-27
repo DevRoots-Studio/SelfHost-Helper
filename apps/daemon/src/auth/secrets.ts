@@ -3,8 +3,8 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 /** Crockford base32: no I, L, O, U, so codes survive being read aloud or retyped. */
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-/** One-time owner setup code, `XXXX-XXXX-XXXX` (60 bits of entropy, ADR-0008). */
-export function generateSetupCode(): string {
+/** Human-friendly one-time code for setup and invites, `XXXX-XXXX-XXXX` (60 bits, ADR-0008). */
+export function generateShortCode(): string {
   const chars = Array.from({ length: 12 }, () => CROCKFORD[randomInt(CROCKFORD.length)]);
   return [0, 4, 8].map((i) => chars.slice(i, i + 4).join("")).join("-");
 }

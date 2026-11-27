@@ -9,10 +9,18 @@ import {
   type SessionOutput,
   type WhoAmIOutput,
 } from "@selfhost/contracts";
-import { identityQueries, uuidv7, type IdentityQueries, type Store } from "@selfhost/db";
-import { basePermissions } from "@selfhost/domain";
+import {
+  identityQueries,
+  teamQueries,
+  uuidv7,
+  type Db,
+  type IdentityQueries,
+  type Store,
+  type TeamQueries,
+} from "@selfhost/db";
+import { DEFAULT_ROLES, basePermissions, defaultRolePermissions } from "@selfhost/domain";
 import { AccessTokens, type Principal } from "./access-tokens.js";
-import { generateSetupCode, generateToken, hashSecret } from "./secrets.js";
+import { generateShortCode, generateToken, hashSecret } from "./secrets.js";
 
 export const REFRESH_TOKEN_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
@@ -36,6 +44,7 @@ const invalidSession = () =>
  */
 export class AuthService {
   readonly #q: IdentityQueries;
+  readonly #team: TeamQueries;
   readonly #now: () => number;
   readonly #log: (message: string) => void;
   readonly #codeFile: string;
@@ -49,6 +58,7 @@ export class AuthService {
     options: AuthServiceOptions,
   ) {
     this.#q = identityQueries(store.t);
+    this.#team = teamQueries(store.t);
     this.#now = options.now ?? Date.now;
     this.#log = options.log ?? (() => {});
     this.#codeFile = path.join(options.dataDir, OWNER_SETUP_CODE_FILE);
@@ -68,7 +78,20 @@ export class AuthService {
     let ws = await this.store.run((db) => this.#q.getWorkspace(db));
     if (!ws) {
       const created = { id: uuidv7(), name: os.hostname(), createdAt: this.#now() };
-      await this.store.run((db) => this.#q.createWorkspace(db, created));
+      await this.store.tx(async (db) => {
+        await this.#q.createWorkspace(db, created);
+        for (const role of DEFAULT_ROLES) {
+          await this.#team.insertRole(db, {
+            id: uuidv7(),
+            workspaceId: created.id,
+            name: role.name,
+            color: role.color,
+            position: role.position,
+            permissions: serializePermissions(defaultRolePermissions(role)),
+            createdAt: created.createdAt,
+          });
+        }
+      });
       ws = await this.store.run((db) => this.#q.getWorkspace(db));
     }
     this.#workspaceId = ws!.id;
@@ -77,7 +100,7 @@ export class AuthService {
       this.#removeCodeFile();
       return;
     }
-    const code = generateSetupCode();
+    const code = generateShortCode();
     await this.store.run((db) => this.#q.setSetupCodeHash(db, ws!.id, hashSecret(code)));
     this.#setupCode = code;
     fs.mkdirSync(path.dirname(this.#codeFile), { recursive: true });
@@ -105,35 +128,16 @@ export class AuthService {
         userId,
       });
       if (!claimed) return undefined;
-      await this.#q.insertUser(db, {
-        id: userId,
-        workspaceId: claimed,
-        displayName: input.displayName,
-        createdAt: now,
-      });
-      await this.#q.insertDevice(db, {
-        id: deviceId,
+      await this.#pairNewUser(db, {
         workspaceId: claimed,
         userId,
-        ...input.device,
-        createdAt: now,
-      });
-      await this.#q.insertRefreshToken(db, {
-        id: uuidv7(),
-        workspaceId: claimed,
         deviceId,
-        tokenHash: hashSecret(refreshToken),
-        createdAt: now,
-        expiresAt: now + REFRESH_TOKEN_TTL_MS,
-      });
-      await this.#q.appendAudit(db, {
-        id: uuidv7(),
-        workspaceId: claimed,
-        actorUserId: userId,
-        actorDeviceId: deviceId,
+        displayName: input.displayName,
+        device: input.device,
+        refreshToken,
+        now,
         action: "workspace.owner_claimed",
         metadata: { device: input.device.name },
-        at: now,
       });
       return claimed;
     });
@@ -145,6 +149,102 @@ export class AuthService {
     this.#removeCodeFile();
     this.#log(`Owner "${input.displayName}" paired device "${input.device.name}"`);
     return this.#session({ workspaceId, userId, deviceId }, refreshToken, now);
+  }
+
+  /** Join the workspace with an invite: creates the member with the invite's roles (ADR-0008). */
+  async redeemInvite(input: {
+    code: string;
+    displayName: string;
+    device: DeviceInfo;
+  }): Promise<SessionOutput> {
+    const now = this.#now();
+    const userId = uuidv7();
+    const deviceId = uuidv7();
+    const refreshToken = generateToken("refresh");
+
+    const workspaceId = await this.store.tx(async (db) => {
+      const invite = await this.#team.claimInvite(db, {
+        codeHash: hashSecret(input.code),
+        userId,
+        now,
+      });
+      if (!invite) return undefined;
+      // Roles deleted since the invite was created are simply not granted.
+      const roles = await this.#team.getRoles(db, invite.workspaceId, invite.roleIds);
+      await this.#pairNewUser(db, {
+        workspaceId: invite.workspaceId,
+        userId,
+        deviceId,
+        displayName: input.displayName,
+        device: input.device,
+        refreshToken,
+        now,
+        action: "member.joined",
+        metadata: { inviteId: invite.id, device: input.device.name },
+      });
+      await this.#team.setMemberRoles(
+        db,
+        invite.workspaceId,
+        userId,
+        roles.map((r) => r.id),
+      );
+      return invite.workspaceId;
+    });
+
+    if (!workspaceId) {
+      throw new ORPCError("UNAUTHORIZED", { message: "Invalid, expired or already used invite" });
+    }
+    this.#log(`"${input.displayName}" joined with an invite on device "${input.device.name}"`);
+    return this.#session({ workspaceId, userId, deviceId }, refreshToken, now);
+  }
+
+  async #pairNewUser(
+    db: Db,
+    args: {
+      workspaceId: string;
+      userId: string;
+      deviceId: string;
+      displayName: string;
+      device: DeviceInfo;
+      refreshToken: string;
+      now: number;
+      action: string;
+      metadata: Record<string, unknown>;
+    },
+  ): Promise<void> {
+    const { workspaceId, userId, deviceId, now } = args;
+    await this.#q.insertUser(db, {
+      id: userId,
+      workspaceId,
+      displayName: args.displayName,
+      createdAt: now,
+    });
+    await this.#q.insertDevice(db, {
+      id: deviceId,
+      workspaceId,
+      userId,
+      name: args.device.name,
+      platform: args.device.platform,
+      createdAt: now,
+    });
+    await this.#q.insertRefreshToken(db, {
+      id: uuidv7(),
+      workspaceId,
+      deviceId,
+      tokenHash: hashSecret(args.refreshToken),
+      createdAt: now,
+      expiresAt: now + REFRESH_TOKEN_TTL_MS,
+    });
+    await this.#q.appendAudit(db, {
+      id: uuidv7(),
+      workspaceId,
+      actorUserId: userId,
+      actorDeviceId: deviceId,
+      action: args.action,
+      target: userId,
+      metadata: args.metadata,
+      at: now,
+    });
   }
 
   async refresh(refreshToken: string): Promise<SessionOutput> {

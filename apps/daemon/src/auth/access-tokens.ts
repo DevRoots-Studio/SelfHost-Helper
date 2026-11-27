@@ -44,6 +44,13 @@ export class AccessTokens {
       if (entry.deviceId === deviceId) this.#tokens.delete(hash);
   }
 
+  /** Drop every access token of a user (member removal). */
+  revokeUser(userId: string): void {
+    for (const [hash, entry] of this.#tokens) {
+      if (entry.userId === userId) this.#tokens.delete(hash);
+    }
+  }
+
   get size(): number {
     return this.#tokens.size;
   }
