@@ -1,0 +1,56 @@
+import fs from "node:fs";
+import net from "node:net";
+import path from "node:path";
+
+export const LOCK_FILE = "daemon.lock";
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    // EPERM: the process exists but belongs to someone else.
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/**
+ * One daemon per data directory (03-daemon, startup step 1). The lock file holds the owner's pid;
+ * a lock left behind by a crashed daemon is taken over. Returns a release function.
+ */
+export function acquireDataDirLock(dataDir: string): () => void {
+  const file = path.join(dataDir, LOCK_FILE);
+  fs.mkdirSync(dataDir, { recursive: true });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      fs.writeFileSync(file, String(process.pid), { flag: "wx" });
+      return () => {
+        // Only remove the lock if it is still ours.
+        const holder = fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim() : undefined;
+        if (holder === String(process.pid)) fs.rmSync(file, { force: true });
+      };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const pid = Number(fs.readFileSync(file, "utf8").trim());
+      if (Number.isInteger(pid) && pid > 0 && pid !== process.pid && isAlive(pid)) {
+        throw new Error(`Another SelfHost Helper daemon (pid ${pid}) is already using ${dataDir}`, {
+          cause: error,
+        });
+      }
+      fs.rmSync(file, { force: true }); // stale: its owner is gone
+    }
+  }
+  throw new Error(`Could not lock ${dataDir}`);
+}
+
+/** Whether something is accepting connections on a unix socket / named pipe. */
+export function isListening(socketPath: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.connect(socketPath);
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once("error", () => resolve(false));
+  });
+}
