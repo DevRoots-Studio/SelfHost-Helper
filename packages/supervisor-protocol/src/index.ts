@@ -20,8 +20,10 @@ export const ProcessSpecSchema = z.object({
   cwd: z.string().min(1),
   env: z.record(z.string(), z.string()),
   restartPolicy: RestartPolicySchema,
-  /** Directory where the supervisor writes this process's log segments (ADR-0028). */
+  /** Directory where the supervisor writes this process's log segments (ADR-0028, 12-observability). */
   logDir: z.string().min(1),
+  /** Stamped on every log line so the UI can tell deployments apart. */
+  deploymentId: z.string().min(1).optional(),
   pty: z.boolean().default(false),
 });
 export type ProcessSpec = z.infer<typeof ProcessSpecSchema>;
@@ -29,6 +31,10 @@ export type ProcessSpec = z.infer<typeof ProcessSpecSchema>;
 export const ProcessStateSchema = z.object({
   id: z.string(),
   pid: z.number().int().nullable(),
+  /**
+   * starting/running/stopping are live; `exited` = finished and not restarting (or stopped);
+   * `crashed` = gave up after failures (policy `never`/`on-failure`, or a crash loop).
+   */
   state: z.enum(["starting", "running", "exited", "crashed", "stopping"]),
   restarts: z.number().int().min(0),
   startedAt: z.number().int().nullable(),
