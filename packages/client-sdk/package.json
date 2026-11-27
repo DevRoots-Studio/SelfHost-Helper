@@ -1,0 +1,30 @@
+{
+  "name": "@selfhost/client-sdk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Typed daemon client used by the client app and CLI",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@orpc/client": "1.16.6",
+    "@orpc/contract": "1.16.6",
+    "@orpc/openapi-client": "1.16.6",
+    "@selfhost/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@selfhost/config": "workspace:*"
+  }
+}
