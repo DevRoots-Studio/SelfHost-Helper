@@ -1,0 +1,22 @@
+{
+  "name": "@selfhost/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The `selfhost` command-line tool (ADR-0026)",
+  "bin": {
+    "selfhost": "./dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@selfhost/client-sdk": "workspace:*",
+    "@selfhost/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@selfhost/config": "workspace:*"
+  }
+}
