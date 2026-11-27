@@ -1,7 +1,12 @@
-export * as sqliteSchema from "./sqlite/schema.js";
-export * as pgSchema from "./pg/schema.js";
-export * from "./connection.js";
-export * from "./store.js";
-export * from "./ids.js";
-export * from "./identity.js";
-export * from "./team.js";
+// Schemas (ADR-0007): one per dialect, kept identical by schema/schema-parity.test.ts
+export * as sqliteSchema from "./schema/sqlite.js";
+export * as pgSchema from "./schema/pg.js";
+
+// Connection, dialect-neutral store and ids
+export * from "./core/connection.js";
+export * from "./core/store.js";
+export * from "./core/ids.js";
+
+// Workspace-scoped queries
+export * from "./queries/identity.js";
+export * from "./queries/team.js";

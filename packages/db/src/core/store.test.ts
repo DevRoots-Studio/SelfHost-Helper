@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { uuidv7 } from "./ids.js";
 import { createStore, type Store } from "./store.js";
-import { TEST_DIALECTS } from "./testing.js";
+import { TEST_DIALECTS } from "../testing/dialects.js";
 
 describe.each(TEST_DIALECTS)("store (%s)", (_name, open) => {
   let store: Store;

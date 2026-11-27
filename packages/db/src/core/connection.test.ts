@@ -4,7 +4,7 @@ import path from "node:path";
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { openDatabase } from "./connection.js";
-import { TEST_DIALECTS } from "./testing.js";
+import { TEST_DIALECTS } from "../testing/dialects.js";
 
 describe.each(TEST_DIALECTS)("migrations (%s)", (_name, open) => {
   it("creates every table", async () => {

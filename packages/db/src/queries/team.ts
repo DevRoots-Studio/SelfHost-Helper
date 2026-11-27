@@ -1,5 +1,5 @@
 import { and, desc, eq, gt, inArray, isNull, lt } from "drizzle-orm";
-import type { Db, Tables } from "./store.js";
+import type { Db, Tables } from "../core/store.js";
 
 export interface RoleRow {
   id: string;
