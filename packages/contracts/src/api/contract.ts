@@ -1,6 +1,11 @@
 import { authContract } from "./routers/auth.js";
 import { projectsContract, servicesContract } from "./routers/projects.js";
-import { filesContract, terminalContract, tunnelsContract } from "./routers/workbench.js";
+import {
+  filesContract,
+  statsContract,
+  terminalContract,
+  tunnelsContract,
+} from "./routers/workbench.js";
 import { systemContract } from "./routers/system.js";
 import {
   auditContract,
@@ -24,6 +29,7 @@ export const contract = {
   files: filesContract,
   terminal: terminalContract,
   tunnels: tunnelsContract,
+  stats: statsContract,
 };
 
 export type DaemonContract = typeof contract;
