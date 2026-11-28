@@ -12,7 +12,7 @@ import {
   TerminalIcon,
   XCircleIcon,
 } from "lucide-react";
-import { Suspense, useState, type FormEvent, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   Alert,
   Button,
@@ -74,6 +74,7 @@ function Wizard({ connectionId }: { connectionId: string }) {
   const [step, setStep] = useState<Step>("folder");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
+  const [launched, setLaunched] = useState(false);
   const index = STEPS.findIndex((s) => s.id === step);
 
   return (
@@ -85,8 +86,7 @@ function Wizard({ connectionId }: { connectionId: string }) {
         </div>
         <ol className="relative flex flex-col gap-1">
           {STEPS.map((s, i) => {
-            const done =
-              i < index || (s.id === "launch" && projectId !== null && step === "launch");
+            const done = i < index || (s.id === "launch" && launched);
             const current = i === index;
             return (
               <li key={s.id} className="relative flex gap-3 pb-5 last:pb-0">
@@ -173,7 +173,7 @@ function Wizard({ connectionId }: { connectionId: string }) {
               </Centered>
             }
           >
-            <LaunchStep connectionId={connectionId} projectId={projectId} />
+            <LaunchStep connectionId={connectionId} projectId={projectId} onRunning={setLaunched} />
           </Suspense>
         )}
       </div>
@@ -494,7 +494,15 @@ const PHASES = [
   { label: "Running", states: ["running"] },
 ] as const;
 
-function LaunchStep({ connectionId, projectId }: { connectionId: string; projectId: string }) {
+function LaunchStep({
+  connectionId,
+  projectId,
+  onRunning,
+}: {
+  connectionId: string;
+  projectId: string;
+  onRunning(running: boolean): void;
+}) {
   const navigate = useNavigate();
   const project = useRemote(projectAtom(`${connectionId}:${projectId}`));
   const service = project?.services[0];
@@ -502,6 +510,7 @@ function LaunchStep({ connectionId, projectId }: { connectionId: string; project
   const state = deployment?.state ?? "queued";
   const failed = state === "failed" || state === "crashed";
   const running = state === "running" && service?.status === "running";
+  useEffect(() => onRunning(running), [onRunning, running]);
   const phase = running
     ? 3
     : PHASES.findIndex((p) => (p.states as readonly string[]).includes(state));
