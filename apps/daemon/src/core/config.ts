@@ -13,6 +13,8 @@ export interface DaemonConfig {
   supervisorPipe: string;
   /** Remote access forced on at this address (headless servers); otherwise the owner decides. */
   remoteListen?: { host: string; port: number };
+  /** Where the secrets key lives: the OS keychain when there is one (default), or always a file. */
+  secretStore?: "auto" | "file";
 }
 
 /** Nest injection token for the resolved {@link DaemonConfig}. */
@@ -24,6 +26,8 @@ export const DAEMON_CONFIG = Symbol("DAEMON_CONFIG");
  * - `SELFHOST_DATABASE_URL` — `postgres://…` to use Postgres; SQLite in the data dir otherwise (ADR-0007)
  * - `SELFHOST_LISTEN` — see {@link resolveListenAddress}
  * - `SELFHOST_SUPERVISOR_PIPE` — supervisor pipe/socket (default: per user)
+ * - `SELFHOST_SECRET_KEY` — the secrets key (base64, 32 bytes), for servers that manage it themselves
+ * - `SELFHOST_SECRET_STORE` — `file` to keep the secrets key in the data dir instead of the keychain
  * - `SELFHOST_REMOTE_LISTEN` — `port` or `host:port` to always serve remote access (HTTPS, ADR-0010)
  */
 export function loadDaemonConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
@@ -37,6 +41,7 @@ export function loadDaemonConfig(env: NodeJS.ProcessEnv = process.env): DaemonCo
   const remoteListen = parseRemoteListen(env.SELFHOST_REMOTE_LISTEN);
   return {
     ...(remoteListen && { remoteListen }),
+    ...(env.SELFHOST_SECRET_STORE === "file" && { secretStore: "file" as const }),
     dataDir,
     database: url
       ? { dialect: "pg", url }
