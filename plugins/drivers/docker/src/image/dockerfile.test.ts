@@ -1,0 +1,115 @@
+import type { Plan } from "@selfhost/domain";
+import { describe, expect, it } from "vitest";
+import { parseLogLine, parseSize, parseState, parseStats } from "../cli/parse.js";
+import { baseImage, generateDockerfile } from "./dockerfile.js";
+
+const plan = (over: Partial<Plan> = {}): Plan => ({
+  detector: "node",
+  confidence: 1,
+  runtime: { name: "node", version: "22", source: "managed" },
+  packageManager: "pnpm@9.12.0",
+  install: [{ command: "pnpm", args: ["install", "--frozen-lockfile"] }],
+  build: [{ command: "pnpm", args: ["run", "build"] }],
+  start: { command: "node", args: ["server.js"] },
+  workdir: "",
+  ports: [{ name: "http", protocol: "http" }],
+  env: [],
+  notes: [],
+  ...over,
+});
+
+describe("generateDockerfile", () => {
+  it("turns a Node plan into an image with exec-form steps", () => {
+    const { dockerfile, fixedPort } = generateDockerfile(plan());
+    expect(fixedPort).toBeUndefined();
+    expect(dockerfile).toContain("FROM node:22-bookworm-slim");
+    expect(dockerfile).toContain('RUN ["npm","install","--global","--force","pnpm@9.12.0"]');
+    expect(dockerfile).toContain('RUN ["pnpm","install","--frozen-lockfile"]');
+    expect(dockerfile).toContain("ENV NODE_ENV=production");
+    expect(dockerfile.trimEnd().split("\n").at(-1)).toBe('CMD ["node","server.js"]');
+  });
+
+  it("keeps arguments literal: no shell expansion", () => {
+    const { dockerfile } = generateDockerfile(
+      plan({ start: { command: "node", args: ["-e", 'console.log("$HOME && rm -rf /")'] } }),
+    );
+    expect(dockerfile).toContain('CMD ["node","-e","console.log(\\"$HOME && rm -rf /\\")"]');
+  });
+
+  it("follows the plan's workdir and step folders", () => {
+    const { dockerfile } = generateDockerfile(
+      plan({
+        workdir: "apps\\web",
+        build: [{ command: "pnpm", args: ["build"], cwd: "packages/ui" }],
+        start: { command: "node", args: ["index.js"], cwd: "dist" },
+      }),
+    );
+    const lines = dockerfile.split("\n");
+    expect(lines).toContain("WORKDIR /app/apps/web");
+    expect(lines).toContain("WORKDIR /app/apps/web/packages/ui");
+    expect(lines).toContain("WORKDIR /app/apps/web/dist");
+  });
+
+  it("builds static sites, then serves them with nginx", () => {
+    const built = generateDockerfile(plan({ start: undefined, staticOutput: "dist" }));
+    expect(built.fixedPort).toBe(80);
+    expect(built.dockerfile).toContain("FROM node:22-bookworm-slim AS build");
+    expect(built.dockerfile).toContain("COPY --from=build /app/dist /usr/share/nginx/html");
+
+    const plain = generateDockerfile(
+      plan({
+        runtime: undefined,
+        install: [],
+        build: [],
+        start: undefined,
+        staticOutput: "public",
+      }),
+    );
+    expect(plain.dockerfile).not.toContain("AS build");
+    expect(plain.dockerfile).toContain("COPY public /usr/share/nginx/html");
+  });
+
+  it("picks images per runtime and refuses what it can't build", () => {
+    expect(baseImage({ name: "python", version: "3.12", source: "managed" })).toBe(
+      "python:3.12-slim",
+    );
+    expect(baseImage({ name: "bun", version: "1.1", source: "managed" })).toBe("oven/bun:1.1-slim");
+    expect(baseImage({ name: "ghcr.io/acme/app", version: "1.0", source: "image" })).toBe(
+      "ghcr.io/acme/app:1.0",
+    );
+    expect(() => baseImage({ name: "cobol", version: "1", source: "managed" })).toThrow(/cobol/);
+    expect(() => generateDockerfile(plan({ start: undefined }))).toThrow(/no start command/);
+  });
+});
+
+describe("docker output parsing", () => {
+  it("maps container states", () => {
+    expect(parseState('{"Status":"running"}')).toBe("running");
+    expect(parseState('{"Status":"running","Health":{"Status":"unhealthy"}}')).toBe("degraded");
+    expect(parseState('{"Status":"restarting"}')).toBe("starting");
+    expect(parseState('{"Status":"exited","ExitCode":0}')).toBe("stopped");
+    expect(parseState('{"Status":"exited","ExitCode":137}')).toBe("crashed");
+    expect(parseState("garbage")).toBe("unknown");
+  });
+
+  it("reads stats, leaving unknown values out instead of zero", () => {
+    expect(parseStats('{"CPUPerc":"12.50%","MemUsage":"64MiB / 1.944GiB","PIDs":"7"}', 5)).toEqual({
+      ts: 5,
+      cpuPercent: 12.5,
+      memoryBytes: 64 * 1024 ** 2,
+      processCount: 7,
+    });
+    expect(parseStats('{"CPUPerc":"--","MemUsage":"-- / --","PIDs":"--"}', 5)).toEqual({ ts: 5 });
+    expect(parseSize("1.5GB")).toBe(1.5e9);
+    expect(parseSize("??")).toBeUndefined();
+  });
+
+  it("splits timestamps off log lines", () => {
+    expect(parseLogLine("2026-11-28T10:00:00.123456789Z listening on 3000", "stdout")).toEqual({
+      ts: Date.parse("2026-11-28T10:00:00.123Z"),
+      stream: "stdout",
+      text: "listening on 3000",
+    });
+    expect(parseLogLine("", "stderr")).toBeUndefined();
+  });
+});
