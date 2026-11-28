@@ -73,4 +73,22 @@ describe("StatsService", () => {
     expect(second.history).toHaveLength(2);
     stats.shutdown();
   });
+
+  it("doesn't read the process table while no watched app runs", async () => {
+    let reads = 0;
+    const stats = new StatsService({
+      ctx: { service: async () => ({}) } as unknown as AppContext,
+      processStates: async () => new Map(),
+      readTable: async () => {
+        reads++;
+        return new Map();
+      },
+      intervalMs: 60_000,
+    });
+    const result = await stats.get({} as never, "svc");
+    expect(result).toMatchObject({ running: false, cpu: null, memory: null, processes: 0 });
+    expect(result.history).toHaveLength(1);
+    expect(reads).toBe(0);
+    stats.shutdown();
+  });
 });

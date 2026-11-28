@@ -123,7 +123,8 @@ describe("broker with a real local daemon", () => {
     const second = makeBroker(); // client restart: only the saved refresh token remains
     const roles = (await second.call(id, ["roles", "list"], undefined)) as { name: string }[];
     expect(roles.map((r) => r.name)).toContain("Admin");
-  });
+    // Restarts the daemon in the test itself, which takes seconds on slower CI machines.
+  }, 30_000);
 
   it("reports an unreachable daemon without forgetting the connection", async () => {
     const broker = makeBroker();
