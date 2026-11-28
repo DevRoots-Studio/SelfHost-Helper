@@ -115,7 +115,7 @@ const highlight = HighlightStyle.define([
 const theme = EditorView.theme({
   "&": {
     height: "100%",
-    fontSize: "13px",
+    fontSize: "var(--code-font-size)",
     backgroundColor: "transparent",
     color: "var(--foreground)",
   },
