@@ -190,3 +190,12 @@ export const terminalAtom = Atom.family((key: `${string}:${string}`) => {
     return state;
   }).pipe(Atom.withLabel(`terminal:${key}`));
 });
+
+/** CPU and memory of a service's process tree, refreshed at the engine's sampling interval. */
+export const statsAtom = Atom.family((key: `${string}:${string}`) => {
+  const [connectionId, serviceId] = key.split(":") as [string, string];
+  return remote(async () => (await daemon(connectionId)).stats.get({ id: serviceId }), {
+    label: `stats:${key}`,
+    refreshMs: (s) => s.intervalMs,
+  });
+});
