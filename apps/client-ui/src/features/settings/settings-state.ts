@@ -1,18 +1,28 @@
 import {
   ActivityIcon,
+  GlobeIcon,
   InfoIcon,
   KeyboardIcon,
   MonitorSmartphoneIcon,
   PaletteIcon,
   ShieldIcon,
   UsersIcon,
+  WrenchIcon,
   type LucideIcon,
 } from "lucide-react";
 import { Atom } from "effect/reactivity";
 import { appRegistry } from "../../lib/state/registry";
 
 export type SettingsSectionId =
-  "appearance" | "shortcuts" | "members" | "roles" | "devices" | "activity" | "about";
+  | "appearance"
+  | "shortcuts"
+  | "members"
+  | "roles"
+  | "devices"
+  | "activity"
+  | "tools"
+  | "remote-access"
+  | "about";
 
 export interface SettingsSectionMeta {
   id: SettingsSectionId;
@@ -68,6 +78,23 @@ export const SETTINGS_GROUPS: readonly {
         label: "Activity",
         description: "Who did what in this workspace, newest first.",
         icon: ActivityIcon,
+      },
+    ],
+  },
+  {
+    title: "Engine",
+    sections: [
+      {
+        id: "tools",
+        label: "Tools",
+        description: "What's installed where the engine runs, and what it makes possible.",
+        icon: WrenchIcon,
+      },
+      {
+        id: "remote-access",
+        label: "Remote access",
+        description: "Let people on other computers use this workspace.",
+        icon: GlobeIcon,
       },
     ],
   },
@@ -156,6 +183,24 @@ export const SETTINGS_SEARCH: readonly {
     title: "Activity log",
     section: "activity",
     terms: ["audit", "history", "events"],
+  },
+  {
+    id: "features",
+    title: "What works here",
+    section: "tools",
+    terms: ["docker", "git", "github", "kubernetes", "tunnels", "features", "install"],
+  },
+  {
+    id: "tools",
+    title: "Installed tools",
+    section: "tools",
+    terms: ["toolchain", "node", "pnpm", "npm", "cloudflared", "ripgrep", "check again"],
+  },
+  {
+    id: "remote-access",
+    title: "Remote access",
+    section: "remote-access",
+    terms: ["https", "port", "network", "lan", "other computer", "fingerprint", "server"],
   },
   {
     id: "version",
