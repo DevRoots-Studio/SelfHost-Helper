@@ -71,6 +71,10 @@ export const ProjectSchema = z.object({
   name: z.string(),
   slug: z.string(),
   description: z.string().nullable(),
+  /** Accent color key from the client palette; null = default. */
+  color: z.string().nullable(),
+  /** Icon key from the client icon set; null = picked from the app kind. */
+  icon: z.string().nullable(),
   createdAt: z.number().int(),
   updatedAt: z.number().int(),
   services: z.array(ServiceSchema),
@@ -121,6 +125,8 @@ export type LogLine = z.infer<typeof LogLineSchema>;
 
 const ProjectName = z.string().trim().min(1).max(80);
 const FolderPath = z.string().trim().min(1).max(1000);
+/** Palette or icon key, e.g. "indigo" or "rocket". */
+const StyleKey = z.string().regex(/^[a-z0-9-]{1,32}$/);
 
 export const projectsContract = {
   list: base
@@ -153,6 +159,19 @@ export const projectsContract = {
         env: EnvInput.default([]),
         /** Start a first deployment right away. */
         deploy: z.boolean().default(true),
+      }),
+    )
+    .output(ProjectSchema),
+  /** Rename, recolor or change the icon. */
+  update: base
+    .meta({ access: { kind: "permission", permissions: ["PROJECT_EDIT"], scope: "project" } })
+    .route({ method: "PATCH", path: "/projects/{id}" })
+    .input(
+      z.object({
+        id: Id,
+        name: ProjectName.optional(),
+        color: StyleKey.nullable().optional(),
+        icon: StyleKey.nullable().optional(),
       }),
     )
     .output(ProjectSchema),
