@@ -30,6 +30,7 @@ import type { Caller } from "../../gateway/access.js";
 import { FolderError, checkFolder, detectFolder } from "./detection/detect.js";
 import type { DeploymentRunner } from "./runtime/deployment-runner.js";
 import { allocatePort } from "./runtime/ports.js";
+import type { ServiceRemovals } from "./runtime/service-removals.js";
 import type { SecretBox } from "./settings/secret-box.js";
 
 const notFound = (what: string) => new ORPCError("NOT_FOUND", { message: `${what} not found` });
@@ -90,6 +91,7 @@ export class ProjectsService {
     private readonly store: Store,
     private readonly runner: DeploymentRunner,
     private readonly secrets: SecretBox,
+    private readonly removals?: ServiceRemovals,
     private readonly now: () => number = Date.now,
   ) {
     this.#q = projectQueries(store.t);
@@ -171,6 +173,8 @@ export class ProjectsService {
       name: input.name,
       slug: "",
       description: null,
+      color: null,
+      icon: null,
       sortOrder: 0,
       createdAt: at,
       updatedAt: at,
@@ -215,11 +219,35 @@ export class ProjectsService {
     return this.get(caller, project.id);
   }
 
+  async update(
+    caller: Caller,
+    input: { id: string; name?: string; color?: string | null; icon?: string | null },
+  ): Promise<Project> {
+    const project = await this.store.run((db) =>
+      this.#q.getProject(db, caller.workspaceId, input.id),
+    );
+    if (!project) throw notFound("Project");
+    const patch = {
+      ...(input.name !== undefined && { name: input.name }),
+      ...(input.color !== undefined && { color: input.color }),
+      ...(input.icon !== undefined && { icon: input.icon }),
+    };
+    await this.store.tx(async (db) => {
+      await this.#q.updateProject(db, caller.workspaceId, project.id, {
+        ...patch,
+        updatedAt: this.now(),
+      });
+      await this.#audit(db, caller, "project.updated", project.id, patch);
+    });
+    return this.get(caller, project.id);
+  }
+
   async delete(caller: Caller, id: string): Promise<{ id: string }> {
     const project = await this.store.run((db) => this.#q.getProject(db, caller.workspaceId, id));
     if (!project) throw notFound("Project");
     const services = await this.store.run((db) => this.#q.listServices(db, caller.workspaceId, id));
     for (const service of services) await this.runner.stop(service).catch(() => {});
+    await this.removals?.emit(services.map((s) => s.id));
     await this.store.tx(async (db) => {
       await this.#q.deleteProject(db, caller.workspaceId, id);
       await this.#audit(db, caller, "project.deleted", id, { name: project.name });
@@ -391,6 +419,8 @@ export class ProjectsService {
       name: row.name,
       slug: row.slug,
       description: row.description,
+      color: row.color,
+      icon: row.icon,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       services,

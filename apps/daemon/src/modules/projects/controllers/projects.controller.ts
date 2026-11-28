@@ -36,6 +36,13 @@ export class ProjectsController {
     );
   }
 
+  @Implement(contract.projects.update)
+  update() {
+    return implement(contract.projects.update).handler(({ context, input }) =>
+      this.projects.update(requireCaller(context), input),
+    );
+  }
+
   @Implement(contract.projects.delete)
   delete() {
     return implement(contract.projects.delete).handler(({ context, input }) =>
