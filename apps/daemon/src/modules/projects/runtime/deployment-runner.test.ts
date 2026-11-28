@@ -167,6 +167,44 @@ describe("DeploymentRunner on the job queue", () => {
     expect(log).toContain("starts over");
   });
 
+  it("starts crashed apps set to start with the computer, not stopped ones", async () => {
+    const q = projectQueries(store.t);
+    const past = (state: string, serviceId: string, number: number): DeploymentRow => ({
+      id: `old-${serviceId}`,
+      workspaceId: "ws",
+      serviceId,
+      number,
+      trigger: "manual",
+      plan,
+      state,
+      error: null,
+      createdByUserId: null,
+      createdAt: 0,
+      startedAt: 0,
+      finishedAt: 0,
+    });
+    await store.run(async (db) => {
+      await q.updateService(db, "ws", "svc", { autoStart: true });
+      await q.insertService(db, { ...service, id: "stopped", autoStart: true });
+      await q.insertDeployment(db, past("crashed", "svc", 1));
+      await q.insertDeployment(db, past("stopped", "stopped", 1));
+    });
+    const fake = fakeDriver();
+    fake.release();
+    const { jobs, runner } = daemon(fake.driver);
+    await jobs.start();
+    await runner.reconcile("ws");
+    await runner.settled("svc");
+    const latest = (id: string) =>
+      store.run((db) => q.listDeployments(db, "ws", id, 1)).then(([d]) => d!);
+    expect(await latest("svc")).toMatchObject({
+      number: 2,
+      trigger: "autostart",
+      state: "running",
+    });
+    expect(await latest("stopped")).toMatchObject({ number: 1, state: "stopped" });
+  });
+
   it("supersedes a deployment in progress and publishes state changes", async () => {
     const events = new EventBus();
     const states: string[] = [];
