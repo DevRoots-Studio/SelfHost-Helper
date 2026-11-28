@@ -5,6 +5,7 @@ import type { FastifyRequest } from "fastify";
 import { AuthModule } from "./modules/auth/auth.module.js";
 import { AuthService } from "./modules/auth/auth.service.js";
 import { DAEMON_CONFIG, type DaemonConfig } from "./core/config.js";
+import { CoreModule } from "./core/core.module.js";
 import { DatabaseModule } from "./database/database.module.js";
 import { accessGate, type GatewayContext } from "./gateway/access.js";
 import "./gateway/context.js";
@@ -30,6 +31,7 @@ export class AppModule {
       imports: [
         configModule,
         DatabaseModule,
+        CoreModule,
         AuthModule,
         ORPCModule.forRootAsync({
           imports: [AuthModule],
