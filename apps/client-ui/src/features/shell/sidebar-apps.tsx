@@ -1,0 +1,280 @@
+import type { Project } from "@selfhost/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import { Link } from "@tanstack/react-router";
+import {
+  ChevronRightIcon,
+  ExternalLinkIcon,
+  FolderInputIcon,
+  FolderPlusIcon,
+  PencilIcon,
+  PlusIcon,
+  Trash2Icon,
+} from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import {
+  Button,
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  Dialog,
+  Field,
+  Input,
+  Menu,
+  MenuItem,
+  MenuPopup,
+  MenuTrigger,
+  Tooltip,
+} from "../../components/ui";
+import { cn } from "../../lib/cn";
+import { useRemote } from "../../lib/state/remote";
+import { projectsAtom } from "../projects/atoms";
+import { StatusDot, serviceStatus } from "../projects/status";
+import { useMe } from "../workspace/use-me";
+import { groupActions, workspaceGroupsAtom, type AppGroup } from "./sidebar-state";
+
+const row =
+  "group/row flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring";
+
+type GroupDialog = { mode: "create"; projectId?: string } | { mode: "rename"; group: AppGroup };
+
+/** The workspace's apps, in the user's groups (per device), then the ungrouped ones. */
+export function SidebarApps({ connectionId }: { connectionId: string }) {
+  const projects = useRemote(projectsAtom(connectionId));
+  const groups = useAtomValue(workspaceGroupsAtom(connectionId));
+  const { can } = useMe(connectionId);
+  const [dialog, setDialog] = useState<GroupDialog | null>(null);
+
+  const byId = new Map(projects.map((p) => [p.id, p]));
+  const grouped = new Set(groups.flatMap((g) => g.projectIds));
+  const ungrouped = projects.filter((p) => !grouped.has(p.id));
+  const rowProps = {
+    connectionId,
+    groups,
+    onNewGroup: (projectId: string) => setDialog({ mode: "create", projectId }),
+  };
+
+  return (
+    <div className="flex min-h-0 flex-col gap-0.5">
+      <div className="flex h-7 items-center justify-between ps-2 pe-1">
+        <span className="text-xs font-medium text-sidebar-muted-foreground">Apps</span>
+        <Menu>
+          <Tooltip content="Add">
+            <MenuTrigger render={<Button variant="ghost-muted" size="icon-xs" aria-label="Add" />}>
+              <PlusIcon />
+            </MenuTrigger>
+          </Tooltip>
+          <MenuPopup align="end">
+            {can("PROJECT_CREATE") && (
+              <MenuItem render={<Link to="/w/$connectionId/new" params={{ connectionId }} />}>
+                <PlusIcon />
+                New app
+              </MenuItem>
+            )}
+            <MenuItem onClick={() => setDialog({ mode: "create" })}>
+              <FolderPlusIcon />
+              New group
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
+      </div>
+
+      {groups.map((group) => (
+        <SidebarGroup
+          key={group.id}
+          connectionId={connectionId}
+          group={group}
+          onRename={() => setDialog({ mode: "rename", group })}
+        >
+          {group.projectIds.map((id) => {
+            const project = byId.get(id);
+            return project ? <AppRow key={id} project={project} {...rowProps} /> : null;
+          })}
+        </SidebarGroup>
+      ))}
+      {ungrouped.map((project) => (
+        <AppRow key={project.id} project={project} {...rowProps} />
+      ))}
+      {projects.length === 0 && (
+        <p className="px-2 py-1 text-xs text-sidebar-muted-foreground">No apps yet.</p>
+      )}
+
+      <GroupNameDialog
+        dialog={dialog}
+        onClose={() => setDialog(null)}
+        onSubmit={(name) => {
+          if (dialog?.mode === "rename") groupActions.rename(connectionId, dialog.group.id, name);
+          else groupActions.create(connectionId, name, dialog?.projectId);
+          setDialog(null);
+        }}
+      />
+    </div>
+  );
+}
+
+function SidebarGroup({
+  connectionId,
+  group,
+  onRename,
+  children,
+}: {
+  connectionId: string;
+  group: AppGroup;
+  onRename(): void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <ContextMenu
+        menu={
+          <>
+            <ContextMenuItem onClick={onRename}>
+              <PencilIcon />
+              Rename group
+            </ContextMenuItem>
+            <ContextMenuItem
+              variant="destructive"
+              onClick={() => groupActions.remove(connectionId, group.id)}
+            >
+              <Trash2Icon />
+              Remove group
+            </ContextMenuItem>
+          </>
+        }
+      >
+        <button
+          type="button"
+          aria-expanded={!group.collapsed}
+          onClick={() => groupActions.toggle(connectionId, group.id)}
+          className={cn(row, "text-sidebar-muted-foreground hover:text-sidebar-foreground")}
+        >
+          <ChevronRightIcon
+            className={cn(
+              "size-3.5 shrink-0 transition-transform",
+              !group.collapsed && "rotate-90",
+            )}
+          />
+          <span className="min-w-0 flex-1 truncate text-start text-xs font-medium">
+            {group.name}
+          </span>
+          <span className="text-2xs tabular-nums opacity-70">{group.projectIds.length}</span>
+        </button>
+      </ContextMenu>
+      {!group.collapsed && <div className="flex flex-col gap-0.5 ps-3">{children}</div>}
+    </div>
+  );
+}
+
+function AppRow({
+  connectionId,
+  project,
+  groups,
+  onNewGroup,
+}: {
+  connectionId: string;
+  project: Project;
+  groups: readonly AppGroup[];
+  onNewGroup(projectId: string): void;
+}) {
+  const service = project.services[0];
+  const status = serviceStatus(service);
+  const current = groups.find((g) => g.projectIds.includes(project.id));
+  return (
+    <ContextMenu
+      menu={
+        <>
+          {service?.url && service.status === "running" && (
+            <ContextMenuItem onClick={() => window.open(service.url!, "_blank")}>
+              <ExternalLinkIcon />
+              Open in browser
+            </ContextMenuItem>
+          )}
+          {groups
+            .filter((g) => g.id !== current?.id)
+            .map((g) => (
+              <ContextMenuItem
+                key={g.id}
+                onClick={() => groupActions.move(connectionId, project.id, g.id)}
+              >
+                <FolderInputIcon />
+                Move to {g.name}
+              </ContextMenuItem>
+            ))}
+          {current && (
+            <ContextMenuItem onClick={() => groupActions.move(connectionId, project.id, null)}>
+              <FolderInputIcon />
+              Take out of {current.name}
+            </ContextMenuItem>
+          )}
+          <ContextMenuSeparator />
+          <ContextMenuItem onClick={() => onNewGroup(project.id)}>
+            <FolderPlusIcon />
+            New group with this app
+          </ContextMenuItem>
+        </>
+      }
+    >
+      <Link
+        to="/w/$connectionId/p/$projectId"
+        params={{ connectionId, projectId: project.id }}
+        className={row}
+        activeProps={{
+          className: "bg-sidebar-row-active font-medium shadow-xs/5 hover:bg-sidebar-row-active",
+        }}
+        title={`${project.name} — ${status.text}`}
+      >
+        <StatusDot tone={status.tone} className="size-1.5" />
+        <span className="min-w-0 flex-1 truncate">{project.name}</span>
+      </Link>
+    </ContextMenu>
+  );
+}
+
+function GroupNameDialog({
+  dialog,
+  onClose,
+  onSubmit,
+}: {
+  dialog: GroupDialog | null;
+  onClose(): void;
+  onSubmit(name: string): void;
+}) {
+  const [name, setName] = useState("");
+  const [lastDialog, setLastDialog] = useState(dialog);
+  // Reset the field whenever a new dialog opens (render-time sync, no effect needed).
+  if (dialog !== lastDialog) {
+    setLastDialog(dialog);
+    setName(dialog?.mode === "rename" ? dialog.group.name : "");
+  }
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (name.trim()) onSubmit(name.trim());
+  };
+  return (
+    <Dialog
+      open={dialog !== null}
+      onOpenChange={(open) => !open && onClose()}
+      title={dialog?.mode === "rename" ? "Rename group" : "New group"}
+      description="Groups only organise your sidebar on this device."
+    >
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <Field label="Name">
+          <Input
+            autoFocus
+            value={name}
+            maxLength={40}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Websites"
+          />
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={!name.trim()}>
+            {dialog?.mode === "rename" ? "Rename" : "Create group"}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
