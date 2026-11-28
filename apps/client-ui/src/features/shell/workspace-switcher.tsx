@@ -8,6 +8,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "../../components/ui";
+import { Logo } from "../../components/brand/logo";
 import { useConnections } from "../../lib/broker/atoms";
 import { StatusDot } from "../projects/status";
 
@@ -16,14 +17,11 @@ export function WorkspaceSwitcher({ connectionId }: { connectionId: string }) {
   const connections = useConnections();
   const navigate = useNavigate();
   const current = connections.find((c) => c.id === connectionId);
-  const Icon = current?.kind === "local" ? LaptopIcon : ServerIcon;
 
   return (
     <Menu>
       <MenuTrigger className="app-no-drag flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring data-[popup-open]:bg-sidebar-row-hover">
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground shadow-xs inset-shadow-[0_1px_--theme(--color-white/16%)]">
-          <Icon className="size-3.5" />
-        </span>
+        <Logo className="size-5 text-foreground" />
         <span className="min-w-0 flex-1 truncate text-sm font-semibold">
           {current?.label ?? "Workspace"}
         </span>

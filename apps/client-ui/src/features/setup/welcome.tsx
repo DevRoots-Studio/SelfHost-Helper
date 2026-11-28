@@ -2,6 +2,7 @@ import type { Connection } from "@selfhost/client-sdk";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon, LaptopIcon, ServerIcon } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { Logo } from "../../components/brand/logo";
 import { Alert, Button, Field, Input } from "../../components/ui";
 import { connectBroker, insideClient } from "../../lib/broker/connect";
 import { connectionsAtom, localStatusAtom, useConnections } from "../../lib/broker/atoms";
@@ -24,9 +25,7 @@ export function Welcome() {
       <main className="flex min-h-0 flex-1 justify-center overflow-y-auto px-6 pb-16">
         <div className="flex w-full max-w-md flex-col gap-8 pt-[8vh]">
           <header className="flex flex-col items-center gap-3 text-center">
-            <div className="flex size-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/24 inset-shadow-[0_1px_--theme(--color-white/20%)]">
-              <ServerIcon className="size-5" />
-            </div>
+            <Logo className="size-10 text-foreground" />
             <div className="flex flex-col gap-1">
               <h1 className="text-xl font-semibold tracking-tight">SelfHost Helper</h1>
               <p className="text-sm text-muted-foreground">
