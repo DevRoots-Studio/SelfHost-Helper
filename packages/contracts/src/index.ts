@@ -9,6 +9,7 @@ export * from "./api/routers/projects.js";
 export * from "./api/routers/workbench.js";
 export * from "./api/routers/events.js";
 export * from "./api/routers/remote-access.js";
+export * from "./api/routers/toolchain.js";
 
 // Deploy plans produced by detectors (09-detection-pipeline)
 export * from "./deploy/plan.js";
