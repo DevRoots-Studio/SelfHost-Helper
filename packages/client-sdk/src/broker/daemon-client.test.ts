@@ -29,6 +29,7 @@ const router = os.router({
       throw new ORPCError("NOT_IMPLEMENTED");
     }),
   },
+  events: os.events.handler(async function* () {}),
   call: os.call.handler(({ input }) => {
     calls.push(input);
     if (input.path.join(".") === "audit.list")

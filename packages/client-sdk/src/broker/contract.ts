@@ -3,7 +3,8 @@
  * The renderer never sees tokens or transports: it asks the broker, which owns every daemon
  * connection, and daemon procedures are forwarded through `call`.
  */
-import { oc } from "@orpc/contract";
+import { eventIterator, oc } from "@orpc/contract";
+import type { DomainEvent } from "@selfhost/contracts";
 import { z } from "zod";
 
 export const ConnectionStateSchema = z.enum([
@@ -74,6 +75,14 @@ export const brokerContract = {
       )
       .output(ConnectionSchema),
   },
+  /**
+   * Live events of one connection (ADR-0023). The broker keeps the daemon stream open, reconnects
+   * after a drop or a token expiry, and sends `stream.connected` each time it (re)connects: events
+   * may have been missed in between, so the UI reloads what it shows.
+   */
+  events: oc
+    .input(z.object({ connectionId: Id }))
+    .output(eventIterator(z.custom<LiveEvent>((v) => typeof v === "object" && v !== null))),
   /** Forward a daemon procedure (`path` in the daemon contract) on one connection. */
   call: oc
     .input(
@@ -86,5 +95,8 @@ export const brokerContract = {
     )
     .output(z.unknown()),
 };
+
+/** A daemon event, or the broker saying the stream (re)connected. */
+export type LiveEvent = DomainEvent | { type: "stream.connected"; at: number };
 
 export type BrokerContract = typeof brokerContract;
