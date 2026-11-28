@@ -11,6 +11,7 @@ import {
   type Project,
   type RuntimeStatus,
   type Service,
+  type ServiceLimits,
 } from "@selfhost/contracts";
 import {
   identityQueries,
@@ -111,7 +112,7 @@ export class ProjectsService {
       projects: await this.#q.listProjects(db, caller.workspaceId),
       services: await this.#q.listServices(db, caller.workspaceId),
     }));
-    const statuses = await this.#statuses();
+    const statuses = await this.#statuses(caller.workspaceId);
     return Promise.all(
       projects.map(async (p) =>
         this.#toProject(
@@ -128,7 +129,7 @@ export class ProjectsService {
     const project = await this.store.run((db) => this.#q.getProject(db, caller.workspaceId, id));
     if (!project) throw notFound("Project");
     const services = await this.store.run((db) => this.#q.listServices(db, caller.workspaceId, id));
-    const statuses = await this.#statuses();
+    const statuses = await this.#statuses(caller.workspaceId);
     return this.#toProject(
       project,
       await Promise.all(services.map((s) => this.#toService(s, statuses))),
@@ -282,16 +283,47 @@ export class ProjectsService {
     return toDeployment(deployment);
   }
 
-  /** Takes effect the next time the app starts. */
+  /**
+   * Restart policy and starting with the computer take effect the next time the app starts;
+   * limits the next time it is deployed. Switching where the app runs (native or Docker) stops it
+   * where it ran, so it never runs twice; deploy again to start it in the new place.
+   */
   async updateService(
     caller: Caller,
-    input: { id: string; restartPolicy?: Service["restartPolicy"]; autoStart?: boolean },
+    input: {
+      id: string;
+      restartPolicy?: Service["restartPolicy"];
+      autoStart?: boolean;
+      driver?: "native" | "docker";
+      limits?: ServiceLimits;
+    },
   ): Promise<Service> {
     const service = await this.#service(caller, input.id);
+    const driver = input.driver ?? service.driver;
+    const switching = driver !== service.driver;
+    if (switching) {
+      const problem = await this.runner.driverProblem(driver);
+      if (problem) throw new ORPCError("BAD_REQUEST", { message: problem });
+    }
+    const limits =
+      input.limits === undefined
+        ? service.limits
+        : input.limits.cpus === null && input.limits.memoryMb === null
+          ? null
+          : input.limits;
+    // Limits are the container runtime's (ADR-0030): native apps can't have them.
+    if (limits && !this.runner.driverOf({ driver })?.supportsLimits) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "CPU and memory limits need Docker. Run this app in Docker to set them.",
+      });
+    }
     const patch = {
       ...(input.restartPolicy !== undefined && { restartPolicy: input.restartPolicy }),
       ...(input.autoStart !== undefined && { autoStart: input.autoStart }),
+      ...(switching && { driver }),
+      ...(input.limits !== undefined && { limits }),
     };
+    if (switching) await this.runner.stop(service, { driver: service.driver });
     await this.store.tx(async (db) => {
       await this.#q.updateService(db, caller.workspaceId, service.id, {
         ...patch,
@@ -300,14 +332,17 @@ export class ProjectsService {
       await this.#audit(db, caller, "service.updated", service.id, patch);
     });
     this.#changed(caller, service.projectId, "updated");
-    return this.#toService(await this.#service(caller, service.id), await this.#statuses());
+    return this.#toService(
+      await this.#service(caller, service.id),
+      await this.#statuses(caller.workspaceId),
+    );
   }
 
   async stop(caller: Caller, serviceId: string): Promise<Service> {
     const service = await this.#service(caller, serviceId);
     await this.runner.stop(service);
     await this.store.run((db) => this.#audit(db, caller, "service.stopped", service.id));
-    return this.#toService(service, await this.#statuses());
+    return this.#toService(service, await this.#statuses(caller.workspaceId));
   }
 
   async deployments(caller: Caller, serviceId: string, limit: number): Promise<Deployment[]> {
@@ -414,8 +449,8 @@ export class ProjectsService {
     }));
   }
 
-  #statuses(): Promise<Map<string, RuntimeStatus> | undefined> {
-    return this.runner.statuses().catch(() => undefined);
+  #statuses(workspaceId: string): Promise<Map<string, RuntimeStatus> | undefined> {
+    return this.runner.statuses(workspaceId).catch(() => undefined);
   }
 
   async #toService(
