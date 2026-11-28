@@ -33,6 +33,8 @@ describe.each(TEST_DIALECTS)("project queries (%s)", (_name, open) => {
     name: `Project ${id}`,
     slug: id,
     description: null,
+    color: null,
+    icon: null,
     sortOrder: 0,
     createdAt: 1,
     updatedAt: 1,
@@ -135,5 +137,39 @@ describe.each(TEST_DIALECTS)("project queries (%s)", (_name, open) => {
     expect(await store.run((db) => q.listServices(db, ws))).toEqual([]);
     expect(await store.run((db) => q.listEnv(db, ws, "s1"))).toEqual([]);
     expect(await store.run((db) => q.allocatedPorts(db))).toEqual([]);
+  });
+
+  it("keeps one tunnel per service and removes it with the project", async () => {
+    await store.run((db) => q.insertProject(db, project("p1")));
+    await store.run((db) => q.insertService(db, service("s1", "p1", 41000)));
+    const tunnel = (id: string, kind: string) => ({
+      id,
+      workspaceId: ws,
+      serviceId: "s1",
+      kind,
+      token: kind === "token" ? "sealed" : null,
+      hostname: kind === "token" ? "app.example.com" : null,
+      enabled: true,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    await store.tx((db) => q.saveTunnel(db, tunnel("t1", "quick")));
+    await store.tx((db) => q.saveTunnel(db, tunnel("t2", "token")));
+    expect(await store.run((db) => q.getTunnel(db, ws, "s1"))).toMatchObject({
+      id: "t2",
+      hostname: "app.example.com",
+      enabled: true,
+    });
+    await store.run((db) => q.setTunnelEnabled(db, ws, "s1", false, 2));
+    expect((await store.run((db) => q.listTunnels(db, ws)))[0]?.enabled).toBe(false);
+
+    await store.run((db) => q.updateProject(db, ws, "p1", { color: "rose", icon: "rocket" }));
+    expect(await store.run((db) => q.getProject(db, ws, "p1"))).toMatchObject({
+      color: "rose",
+      icon: "rocket",
+    });
+
+    await store.tx((db) => q.deleteProject(db, ws, "p1"));
+    expect(await store.run((db) => q.getTunnel(db, ws, "s1"))).toBeUndefined();
   });
 });

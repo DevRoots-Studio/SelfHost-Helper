@@ -134,6 +134,10 @@ export const projects = pgTable(
     name: text("name").notNull(),
     slug: text("slug").notNull(),
     description: text("description"),
+    /** Accent color key from the client palette (e.g. "indigo"); null = default. */
+    color: text("color"),
+    /** Icon key from the client icon set; null = picked from the app kind. */
+    icon: text("icon"),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: ts("created_at").notNull(),
     updatedAt: ts("updated_at").notNull(),
@@ -195,4 +199,25 @@ export const envVars = pgTable(
     updatedAt: ts("updated_at").notNull(),
   },
   (t) => [uniqueIndex("env_vars_service_key_idx").on(t.serviceId, t.key)],
+);
+
+/** Public address for a service through Cloudflare (16-v0-feature-parity "Cloudflare tunnels"). */
+export const tunnels = pgTable(
+  "tunnels",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    serviceId: text("service_id").notNull(),
+    /** quick (random trycloudflare.com address) | token (the user's named tunnel) */
+    kind: text("kind").notNull(),
+    /** Connector token for a named tunnel, encrypted with the workspace key. */
+    token: text("token"),
+    /** Public hostname of a named tunnel, shown to the user. */
+    hostname: text("hostname"),
+    /** Start again whenever the daemon starts. */
+    enabled: boolean("enabled").notNull(),
+    createdAt: ts("created_at").notNull(),
+    updatedAt: ts("updated_at").notNull(),
+  },
+  (t) => [uniqueIndex("tunnels_service_idx").on(t.serviceId)],
 );

@@ -9,6 +9,8 @@ export interface ProjectRow {
   name: string;
   slug: string;
   description: string | null;
+  color: string | null;
+  icon: string | null;
   sortOrder: number;
   createdAt: number;
   updatedAt: number;
@@ -43,6 +45,19 @@ export interface DeploymentRow {
   createdAt: number;
   startedAt: number | null;
   finishedAt: number | null;
+}
+
+export interface TunnelRow {
+  id: string;
+  workspaceId: string;
+  serviceId: string;
+  kind: string;
+  /** Ciphertext (the daemon encrypts/decrypts). */
+  token: string | null;
+  hostname: string | null;
+  enabled: boolean;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface EnvVarRow {
@@ -97,7 +112,9 @@ export function projectQueries(t: Tables) {
       db: Db,
       workspaceId: string,
       id: string,
-      patch: Partial<Pick<ProjectRow, "name" | "description" | "sortOrder" | "updatedAt">>,
+      patch: Partial<
+        Pick<ProjectRow, "name" | "description" | "color" | "icon" | "sortOrder" | "updatedAt">
+      >,
     ) {
       await db
         .update(t.projects)
@@ -122,6 +139,9 @@ export function projectQueries(t: Tables) {
         await db
           .delete(t.envVars)
           .where(and(inWs(t.envVars, workspaceId), inArray(t.envVars.serviceId, serviceIds)));
+        await db
+          .delete(t.tunnels)
+          .where(and(inWs(t.tunnels, workspaceId), inArray(t.tunnels.serviceId, serviceIds)));
         await db
           .delete(t.services)
           .where(and(inWs(t.services, workspaceId), inArray(t.services.id, serviceIds)));
@@ -260,6 +280,46 @@ export function projectQueries(t: Tables) {
         .delete(t.envVars)
         .where(and(inWs(t.envVars, workspaceId), eq(t.envVars.serviceId, serviceId)));
       if (rows.length > 0) await db.insert(t.envVars).values([...rows]);
+    },
+
+    // ---- tunnels -----------------------------------------------------------------------------
+    async getTunnel(db: Db, workspaceId: string, serviceId: string): Promise<TunnelRow | undefined> {
+      const [row] = await db
+        .select()
+        .from(t.tunnels)
+        .where(and(inWs(t.tunnels, workspaceId), eq(t.tunnels.serviceId, serviceId)));
+      return row;
+    },
+
+    async listTunnels(db: Db, workspaceId: string): Promise<TunnelRow[]> {
+      return db.select().from(t.tunnels).where(inWs(t.tunnels, workspaceId));
+    },
+
+    /** One tunnel per service: replaces any previous one. */
+    async saveTunnel(db: Db, row: TunnelRow) {
+      await db
+        .delete(t.tunnels)
+        .where(and(inWs(t.tunnels, row.workspaceId), eq(t.tunnels.serviceId, row.serviceId)));
+      await db.insert(t.tunnels).values(row);
+    },
+
+    async setTunnelEnabled(
+      db: Db,
+      workspaceId: string,
+      serviceId: string,
+      enabled: boolean,
+      updatedAt: number,
+    ) {
+      await db
+        .update(t.tunnels)
+        .set({ enabled, updatedAt })
+        .where(and(inWs(t.tunnels, workspaceId), eq(t.tunnels.serviceId, serviceId)));
+    },
+
+    async deleteTunnel(db: Db, workspaceId: string, serviceId: string) {
+      await db
+        .delete(t.tunnels)
+        .where(and(inWs(t.tunnels, workspaceId), eq(t.tunnels.serviceId, serviceId)));
     },
   };
 }
