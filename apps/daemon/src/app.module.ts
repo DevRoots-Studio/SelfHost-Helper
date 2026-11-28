@@ -10,6 +10,7 @@ import { DatabaseModule } from "./database/database.module.js";
 import { accessGate, type GatewayContext } from "./gateway/access.js";
 import "./gateway/context.js";
 import { EventsModule } from "./modules/events/events.module.js";
+import { RemoteAccessModule } from "./modules/remote-access/remote-access.module.js";
 import { ProjectsModule } from "./modules/projects/projects.module.js";
 import { SystemModule } from "./modules/system/system.module.js";
 import { TeamModule } from "./modules/team/team.module.js";
@@ -19,10 +20,7 @@ import { WorkbenchModule } from "./modules/workbench/workbench.module.js";
  * oRPC writes responses itself. When a client closes an event stream early, Fastify doesn't count
  * the reply as sent and Nest then tries to send one more; mark it handled once headers went out.
  */
-async function markReplySent(options: {
-  response: unknown;
-  next(): unknown;
-}): Promise<unknown> {
+async function markReplySent(options: { response: unknown; next(): unknown }): Promise<unknown> {
   try {
     return await options.next();
   } finally {
@@ -55,7 +53,10 @@ export class AppModule {
           inject: [REQUEST, AuthService],
           useFactory: (request: FastifyRequest, auth: AuthService) => ({
             context: {
-              transport,
+              // TLS connections come from the remote listener: never local, whatever else listens.
+              transport: (request.raw.socket as { encrypted?: boolean } | undefined)?.encrypted
+                ? "network"
+                : transport,
               authorization: request.headers.authorization,
             } satisfies GatewayContext,
             interceptors: [accessGate(auth)],
@@ -67,6 +68,7 @@ export class AppModule {
         ProjectsModule,
         WorkbenchModule,
         EventsModule,
+        RemoteAccessModule,
       ],
     };
   }
