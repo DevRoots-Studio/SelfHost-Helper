@@ -2,7 +2,8 @@
 
 ## T3 Code
 
-The client UI's design tokens and settings layout are adapted from T3 Code
+The client UI's design tokens, settings layout, color picker design and built-in theme palettes
+(Grove, Ocean, Ember, Iris, and Orchid, renamed from its default chat theme) are adapted from T3 Code
 (https://github.com/pingdotgg/t3code). T3 Code's name, logo and branding are not used.
 
 MIT License

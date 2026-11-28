@@ -1,21 +1,62 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useEffect } from "react";
-import { ACCENTS, type Accent } from "../palette";
 import { persisted } from "../state/persisted";
+import { parseHex } from "./color";
+import {
+  BUILT_IN_THEMES,
+  DEFAULT_CONTRAST,
+  DEFAULT_THEME_ID,
+  THEME_VARIABLES,
+  deriveThemeVariables,
+  type ThemeDefinition,
+} from "./themes";
+import { DEFAULT_TYPOGRAPHY, parseTypography, typographyVariables } from "./typography";
 
 export type ThemePreference = "light" | "dark" | "system";
 const PREFERENCES: readonly ThemePreference[] = ["light", "dark", "system"];
 
-/** The user's theme choice on this device (ADR-0035). */
+/** Light, dark or follow the system, on this device (ADR-0035). */
 export const themePreferenceAtom = persisted<ThemePreference>("theme", "system", (raw) =>
   PREFERENCES.includes(raw as ThemePreference) ? (raw as ThemePreference) : undefined,
 );
 
-/** Accent color for buttons, links and focus rings, per device. */
-export const accentAtom = persisted<Accent>("accent", "indigo", (raw) =>
-  ACCENTS.includes(raw as Accent) ? (raw as Accent) : undefined,
+/** The selected theme (built-in or custom), on this device. */
+export const themeIdAtom = persisted<string>("theme-id", DEFAULT_THEME_ID, (raw) =>
+  typeof raw === "string" && raw.length <= 64 ? raw : undefined,
 );
+
+const isColors = (v: unknown): boolean => {
+  const c = v as { canvas?: unknown; accent?: unknown } | null;
+  return (
+    !!c &&
+    typeof c.canvas === "string" &&
+    typeof c.accent === "string" &&
+    parseHex(c.canvas) !== null &&
+    parseHex(c.accent) !== null
+  );
+};
+
+/** Themes people made on this device. */
+export const customThemesAtom = persisted<ThemeDefinition[]>("custom-themes", [], (raw) =>
+  Array.isArray(raw)
+    ? raw.filter(
+        (t): t is ThemeDefinition =>
+          !!t &&
+          typeof t.id === "string" &&
+          typeof t.name === "string" &&
+          isColors(t.light) &&
+          isColors(t.dark),
+      )
+    : undefined,
+);
+
+/** 50–150: how far apart surfaces, borders and text are. 100 = as designed. */
+export const contrastAtom = persisted<number>("contrast", DEFAULT_CONTRAST, (raw) =>
+  typeof raw === "number" && raw >= 50 && raw <= 150 ? raw : undefined,
+);
+
+export const typographyAtom = persisted("typography", DEFAULT_TYPOGRAPHY, parseTypography);
 
 /** Whether the OS (or Electron's nativeTheme) currently prefers dark. */
 const systemDarkAtom = Atom.make((get) => {
@@ -31,18 +72,52 @@ export const resolvedThemeAtom = Atom.make((get): "light" | "dark" => {
   return preference === "system" ? (get(systemDarkAtom) ? "dark" : "light") : preference;
 });
 
-/** Applies the theme to the document and tells the desktop app, so native chrome matches. */
+export const allThemesAtom = Atom.make((get): readonly ThemeDefinition[] => [
+  ...BUILT_IN_THEMES,
+  ...get(customThemesAtom),
+]);
+
+export const activeThemeAtom = Atom.make((get): ThemeDefinition => {
+  const id = get(themeIdAtom);
+  return get(allThemesAtom).find((t) => t.id === id) ?? BUILT_IN_THEMES[0]!;
+});
+
+/** Where the computed variables are kept so the boot script can paint them before React runs. */
+const BOOT_KEY = "selfhost:theme-vars";
+
+/** The CSS variables to set on <html> for a theme, mode and contrast (empty = stylesheet defaults). */
+export function themeVariables(
+  theme: ThemeDefinition,
+  mode: "light" | "dark",
+  contrast: number,
+): Record<string, string> {
+  if (theme.id === DEFAULT_THEME_ID && contrast === DEFAULT_CONTRAST) return {};
+  return deriveThemeVariables(theme[mode], contrast).vars;
+}
+
+/** Applies theme, colors and fonts to the document and tells the desktop app the color scheme. */
 export function ThemeController(): null {
   const preference = useAtomValue(themePreferenceAtom);
   const resolved = useAtomValue(resolvedThemeAtom);
-  const accent = useAtomValue(accentAtom);
+  const theme = useAtomValue(activeThemeAtom);
+  const contrast = useAtomValue(contrastAtom);
+  const typography = useAtomValue(typographyAtom);
+
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", resolved === "dark");
-  }, [resolved]);
-  useEffect(() => {
-    if (accent === "indigo") delete document.documentElement.dataset.accent;
-    else document.documentElement.dataset.accent = accent;
-  }, [accent]);
+    const root = document.documentElement;
+    root.classList.toggle("dark", resolved === "dark");
+    const vars = themeVariables(theme, resolved, contrast);
+    for (const name of THEME_VARIABLES) root.style.removeProperty(name);
+    for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
+    const fonts = typographyVariables(typography);
+    for (const [name, value] of Object.entries(fonts)) root.style.setProperty(name, value);
+    try {
+      localStorage.setItem(BOOT_KEY, JSON.stringify({ ...vars, ...fonts }));
+    } catch {
+      // only affects the first frame next time
+    }
+  }, [resolved, theme, contrast, typography]);
+
   useEffect(() => {
     window.selfhost?.setTheme(preference);
   }, [preference]);
@@ -51,6 +126,6 @@ export function ThemeController(): null {
 
 /**
  * Runs before first paint (inline in the HTML shell) so the window never flashes the wrong
- * theme or accent. Mirrors the storage format of the atoms above.
+ * theme: sets the dark class and the last applied theme and font variables.
  */
-export const THEME_BOOT_SCRIPT = `(function(){try{var r=document.documentElement;var p=JSON.parse(localStorage.getItem("selfhost:theme")||'"system"');var d=p==="dark"||(p!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);if(d)r.classList.add("dark");var a=JSON.parse(localStorage.getItem("selfhost:accent")||'"indigo"');if(typeof a==="string"&&/^[a-z]+$/.test(a)&&a!=="indigo")r.dataset.accent=a}catch(e){}})()`;
+export const THEME_BOOT_SCRIPT = `(function(){try{var r=document.documentElement;var p=JSON.parse(localStorage.getItem("selfhost:theme")||'"system"');var d=p==="dark"||(p!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);if(d)r.classList.add("dark");var v=JSON.parse(localStorage.getItem("${BOOT_KEY}")||"{}");for(var k in v){if(/^(--[a-z-]+|font-size)$/.test(k)&&typeof v[k]==="string")r.style.setProperty(k,v[k])}}catch(e){}})()`;

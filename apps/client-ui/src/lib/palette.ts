@@ -29,17 +29,3 @@ export function colorValue(key: string | null | undefined, fallback = "var(--mut
   if (key.startsWith("#")) return key;
   return byKey.get(key)?.value ?? fallback;
 }
-
-/** Accent colors for buttons, links and focus rings (theme.css has their light/dark values). */
-export const ACCENTS = [
-  "indigo",
-  "blue",
-  "sky",
-  "teal",
-  "emerald",
-  "violet",
-  "pink",
-  "rose",
-  "orange",
-] as const;
-export type Accent = (typeof ACCENTS)[number];
