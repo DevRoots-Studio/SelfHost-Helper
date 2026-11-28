@@ -14,6 +14,9 @@ const router = os.router({
   connections: {
     list: os.connections.list.handler(() => []),
     remove: os.connections.remove.handler(({ input }) => input),
+    join: os.connections.join.handler(() => {
+      throw new ORPCError("NOT_IMPLEMENTED");
+    }),
   },
   local: {
     status: os.local.status.handler(() => ({
