@@ -28,6 +28,7 @@ import {
 import { readLogsAfter, tailLogs } from "@selfhost/supervisor-protocol";
 import type { Caller } from "../../gateway/access.js";
 import { FolderError, checkFolder, detectFolder } from "./detection/detect.js";
+import type { EventBus } from "../../core/events/event-bus.js";
 import type { DeploymentRunner } from "./runtime/deployment-runner.js";
 import { allocatePort } from "./runtime/ports.js";
 import type { ServiceRemovals } from "./runtime/service-removals.js";
@@ -92,10 +93,15 @@ export class ProjectsService {
     private readonly runner: DeploymentRunner,
     private readonly secrets: SecretBox,
     private readonly removals?: ServiceRemovals,
+    private readonly events?: EventBus,
     private readonly now: () => number = Date.now,
   ) {
     this.#q = projectQueries(store.t);
     this.#id = identityQueries(store.t);
+  }
+
+  #changed(caller: Caller, projectId: string, change: "created" | "updated" | "removed"): void {
+    this.events?.emit("project.changed", caller.workspaceId, { projectId, change });
   }
 
   // ---- projects ------------------------------------------------------------------------------
@@ -214,6 +220,7 @@ export class ProjectsService {
         custom,
       });
     });
+    this.#changed(caller, project.id, "created");
     if (input.deploy)
       await this.runner.deploy(service, { trigger: "manual", userId: caller.userId });
     return this.get(caller, project.id);
@@ -239,6 +246,7 @@ export class ProjectsService {
       });
       await this.#audit(db, caller, "project.updated", project.id, patch);
     });
+    this.#changed(caller, project.id, "updated");
     return this.get(caller, project.id);
   }
 
@@ -255,6 +263,7 @@ export class ProjectsService {
     for (const service of services) {
       fs.rmSync(this.runner.logDir(service.id), { recursive: true, force: true });
     }
+    this.#changed(caller, id, "removed");
     return { id };
   }
 
@@ -289,6 +298,7 @@ export class ProjectsService {
       });
       await this.#audit(db, caller, "service.updated", service.id, patch);
     });
+    this.#changed(caller, service.projectId, "updated");
     return this.#toService(await this.#service(caller, service.id), await this.#statuses());
   }
 
