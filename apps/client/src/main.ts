@@ -1,10 +1,11 @@
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, shell } from "electron";
+import { app, BrowserWindow, nativeTheme, shell } from "electron";
 import { createAppBroker } from "./broker/setup.js";
 import { serveBrokerPorts } from "./ipc/broker-port.js";
 import { serveFolderPicker } from "./ipc/folder-picker.js";
+import { TITLEBAR_HEIGHT, serveTheme, titleBarOverlay } from "./ipc/theme.js";
 import { APP_ORIGIN, registerAppScheme, serveClientUi } from "./window/app-protocol.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -51,12 +52,21 @@ async function start(): Promise<void> {
     sender === mainWindow?.webContents && origin === allowedOrigin;
   serveBrokerPorts(handler, isOurWindow);
   serveFolderPicker(isOurWindow);
+  serveTheme(isOurWindow);
 
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
+    minWidth: 860,
+    minHeight: 560,
     title: "SelfHost Helper",
     show: false,
+    // Frameless with native window controls drawn over our own title bar (ADR-0035).
+    titleBarStyle: "hidden",
+    ...(process.platform === "darwin"
+      ? { trafficLightPosition: { x: 14, y: (TITLEBAR_HEIGHT - 16) / 2 } }
+      : { titleBarOverlay: titleBarOverlay() }),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#000000" : "#fdfdfd",
     webPreferences: {
       preload: path.join(here, "preload", "preload.cjs"),
       sandbox: true,

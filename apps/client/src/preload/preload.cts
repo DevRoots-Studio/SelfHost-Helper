@@ -6,6 +6,7 @@ import { contextBridge, ipcRenderer } from "electron";
 const BROKER_PORT = "broker:port";
 const BROKER_PORT_MESSAGE = "selfhost:broker-port";
 const PICK_FOLDER = "dialog:pick-folder";
+const SET_THEME = "theme:set";
 
 // MessagePorts cannot cross contextBridge; forward it to the page with window.postMessage.
 ipcRenderer.on(BROKER_PORT, (event) => {
@@ -18,4 +19,6 @@ contextBridge.exposeInMainWorld("selfhost", {
   requestBrokerPort: () => ipcRenderer.send(BROKER_PORT),
   /** Native folder picker; resolves to the chosen path or null. */
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke(PICK_FOLDER),
+  /** Mirror the UI theme to native chrome: "light", "dark" or "system". */
+  setTheme: (preference: string): void => ipcRenderer.send(SET_THEME, preference),
 });

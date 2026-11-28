@@ -4,6 +4,8 @@ export const IPC = {
   brokerPort: "broker:port",
   /** Renderer asks for a native folder picker (adding an app on this computer). */
   pickFolder: "dialog:pick-folder",
+  /** Renderer reports its theme choice so native chrome matches (ADR-0035). */
+  setTheme: "theme:set",
 } as const;
 
 /** window.postMessage tag the preload uses to hand the broker port to the page. */
