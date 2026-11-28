@@ -189,6 +189,18 @@ export const servicesContract = {
     .route({ method: "POST", path: "/services/{id}/deploy" })
     .input(z.object({ id: Id }))
     .output(DeploymentSchema),
+  /** Change how the app runs: restart policy and starting with the computer. */
+  update: base
+    .meta({ access: { kind: "permission", permissions: ["PROJECT_EDIT"], scope: "project" } })
+    .route({ method: "PATCH", path: "/services/{id}" })
+    .input(
+      z.object({
+        id: Id,
+        restartPolicy: RestartPolicySchema.optional(),
+        autoStart: z.boolean().optional(),
+      }),
+    )
+    .output(ServiceSchema),
   stop: base
     .meta({ access: { kind: "permission", permissions: ["SERVICE_CONTROL"], scope: "project" } })
     .route({ method: "POST", path: "/services/{id}/stop" })
