@@ -14,7 +14,9 @@ export async function createDaemonApp(config: DaemonConfig): Promise<NestFastify
   try {
     const app = await NestFactory.create<NestFastifyApplication>(
       AppModule.forRoot(config),
-      new FastifyAdapter(),
+      // Close open connections on shutdown: event streams never end by themselves, and a
+      // graceful close (SIGTERM) would otherwise wait for every connected client forever.
+      new FastifyAdapter({ forceCloseConnections: true }),
       { logger: ["error", "warn", "log"] },
     );
     app.enableShutdownHooks();
