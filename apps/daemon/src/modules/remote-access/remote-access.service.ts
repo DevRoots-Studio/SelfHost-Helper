@@ -1,3 +1,4 @@
+import os from "node:os";
 import { Logger } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import type { RemoteAccess } from "@selfhost/contracts";
@@ -35,6 +36,18 @@ export class RemoteAccessService {
 
   async shutdown(): Promise<void> {
     await this.listener.stop();
+  }
+
+  /**
+   * Where members connect and which key they pin, while remote access is up. The address is the
+   * listening host when it's a specific one, otherwise this computer's name.
+   */
+  async inviteTarget(): Promise<{ address: string; fingerprint: string } | undefined> {
+    if (!this.listener.listening || this.#boundPort === undefined) return undefined;
+    const { host } = await this.#settings();
+    const name = host === "0.0.0.0" || host === "::" ? os.hostname() : host;
+    const shown = name.includes(":") ? `[${name}]` : name;
+    return { address: `${shown}:${this.#boundPort}`, fingerprint: (await this.#tls()).fingerprint };
   }
 
   async get(_caller: Caller): Promise<RemoteAccess> {
