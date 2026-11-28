@@ -1,10 +1,12 @@
-import type { DetectionResult, Plan } from "@selfhost/contracts";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { DetectionResult } from "@selfhost/contracts";
 import { useNavigate } from "@tanstack/react-router";
+import { FolderOpenIcon, SparklesIcon, TerminalIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Button, Card, Field, Notice } from "../../../components/ui";
-import { keys, useConnection, useDaemon } from "../../../lib/broker/hooks";
-import { errorMessage } from "../../../lib/errors";
+import { Alert, Button, Field, Input, PageHeader, Panel } from "../../../components/ui";
+import { daemon, useConnection } from "../../../lib/broker/atoms";
+import { refresh } from "../../../lib/state/registry";
+import { useAction } from "../../../lib/state/use-action";
+import { projectsAtom } from "../atoms";
 import { SettingsFields, initialSettings, toEnvInput, type SettingValues } from "./settings-fields";
 
 /**
@@ -13,18 +15,30 @@ import { SettingsFields, initialSettings, toEnvInput, type SettingValues } from 
  */
 export function AddAppFlow({ connectionId }: { connectionId: string }) {
   const [found, setFound] = useState<{ path: string; result: DetectionResult } | null>(null);
-  return found ? (
-    <ReviewStep
-      connectionId={connectionId}
-      path={found.path}
-      result={found.result}
-      onBack={() => setFound(null)}
-    />
-  ) : (
-    <FolderStep
-      connectionId={connectionId}
-      onFound={(path, result) => setFound({ path, result })}
-    />
+  return (
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-6 pt-4 pb-10">
+      <PageHeader
+        title="New app"
+        description={
+          found
+            ? "Check what we found, then run it."
+            : "Choose the folder with your website or app. Nothing runs until you say so."
+        }
+      />
+      {found ? (
+        <ReviewStep
+          connectionId={connectionId}
+          path={found.path}
+          result={found.result}
+          onBack={() => setFound(null)}
+        />
+      ) : (
+        <FolderStep
+          connectionId={connectionId}
+          onFound={(path, result) => setFound({ path, result })}
+        />
+      )}
+    </div>
   );
 }
 
@@ -35,56 +49,66 @@ function FolderStep({
   connectionId: string;
   onFound(path: string, result: DetectionResult): void;
 }) {
-  const daemon = useDaemon(connectionId);
   const [path, setPath] = useState("");
-  const detect = useMutation({
-    mutationFn: (folder: string) => daemon.projects.detect({ path: folder }),
-    onSuccess: (result, folder) => onFound(folder, result),
-  });
   // The native picker only makes sense when the daemon runs on this computer.
   const isLocal = useConnection(connectionId)?.kind === "local" && !!window.selfhost;
+  const detect = useAction(async (folder: string) => {
+    const result = await (await daemon(connectionId)).projects.detect({ path: folder });
+    onFound(folder, result);
+  });
 
   const choose = async () => {
     const picked = await window.selfhost?.pickFolder();
     if (picked) {
       setPath(picked);
-      detect.mutate(picked);
+      void detect.run(picked);
     }
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    detect.mutate(path.trim());
+    void detect.run(path.trim());
   };
 
   return (
-    <Card title="Add an app">
+    <Panel bodyClassName="flex flex-col gap-5 p-5">
+      {isLocal && (
+        <button
+          type="button"
+          onClick={() => void choose()}
+          disabled={detect.pending}
+          className="group flex flex-col items-center gap-2 rounded-xl border border-dashed border-input px-6 py-8 text-center outline-none transition-colors hover:border-primary/50 hover:bg-primary/4 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+        >
+          <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary transition-transform group-hover:scale-105">
+            <FolderOpenIcon className="size-5" />
+          </span>
+          <span className="text-sm font-medium">
+            {detect.pending ? "Looking at your folder…" : "Choose a folder"}
+          </span>
+          <span className="text-xs text-muted-foreground">
+            A Node.js app or a plain website (HTML files)
+          </span>
+        </button>
+      )}
       <form className="flex flex-col gap-3" onSubmit={submit}>
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">
-          Choose the folder with your website or app. We'll look at it and suggest how to run it;
-          nothing runs until you say so.
-        </p>
-        {isLocal && (
-          <Button type="button" className="self-start" onClick={() => void choose()}>
-            Choose folder…
-          </Button>
-        )}
-        <Field
-          label={isLocal ? "Or type the folder's path" : "Folder on the server"}
-          value={path}
-          onChange={(e) => setPath(e.target.value)}
-          placeholder={isLocal ? "C:\\Users\\you\\my-app" : "/home/you/my-app"}
-        />
-        {detect.isError && <Notice tone="error">{errorMessage(detect.error)}</Notice>}
+        <Field label={isLocal ? "Or type its path" : "Folder on the server"}>
+          <Input
+            value={path}
+            onChange={(e) => setPath(e.target.value)}
+            placeholder={isLocal ? "C:\\Users\\you\\my-app" : "/home/you/my-app"}
+            className="font-mono"
+          />
+        </Field>
+        {detect.error && <Alert tone="error">{detect.error}</Alert>}
         <Button
           type="submit"
-          variant="secondary"
+          variant="outline"
           className="self-start"
-          disabled={!path.trim() || detect.isPending}
+          disabled={!path.trim() || detect.pending}
         >
-          {detect.isPending ? "Looking…" : "Look at this folder"}
+          {detect.pending ? "Looking…" : "Look at this folder"}
         </Button>
       </form>
-    </Card>
+    </Panel>
   );
 }
 
@@ -99,120 +123,124 @@ function ReviewStep({
   result: DetectionResult;
   onBack(): void;
 }) {
-  const daemon = useDaemon(connectionId);
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState(result.suggestedName);
   const plan = result.plan;
   const [settings, setSettings] = useState<SettingValues>(() => initialSettings(plan?.env ?? []));
-
-  const create = useMutation({
-    mutationFn: (p: Plan) =>
-      daemon.projects.create({
-        name: name.trim(),
-        path,
-        plan: p,
-        env: toEnvInput(p.env, settings),
-      }),
-    onSuccess: async (project) => {
-      await queryClient.invalidateQueries({ queryKey: keys.daemon(connectionId, "projects") });
-      await navigate({
-        to: "/w/$connectionId/p/$projectId",
-        params: { connectionId, projectId: project.id },
-      });
-    },
+  const create = useAction(async () => {
+    if (!plan) return;
+    const project = await (
+      await daemon(connectionId)
+    ).projects.create({
+      name: name.trim(),
+      path,
+      plan,
+      env: toEnvInput(plan.env, settings),
+    });
+    refresh(projectsAtom(connectionId));
+    await navigate({
+      to: "/w/$connectionId/p/$projectId",
+      params: { connectionId, projectId: project.id },
+    });
   });
 
   if (!plan) {
     return (
-      <Card title="We couldn't tell what this is">
-        <div className="flex flex-col gap-3">
-          {result.warnings.map((w) => (
-            <Notice key={w}>{w}</Notice>
-          ))}
-          <p className="text-sm text-neutral-600 dark:text-neutral-400">
-            Right now we can run Node.js apps and plain websites (HTML files). More kinds of apps
-            are on the way.
-          </p>
-          <Button variant="secondary" className="self-start" onClick={onBack}>
-            Choose another folder
-          </Button>
-        </div>
-      </Card>
+      <Panel bodyClassName="flex flex-col gap-4 p-5">
+        <Alert tone="warning" title="We couldn't tell what this is">
+          Right now we can run Node.js apps and plain websites (HTML files). More kinds of apps are
+          on the way.
+        </Alert>
+        {result.warnings.map((w) => (
+          <Alert key={w}>{w}</Alert>
+        ))}
+        <Button variant="outline" className="self-start" onClick={onBack}>
+          Choose another folder
+        </Button>
+      </Panel>
     );
   }
 
   const missing = plan.env.filter((v) => v.required && !settings[v.key]?.trim());
+  const steps = [
+    ...plan.install.map((s) => ["Install", s] as const),
+    ...plan.build.map((s) => ["Build", s] as const),
+    ...(plan.start ? [["Start", plan.start] as const] : []),
+  ];
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    create.mutate(plan);
+    void create.run();
   };
 
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
-      <Card title="Here's what we found">
-        <ul className="mb-3 flex list-disc flex-col gap-1 pl-5 text-sm">
+      <Panel
+        title={
+          <span className="flex items-center gap-2">
+            <SparklesIcon className="size-4 text-primary" />
+            Here's what we found
+          </span>
+        }
+        description={<span className="font-mono">{path}</span>}
+        bodyClassName="flex flex-col gap-3"
+      >
+        <ul className="flex flex-col gap-1.5 text-sm">
           {result.explanation.map((line) => (
-            <li key={line}>{line}</li>
+            <li key={line} className="flex gap-2">
+              <span className="mt-2 size-1 shrink-0 rounded-full bg-muted-foreground/60" />
+              {line}
+            </li>
           ))}
         </ul>
         {result.warnings.map((w) => (
-          <Notice key={w}>{w}</Notice>
+          <Alert key={w} tone="warning">
+            {w}
+          </Alert>
         ))}
-        <p className="mt-3 truncate text-xs text-neutral-500" title={path}>
-          Folder: {path}
-        </p>
-      </Card>
+      </Panel>
 
-      <Card title="Name and settings">
-        <div className="flex flex-col gap-3">
-          <Field
-            label="Name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={80}
-            required
-          />
-          <SettingsFields vars={plan.env} values={settings} onChange={setSettings} />
-        </div>
-      </Card>
+      <Panel title="Name and settings" bodyClassName="flex flex-col gap-4">
+        <Field label="Name">
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required />
+        </Field>
+        <SettingsFields vars={plan.env} values={settings} onChange={setSettings} />
+      </Panel>
 
-      <details className="rounded-lg border border-neutral-200 p-4 text-sm dark:border-neutral-800">
-        <summary className="cursor-pointer font-medium">Advanced: the exact commands</summary>
-        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-xs">
-          {[
-            ...plan.install.map((s) => ["Install", s] as const),
-            ...plan.build.map((s) => ["Build", s] as const),
-            ...(plan.start ? [["Start", plan.start] as const] : []),
-          ].map(([label, step], i) => (
+      <details className="group rounded-xl border border-border bg-card shadow-xs/5">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium select-none">
+          <TerminalIcon className="size-4 text-muted-foreground" />
+          Advanced: the exact commands
+        </summary>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-border px-4 py-3 font-mono text-xs">
+          {steps.map(([label, step], i) => (
             <div key={i} className="contents">
-              <dt className="text-neutral-500">{label}</dt>
-              <dd>{[step.command, ...step.args].join(" ")}</dd>
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="break-all">{[step.command, ...step.args].join(" ")}</dd>
             </div>
           ))}
           {plan.staticOutput !== undefined && (
             <div className="contents">
-              <dt className="text-neutral-500">Serve</dt>
+              <dt className="text-muted-foreground">Serve</dt>
               <dd>{plan.staticOutput === "." ? "the folder itself" : plan.staticOutput}</dd>
             </div>
           )}
         </dl>
       </details>
 
-      {create.isError && <Notice tone="error">{errorMessage(create.error)}</Notice>}
-      <div className="flex gap-2">
-        <Button type="submit" disabled={!name.trim() || missing.length > 0 || create.isPending}>
-          {create.isPending ? "Starting…" : "Run it"}
+      {create.error && <Alert tone="error">{create.error}</Alert>}
+      <div className="flex items-center gap-2">
+        <Button type="submit" disabled={!name.trim() || missing.length > 0 || create.pending}>
+          {create.pending ? "Starting…" : "Run it"}
         </Button>
-        <Button type="button" variant="secondary" onClick={onBack}>
+        <Button variant="outline" onClick={onBack}>
           Back
         </Button>
+        {missing.length > 0 && (
+          <span className="text-xs text-muted-foreground">
+            Fill in {missing.map((v) => v.key).join(", ")} to continue.
+          </span>
+        )}
       </div>
-      {missing.length > 0 && (
-        <p className="text-xs text-neutral-500">
-          Fill in {missing.map((v) => v.key).join(", ")} to continue.
-        </p>
-      )}
     </form>
   );
 }
