@@ -6,6 +6,8 @@ Usage:
 Commands:
   status        Show whether the local daemon is running and its version
   pair          Show the one-time owner setup code of the local daemon
+  tools         Show which tools the daemon found and which features they enable
+                (--refresh checks again, e.g. after installing something)
 
 Options:
   -h, --help     Show this help
