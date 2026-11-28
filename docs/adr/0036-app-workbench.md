@@ -27,9 +27,15 @@ command escape the app's folder by accident.
   data folder, `PATH`, or is downloaded from its GitHub releases. Crashes restart up to five times with backoff;
   tunnels marked *start with the engine* resume when it starts. Viewing needs `EXPOSURE_VIEW`, changes
   `EXPOSURE_MANAGE`.
-- **App look.** Apps get an optional palette color and icon (`projects.update`, `PROJECT_EDIT`), shown in the
-  sidebar, on cards and on the app page.
-- **Client.** The app page has Overview, Console, Code, Tunnel, Deployments and Settings tabs. The editor is
+- **App look and run settings.** Apps get an optional palette color and icon (`projects.update`, `PROJECT_EDIT`),
+  shown in the sidebar and on the app page. `services.update` (`PROJECT_EDIT`) changes the restart policy and
+  starting with the engine; both apply on the next start.
+- **Usage stats.** `stats.get` (`METRICS_VIEW`) returns CPU and memory of the app's whole process tree (the
+  supervised process and its children, e.g. `npm` → `node`). The engine samples the OS process table
+  (`/proc` on Linux, `ps` on macOS, CIM on Windows) every 2 s (3 s on Windows) only while someone asks, keeps
+  the last 150 samples and stops 30 s after the last request. Nothing is stored.
+- **Client.** The app page has Overview (live usage, recent output, deployments), Console, Code, Tunnel and
+  Deployments tabs; app settings are a pop-up opened from the app's right-click menu or its header. The editor is
   CodeMirror 6 (small, modular, themable with our tokens) instead of Monaco; open files and unsaved edits live in a
   per-app store outside React so they survive tab switches.
 
@@ -37,4 +43,6 @@ command escape the app's folder by accident.
 
 - No interactive programs that need a TTY (e.g. `vim`, prompts that read raw keys); line-based input works.
 - Tunnels stop with the engine and come back with it. Quick addresses change on each start.
+- Completions come from the open file, standard globals, Node.js names and the app's dependencies, not a language
+  server.
 - Language servers, git integration and drag-and-drop in the tree are future work.
