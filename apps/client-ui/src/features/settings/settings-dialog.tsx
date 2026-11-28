@@ -9,7 +9,9 @@ import { AppearanceSettings } from "./sections/appearance";
 import { DevicesSettings } from "./sections/devices";
 import { MembersSettings } from "./sections/members";
 import { RolesSettings } from "./sections/roles";
+import { RemoteAccessSettings } from "./sections/remote-access";
 import { ShortcutsSettings } from "./sections/shortcuts";
+import { ToolsSettings } from "./sections/tools";
 import {
   SECTION_BY_ID,
   SETTINGS_GROUPS,
@@ -34,6 +36,10 @@ function Section({ id, connectionId }: { id: SettingsSectionId; connectionId: st
       return <DevicesSettings connectionId={connectionId} />;
     case "activity":
       return <ActivitySettings connectionId={connectionId} />;
+    case "tools":
+      return <ToolsSettings connectionId={connectionId} />;
+    case "remote-access":
+      return <RemoteAccessSettings connectionId={connectionId} />;
     case "about":
       return <AboutSettings connectionId={connectionId} />;
   }
