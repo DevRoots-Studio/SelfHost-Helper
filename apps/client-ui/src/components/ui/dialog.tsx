@@ -155,3 +155,36 @@ export function ConfirmDialog({
     </BaseAlertDialog.Root>
   );
 }
+
+/** A search-style dialog anchored near the top, with no header (quick open, command palette). */
+export function CommandDialog({
+  open,
+  onOpenChange,
+  label,
+  children,
+  className,
+}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
+      <BaseDialog.Portal>
+        <BaseDialog.Backdrop className={cn(backdrop, "bg-black/16 backdrop-blur-none")} />
+        <BaseDialog.Popup
+          aria-label={label}
+          className={cn(
+            popup,
+            "top-[14vh] max-w-xl -translate-y-0 overflow-hidden rounded-xl",
+            className,
+          )}
+        >
+          {children}
+        </BaseDialog.Popup>
+      </BaseDialog.Portal>
+    </BaseDialog.Root>
+  );
+}

@@ -2,7 +2,8 @@ export { Alert } from "./alert";
 export { Badge } from "./badge";
 export { Button, buttonVariants, type ButtonProps } from "./button";
 export { ColorPicker, IconPicker } from "./color-picker";
-export { ConfirmDialog, Dialog, Modal, ModalClose, ModalTitle } from "./dialog";
+export { CommandDialog, ConfirmDialog, Dialog, Modal, ModalClose, ModalTitle } from "./dialog";
+export { Kbd } from "./kbd";
 export { Empty } from "./empty";
 export { Field, Input } from "./input";
 export {
