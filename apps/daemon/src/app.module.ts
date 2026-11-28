@@ -1,7 +1,7 @@
 import { Module, type DynamicModule } from "@nestjs/common";
 import { REQUEST } from "@nestjs/core";
 import { ORPCModule } from "@orpc/nest";
-import type { FastifyRequest } from "fastify";
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { AuthModule } from "./modules/auth/auth.module.js";
 import { AuthService } from "./modules/auth/auth.service.js";
 import { DAEMON_CONFIG, type DaemonConfig } from "./core/config.js";
@@ -9,10 +9,27 @@ import { CoreModule } from "./core/core.module.js";
 import { DatabaseModule } from "./database/database.module.js";
 import { accessGate, type GatewayContext } from "./gateway/access.js";
 import "./gateway/context.js";
+import { EventsModule } from "./modules/events/events.module.js";
 import { ProjectsModule } from "./modules/projects/projects.module.js";
 import { SystemModule } from "./modules/system/system.module.js";
 import { TeamModule } from "./modules/team/team.module.js";
 import { WorkbenchModule } from "./modules/workbench/workbench.module.js";
+
+/**
+ * oRPC writes responses itself. When a client closes an event stream early, Fastify doesn't count
+ * the reply as sent and Nest then tries to send one more; mark it handled once headers went out.
+ */
+async function markReplySent(options: {
+  response: unknown;
+  next(): unknown;
+}): Promise<unknown> {
+  try {
+    return await options.next();
+  } finally {
+    const reply = options.response as Partial<FastifyReply>;
+    if (reply.raw?.headersSent && !reply.sent) reply.hijack?.();
+  }
+}
 
 @Module({})
 export class AppModule {
@@ -42,12 +59,14 @@ export class AppModule {
               authorization: request.headers.authorization,
             } satisfies GatewayContext,
             interceptors: [accessGate(auth)],
+            sendResponseInterceptors: [markReplySent],
           }),
         }),
         SystemModule,
         TeamModule,
         ProjectsModule,
         WorkbenchModule,
+        EventsModule,
       ],
     };
   }
