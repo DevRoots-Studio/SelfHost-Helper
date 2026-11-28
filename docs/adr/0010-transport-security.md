@@ -28,3 +28,20 @@ know nothing about certificates.
 - Non-developers never see a certificate dialog in the normal path.
 - Pinning means self-signed certificate rotation must be announced to paired clients in advance (the daemon pre-publishes
   the next fingerprint).
+
+## Implementation notes (2026-11-28)
+
+- **Pin the key, not the certificate.** The daemon's self-signed certificate (`<dataDir>/tls/`, ECDSA P-256, ~2 years)
+  is renewed with the same key 30 days before it expires, and clients pin `SHA256:` + base64 of the public key (SPKI).
+  Renewal therefore never breaks paired clients, so pre-publishing the next fingerprint isn't needed.
+- **One API, two doors.** The remote listener terminates TLS and hands decrypted connections to the same HTTP server
+  as the pipe. Each request's transport is decided per connection: anything that came through TLS is `network`, so
+  `local` procedures (e.g. the setup code) are never reachable remotely.
+- **Turning it on.** `remoteAccess.update` (owner only) starts, moves or stops the listener immediately and stores the
+  choice in the workspace settings; `SELFHOST_REMOTE_LISTEN=host:port` forces it on for headless servers. Port
+  conflicts are reported in plain words instead of failing startup.
+- **Clients.** `createRemoteDaemonClient(url, fingerprint)` in `@selfhost/client-sdk/node` checks the key before the
+  socket is handed to HTTP, so nothing (not even a token) is sent to a server with another key.
+- **Invite links.** With remote access on, `invites.create` returns
+  `selfhost://join?code=…&address=host:port&fingerprint=SHA256:…`; the joining client pins from the link, so even the
+  first connection is verified. ACME certificates for domains are still to do.
