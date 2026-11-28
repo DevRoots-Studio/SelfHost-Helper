@@ -4,11 +4,14 @@ import {
   Logger,
   Module,
   type OnApplicationBootstrap,
+  type OnModuleInit,
   type OnApplicationShutdown,
 } from "@nestjs/common";
 import { identityQueries, type Store } from "@selfhost/db";
 import { NativeDriver, definedEnv } from "@selfhost/driver-native";
 import { DAEMON_CONFIG, type DaemonConfig } from "../../core/config.js";
+import { EventBus } from "../../core/events/event-bus.js";
+import { JobQueue } from "../../core/jobs/job-queue.js";
 import { STORE } from "../../database/database.module.js";
 import { NodeRuntimeProvider } from "../toolchain/runtimes/node-runtime.js";
 import { ProjectsController, ServicesController } from "./controllers/index.js";
@@ -25,7 +28,7 @@ export function appBaseEnv(): Record<string, string> {
   );
 }
 
-class ProjectsLifecycle implements OnApplicationBootstrap, OnApplicationShutdown {
+class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnApplicationShutdown {
   readonly #log = new Logger("Projects");
 
   constructor(
@@ -33,6 +36,11 @@ class ProjectsLifecycle implements OnApplicationBootstrap, OnApplicationShutdown
     @Inject(DeploymentRunner) private readonly runner: DeploymentRunner,
     @Inject(SupervisorLink) private readonly link: SupervisorLink,
   ) {}
+
+  /** Before the job queue starts, so deployments interrupted by a restart resume. */
+  onModuleInit(): void {
+    this.runner.registerJobs();
+  }
 
   onApplicationBootstrap(): void {
     // In the background: startup never waits on apps (03-daemon).
@@ -78,13 +86,23 @@ class ProjectsLifecycle implements OnApplicationBootstrap, OnApplicationShutdown
     },
     {
       provide: DeploymentRunner,
-      inject: [DAEMON_CONFIG, STORE, SupervisorLink, SecretBox, NodeRuntimeProvider],
+      inject: [
+        DAEMON_CONFIG,
+        STORE,
+        SupervisorLink,
+        SecretBox,
+        NodeRuntimeProvider,
+        JobQueue,
+        EventBus,
+      ],
       useFactory: (
         config: DaemonConfig,
         store: Store,
         link: SupervisorLink,
         secrets: SecretBox,
         runtimes: NodeRuntimeProvider,
+        jobs: JobQueue,
+        events: EventBus,
       ) => {
         const driver = new NativeDriver({
           supervisor: () => link.get(),
@@ -95,6 +113,8 @@ class ProjectsLifecycle implements OnApplicationBootstrap, OnApplicationShutdown
           store,
           driver,
           secrets,
+          jobs,
+          events,
           logsDir: path.join(config.dataDir, "logs"),
           processStates: async () => {
             try {

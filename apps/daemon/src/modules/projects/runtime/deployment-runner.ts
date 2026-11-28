@@ -11,6 +11,8 @@ import {
 } from "@selfhost/db";
 import type { Driver, DriverContext, RestartPolicy } from "@selfhost/plugin-sdk";
 import { LogWriter, type ProcessState } from "@selfhost/supervisor-protocol";
+import type { EventBus } from "../../../core/events/event-bus.js";
+import { JobInterruptedError, type JobQueue } from "../../../core/jobs/job-queue.js";
 import { buildServiceEnv } from "../settings/service-env.js";
 import type { SecretBox } from "../settings/secret-box.js";
 import { waitUntilReady } from "./health.js";
@@ -27,10 +29,15 @@ export const LIVE: readonly DeploymentState[] = [...IN_PROGRESS, "running"];
 
 const STOP_GRACE_MS = 10_000;
 
+/** The job that runs one deployment; keyed by service so a service deploys one at a time. */
+export const DEPLOY_JOB = "deployment.run";
+
 export interface RunnerOptions {
   store: Store;
   driver: Driver;
   secrets: SecretBox;
+  jobs: JobQueue;
+  events?: EventBus;
   /** `<dataDir>/logs` — one folder per service. */
   logsDir: string;
   /** Current process states from the supervisor, by service id (undefined = unreachable). */
@@ -39,42 +46,78 @@ export interface RunnerOptions {
   now?: () => number;
 }
 
-interface Active {
-  deploymentId: string;
-  controller: AbortController;
-  done: Promise<void>;
-}
-
 /**
  * Runs deployments through the state machine (02-domain-model):
- * queued → building → starting → running, or failed. A new deployment of a service cancels one
- * in progress, and the previous app keeps serving until the new one has been built.
+ * queued → building → starting → running, or failed. Each deployment is a durable job
+ * (ADR-0023): a new deployment of a service cancels one in progress, the previous app keeps
+ * serving until the new one has been built, and a deployment interrupted by a daemon restart
+ * starts over when the daemon is back.
  */
 export class DeploymentRunner {
-  readonly #o: Required<Omit<RunnerOptions, "now" | "startTimeoutMs">> & {
+  readonly #o: Required<Omit<RunnerOptions, "now" | "startTimeoutMs" | "events">> & {
     now: () => number;
     startTimeoutMs: number;
+    events: EventBus | undefined;
   };
   readonly #q: ProjectQueries;
-  readonly #active = new Map<string, Active>();
+  /** service id → project id, for events. */
+  readonly #projectOf = new Map<string, string>();
 
   constructor(opts: RunnerOptions) {
-    this.#o = { now: Date.now, startTimeoutMs: 60_000, ...opts };
+    this.#o = { now: Date.now, startTimeoutMs: 60_000, events: undefined, ...opts };
     this.#q = projectQueries(opts.store.t);
+  }
+
+  /** Register the deployment job with the queue (before the queue starts). */
+  registerJobs(): void {
+    this.#o.jobs.register<{ deploymentId: string }>(DEPLOY_JOB, {
+      concurrency: 4,
+      onInterrupted: "retry",
+      run: async ({ job, payload, signal, attempt }) => {
+        const { store } = this.#o;
+        const deployment = await store.run((db) =>
+          this.#q.getDeployment(db, job.workspaceId, payload.deploymentId),
+        );
+        if (!deployment || !IN_PROGRESS.includes(deployment.state as DeploymentState)) return;
+        const service = await store.run((db) =>
+          this.#q.getService(db, job.workspaceId, deployment.serviceId),
+        );
+        if (!service) {
+          await this.#setState(deployment, "failed", {
+            finishedAt: this.#o.now(),
+            error: "The app was removed.",
+          });
+          return;
+        }
+        await this.#run(service, deployment, signal, attempt > 1);
+      },
+      ended: async (job, outcome, message) => {
+        const deploymentId = (job.payload as { deploymentId: string }).deploymentId;
+        const deployment = await this.#o.store.run((db) =>
+          this.#q.getDeployment(db, job.workspaceId, deploymentId),
+        );
+        if (!deployment || !IN_PROGRESS.includes(deployment.state as DeploymentState)) return;
+        await this.#setState(deployment, outcome === "cancelled" ? "superseded" : "failed", {
+          finishedAt: this.#o.now(),
+          ...(outcome === "failed" && { error: `${message} Deploy again.` }),
+        });
+      },
+    });
   }
 
   logDir(serviceId: string): string {
     return path.join(this.#o.logsDir, serviceId);
   }
 
-  /** Create a deployment and run it in the background. */
+  /** Create a deployment and queue it. */
   async deploy(
     service: ServiceRow,
     opts: { trigger: DeploymentRow["trigger"]; userId: string | null },
   ): Promise<DeploymentRow> {
     if (!service.plan) throw new Error("This service has no plan to deploy yet");
     await this.#cancel(service.id);
-    const { store } = this.#o;
+    this.#projectOf.set(service.id, service.projectId);
+    const { store, jobs } = this.#o;
     const deployment = await store.tx(async (db) => {
       const row: DeploymentRow = {
         id: uuidv7(),
@@ -91,15 +134,17 @@ export class DeploymentRunner {
         finishedAt: null,
       };
       await this.#q.insertDeployment(db, row);
+      // Same transaction: a deployment row never exists without the job that runs it.
+      await jobs.enqueue(
+        DEPLOY_JOB,
+        { deploymentId: row.id },
+        { workspaceId: row.workspaceId, key: service.id },
+        db,
+      );
       return row;
     });
-    const controller = new AbortController();
-    const done = this.#run(service, deployment, controller.signal).finally(() => {
-      if (this.#active.get(service.id)?.deploymentId === deployment.id) {
-        this.#active.delete(service.id);
-      }
-    });
-    this.#active.set(service.id, { deploymentId: deployment.id, controller, done });
+    jobs.kick();
+    this.#emitState(deployment);
     return deployment;
   }
 
@@ -126,7 +171,7 @@ export class DeploymentRunner {
 
   /** Wait for a service's deployment in progress (tests, shutdown). */
   async settled(serviceId: string): Promise<void> {
-    await this.#active.get(serviceId)?.done;
+    await this.#o.jobs.settled(serviceId, DEPLOY_JOB);
   }
 
   /** Live status of each service's app, from the supervisor. */
@@ -137,13 +182,29 @@ export class DeploymentRunner {
     for (const [id, p] of states) {
       map.set(id, p.state === "exited" ? "stopped" : p.state === "crashed" ? "crashed" : p.state);
     }
-    for (const id of this.#active.keys()) if (!map.has(id)) map.set(id, "starting");
+    for (const id of await this.#o.jobs.openKeys(DEPLOY_JOB)) {
+      if (!map.has(id)) map.set(id, "starting");
+    }
     return map;
   }
 
-  /** The supervisor reported a process change: record crashes against the running deployment. */
+  /** The supervisor reported a process change: publish it, and record crashes. */
   async onProcessState(workspaceId: string, state: ProcessState): Promise<void> {
-    if (state.state !== "crashed" || this.#active.has(state.id)) return;
+    const projectId = await this.#projectId(workspaceId, state.id);
+    if (projectId) {
+      this.#o.events?.emit("service.status_changed", workspaceId, {
+        projectId,
+        serviceId: state.id,
+        status:
+          state.state === "exited"
+            ? "stopped"
+            : state.state === "crashed"
+              ? "crashed"
+              : state.state,
+      });
+    }
+    if (state.state !== "crashed") return;
+    if ((await this.#o.jobs.open(state.id, DEPLOY_JOB)).length > 0) return;
     const live = await this.#o.store.run((db) =>
       this.#q.deploymentsInState(db, workspaceId, ["running"]),
     );
@@ -156,16 +217,19 @@ export class DeploymentRunner {
   }
 
   /**
-   * After a daemon (re)start: deployments interrupted mid-way failed; running ones whose app is
-   * gone (e.g. after a reboot) are redeployed when the service starts automatically.
+   * After a daemon (re)start: deployments still in progress resume through their job (or fail if
+   * the job is gone); running ones whose app is gone (e.g. after a reboot) are redeployed when
+   * the service starts automatically.
    */
   async reconcile(workspaceId: string): Promise<void> {
     const { store } = this.#o;
     const live = await store.run((db) => this.#q.deploymentsInState(db, workspaceId, LIVE));
     if (live.length === 0) return; // nothing to check: don't start the supervisor for nothing
+    const resuming = await this.#o.jobs.openKeys(DEPLOY_JOB);
     const states = await this.#o.processStates();
     for (const d of live) {
       if (d.state !== "running") {
+        if (resuming.has(d.serviceId)) continue;
         await this.#setState(d, "failed", {
           finishedAt: this.#o.now(),
           error: "The engine restarted while this deployment was running. Deploy again.",
@@ -185,10 +249,31 @@ export class DeploymentRunner {
   }
 
   async #cancel(serviceId: string): Promise<void> {
-    const active = this.#active.get(serviceId);
-    if (!active) return;
-    active.controller.abort();
-    await active.done;
+    await this.#o.jobs.cancelKey(serviceId, DEPLOY_JOB);
+  }
+
+  async #projectId(workspaceId: string, serviceId: string): Promise<string | undefined> {
+    const known = this.#projectOf.get(serviceId);
+    if (known) return known;
+    const service = await this.#o.store.run((db) => this.#q.getService(db, workspaceId, serviceId));
+    if (service) this.#projectOf.set(serviceId, service.projectId);
+    return service?.projectId;
+  }
+
+  #emitState(deployment: DeploymentRow): void {
+    const events = this.#o.events;
+    if (!events) return;
+    void this.#projectId(deployment.workspaceId, deployment.serviceId).then((projectId) => {
+      if (!projectId) return;
+      events.emit("deployment.state_changed", deployment.workspaceId, {
+        projectId,
+        serviceId: deployment.serviceId,
+        deploymentId: deployment.id,
+        number: deployment.number,
+        state: deployment.state as DeploymentState,
+        error: deployment.error,
+      });
+    });
   }
 
   #context(
@@ -211,12 +296,22 @@ export class DeploymentRunner {
     };
   }
 
-  async #run(service: ServiceRow, deployment: DeploymentRow, signal: AbortSignal): Promise<void> {
+  async #run(
+    service: ServiceRow,
+    deployment: DeploymentRow,
+    signal: AbortSignal,
+    resumed = false,
+  ): Promise<void> {
+    this.#projectOf.set(service.id, service.projectId);
     const log = new LogWriter(this.logDir(service.id), { deploymentId: deployment.id });
     const { driver, store } = this.#o;
     const plan = deployment.plan;
     try {
-      log.system(`Deployment #${deployment.number} started`);
+      log.system(
+        resumed
+          ? `Deployment #${deployment.number} starts over: the engine restarted while it ran`
+          : `Deployment #${deployment.number} started`,
+      );
       const settings = await store.run((db) =>
         this.#q.listEnv(db, service.workspaceId, service.id),
       );
@@ -270,6 +365,11 @@ export class DeploymentRunner {
           : "Running",
       );
     } catch (error) {
+      if (signal.aborted && signal.reason instanceof JobInterruptedError) {
+        // The daemon is stopping: leave the deployment in progress; its job runs it again.
+        log.system("Paused: the engine is stopping. This deployment continues when it's back.");
+        throw signal.reason;
+      }
       if (error instanceof CancelledError || signal.aborted) {
         log.system("Cancelled");
         await this.#setState(deployment, "superseded", { finishedAt: this.#o.now() });
@@ -314,6 +414,7 @@ export class DeploymentRunner {
     await this.#o.store.run((db) =>
       this.#q.updateDeployment(db, deployment.workspaceId, deployment.id, { state, ...patch }),
     );
+    this.#emitState(deployment);
   }
 }
 
