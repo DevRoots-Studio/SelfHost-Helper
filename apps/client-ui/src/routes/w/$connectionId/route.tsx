@@ -2,6 +2,7 @@ import { Link, Outlet, createFileRoute } from "@tanstack/react-router";
 import { Suspense } from "react";
 import { Alert, buttonVariants } from "../../../components/ui";
 import { AppShell } from "../../../features/shell/app-shell";
+import { RequireAppAccess } from "../../../features/workspace/no-access";
 import { useConnection } from "../../../lib/broker/atoms";
 
 export const Route = createFileRoute("/w/$connectionId")({
@@ -23,10 +24,14 @@ function WorkspaceLayout() {
     );
   }
   return (
-    <AppShell connectionId={connectionId}>
-      <Suspense fallback={null}>
-        <Outlet />
-      </Suspense>
-    </AppShell>
+    <Suspense fallback={null}>
+      <RequireAppAccess connectionId={connectionId}>
+        <AppShell connectionId={connectionId}>
+          <Suspense fallback={null}>
+            <Outlet />
+          </Suspense>
+        </AppShell>
+      </RequireAppAccess>
+    </Suspense>
   );
 }
