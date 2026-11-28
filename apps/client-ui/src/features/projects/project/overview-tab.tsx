@@ -116,20 +116,38 @@ export function OverviewTab({
 
 function Usage({ connectionId, service }: { connectionId: string; service: Service }) {
   const stats = useRemote(statsAtom(`${connectionId}:${service.id}`));
-  const memoryShare = stats.memory !== null ? stats.memory / stats.host.memory : null;
+  const docker = service.driver === "docker";
+  // In Docker with a limit, the limit is what the app can use: measure against it.
+  const memoryCap =
+    docker && service.limits.memoryMb !== null
+      ? service.limits.memoryMb * 1024 * 1024
+      : stats.host.memory;
+  const memoryShare = stats.memory !== null ? stats.memory / memoryCap : null;
+  const cpuCap = docker && service.limits.cpus !== null ? service.limits.cpus : null;
+  const capLabel = memoryCap === stats.host.memory ? "" : " limit";
   return (
     <div className="flex flex-col gap-8">
       <dl className="grid grid-cols-2 border-y border-border sm:grid-cols-5 sm:divide-x sm:divide-border">
-        <Stat label="CPU" hint={`${stats.host.cores} cores on this computer`}>
+        <Stat
+          label="CPU"
+          hint={
+            cpuCap !== null
+              ? `Limited to ${cpuCap} ${cpuCap === 1 ? "core" : "cores"}`
+              : `${stats.host.cores} cores on this computer`
+          }
+        >
           {stats.cpu !== null ? formatCpu(stats.cpu) : "—"}
         </Stat>
         <Stat
           label="Memory"
           hint={
             memoryShare !== null
-              ? `${(memoryShare * 100).toFixed(1)}% of ${formatBytes(stats.host.memory)}`
-              : `${formatBytes(stats.host.memory)} on this computer`
+              ? `${(memoryShare * 100).toFixed(1)}% of ${formatBytes(memoryCap)}${capLabel}`
+              : capLabel
+                ? `Limited to ${formatBytes(memoryCap)}`
+                : `${formatBytes(stats.host.memory)} on this computer`
           }
+          tone={memoryShare !== null && capLabel && memoryShare > 0.9 ? "warning" : undefined}
         >
           {stats.memory !== null ? formatBytes(stats.memory) : "—"}
         </Stat>
@@ -143,7 +161,16 @@ function Usage({ connectionId, service }: { connectionId: string; service: Servi
         >
           {stats.restarts}
         </Stat>
-        <Stat label="Processes" hint={stats.pid ? `Main process ${stats.pid}` : "Not running"}>
+        <Stat
+          label="Processes"
+          hint={
+            !stats.running
+              ? "Not running"
+              : docker
+                ? "In its Docker container"
+                : `Main process ${stats.pid}`
+          }
+        >
           {stats.running ? stats.processes : "—"}
         </Stat>
       </dl>

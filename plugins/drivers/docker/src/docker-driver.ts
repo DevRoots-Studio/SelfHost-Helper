@@ -33,6 +33,13 @@ interface ImageSpec {
   containerPort: number | null;
 }
 
+/** A container as the stats view sees it: status, start, restarts and resource use. */
+export interface ContainerSample extends ResourceSample {
+  status: RuntimeStatus;
+  startedAt?: number;
+  restarts: number;
+}
+
 const LABEL = "selfhost";
 const RESTART: Record<DriverContext["restartPolicy"], string> = {
   never: "no",
@@ -303,6 +310,72 @@ export class DockerDriver implements Driver {
 
   handle(serviceId: string): RunHandle {
     return { driver: "docker", ref: containerName(serviceId) };
+  }
+
+  /**
+   * One sample of every app container of a workspace, by service id, in three `docker` calls
+   * (list, inspect, stats) however many apps run: the daemon's stats view polls this.
+   */
+  async sampleAll(
+    ctx: Pick<DriverContext, "workspaceId" | "signal">,
+  ): Promise<Map<string, ContainerSample>> {
+    const list = await this.#cli.run(
+      [
+        "ps",
+        "--all",
+        "--filter",
+        `label=${LABEL}.workspace=${ctx.workspaceId}`,
+        "--format",
+        `{{.ID}}\t{{.Label "${LABEL}.service"}}\t{{.State}}\t{{.Status}}`,
+      ],
+      { signal: ctx.signal },
+    );
+    if (list.exitCode !== 0) {
+      throw new Error(`Docker couldn't list the apps: ${firstLine(list.stderr)}`);
+    }
+    const samples = new Map<string, ContainerSample>();
+    const byId = new Map<string, ContainerSample>();
+    for (const line of list.stdout.split(/\r?\n/)) {
+      const [id, ...rest] = line.trim().split("\t");
+      const parsed = id ? parsePsLine(rest.join("\t")) : undefined;
+      if (!id || !parsed) continue;
+      const sample: ContainerSample = { status: parsed.status, restarts: 0, ts: Date.now() };
+      samples.set(parsed.serviceId, sample);
+      if (parsed.status === "running" || parsed.status === "degraded") byId.set(id, sample);
+    }
+    const ids = [...byId.keys()];
+    if (ids.length === 0) return samples;
+    const [inspect, stats] = await Promise.all([
+      this.#cli.run(
+        ["inspect", "--format", "{{.Id}}\t{{.State.StartedAt}}\t{{.RestartCount}}", ...ids],
+        { signal: ctx.signal },
+      ),
+      this.#cli.run(["stats", "--no-stream", "--format", "{{json .}}", ...ids], {
+        signal: ctx.signal,
+      }),
+    ]);
+    const find = (id: string) => byId.get(id) ?? byId.get(id.slice(0, 12));
+    for (const line of inspect.stdout.split(/\r?\n/)) {
+      const [id, startedAt, restarts] = line.trim().split("\t");
+      const sample = id && find(id);
+      if (!sample) continue;
+      const started = Date.parse(startedAt ?? "");
+      if (Number.isFinite(started) && started > 0) sample.startedAt = started;
+      sample.restarts = Number.parseInt(restarts ?? "", 10) || 0;
+    }
+    // Unknown, never zero (ADR-0030): a container missing from the stats keeps only its status.
+    for (const line of stats.stdout.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      let id: string | undefined;
+      try {
+        id = (JSON.parse(line) as { ID?: string }).ID;
+      } catch {
+        continue;
+      }
+      const sample = id && find(id);
+      if (sample) Object.assign(sample, parseStats(line, sample.ts));
+    }
+    return samples;
   }
 
   async statuses(
