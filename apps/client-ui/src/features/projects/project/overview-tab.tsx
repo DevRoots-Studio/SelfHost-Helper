@@ -1,16 +1,44 @@
-import type { Service } from "@selfhost/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import type { Service, ServiceStats } from "@selfhost/contracts";
 import { Link } from "@tanstack/react-router";
-import { CopyIcon } from "lucide-react";
-import type { ReactNode } from "react";
-import { Alert, Badge, Button, Panel, Tooltip } from "../../../components/ui";
+import { ArrowRightIcon } from "lucide-react";
+import { Suspense, type ReactNode } from "react";
+import { AreaChart } from "../../../components/charts/area-chart";
+import { Alert, Button, Panel, Skeleton } from "../../../components/ui";
+import { ansiCss, hasAnsi, parseAnsi } from "../../../lib/ansi";
+import { cn } from "../../../lib/cn";
 import { useRemote } from "../../../lib/state/remote";
-import { projectAtom } from "../atoms";
+import { useMe } from "../../workspace/use-me";
+import { logTailAtom, projectAtom, statsAtom } from "../atoms";
 import { DeploymentList } from "./deployment-list";
 import { TabPage } from "./project-layout";
 
-const KIND = { web: "Website or web app", static: "Static website", worker: "Background worker" };
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} ${units[unit]}`;
+}
 
-/** The app at a glance: where it lives, how it runs, and what happened recently. */
+export function formatDuration(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d) return `${d}d ${h}h`;
+  if (h) return `${h}h ${m}m`;
+  if (m) return `${m}m ${s % 60}s`;
+  return `${s}s`;
+}
+
+const formatCpu = (v: number) => `${v >= 10 ? v.toFixed(0) : v.toFixed(1)}%`;
+
+/** The app right now: live CPU and memory, what it printed last, and recent deployments. */
 export function OverviewTab({
   connectionId,
   projectId,
@@ -19,13 +47,14 @@ export function OverviewTab({
   projectId: string;
 }) {
   const project = useRemote(projectAtom(`${connectionId}:${projectId}`));
+  const { can } = useMe(connectionId);
   const service = project?.services[0];
   if (!service) return null;
   const latest = service.latestDeployment;
 
   return (
     <TabPage>
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-8">
         {latest?.error && (latest.state === "failed" || latest.state === "crashed") && (
           <Alert
             tone="error"
@@ -41,59 +70,42 @@ export function OverviewTab({
                   />
                 }
               >
-                See logs
+                See output
               </Button>
             }
           >
             {latest.error}
           </Alert>
         )}
-        <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-          <Panel title="Details" bodyClassName="p-0">
-            <dl className="divide-y divide-border/60 text-sm">
-              <Detail label="Address">
-                {service.url ? (
-                  <a
-                    href={service.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-mono text-primary hover:underline"
-                  >
-                    {service.url}
-                  </a>
-                ) : (
-                  <span className="text-muted-foreground">Not reachable from outside the app</span>
-                )}
-              </Detail>
-              <Detail label="Folder">
-                <span className="flex min-w-0 items-center gap-1">
-                  <span className="truncate font-mono text-xs" title={service.source.path}>
-                    {service.source.path}
-                  </span>
-                  <CopyButton text={service.source.path} />
-                </span>
-              </Detail>
-              <Detail label="Kind">
-                {KIND[service.kind as keyof typeof KIND] ?? service.kind}
-              </Detail>
-              <Detail label="Runs with">
-                <RuntimeSummary service={service} />
-              </Detail>
-              <Detail label="Restarts">
-                {service.restartPolicy === "always"
-                  ? "Always"
-                  : service.restartPolicy === "never"
-                    ? "Never"
-                    : "When it crashes"}
-                {service.autoStart && (
-                  <Badge variant="outline" className="ms-2">
-                    Starts with the computer
-                  </Badge>
-                )}
-              </Detail>
-            </dl>
-          </Panel>
-          <Panel title="Recent deployments" bodyClassName="p-2">
+        {can("METRICS_VIEW") && (
+          <Suspense fallback={<Skeleton className="h-64" />}>
+            <Usage connectionId={connectionId} service={service} />
+          </Suspense>
+        )}
+        <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
+          {can("LOGS_VIEW") && (
+            <Panel
+              title="Recent output"
+              actions={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  render={
+                    <Link
+                      to="/w/$connectionId/p/$projectId/console"
+                      params={{ connectionId, projectId }}
+                    />
+                  }
+                >
+                  Console
+                  <ArrowRightIcon />
+                </Button>
+              }
+            >
+              <RecentOutput connectionId={connectionId} serviceId={service.id} />
+            </Panel>
+          )}
+          <Panel title="Recent deployments" bodyClassName="py-1">
             <DeploymentList connectionId={connectionId} serviceId={service.id} limit={5} compact />
           </Panel>
         </div>
@@ -102,40 +114,129 @@ export function OverviewTab({
   );
 }
 
-function Detail({ label, children }: { label: string; children: ReactNode }) {
+function Usage({ connectionId, service }: { connectionId: string; service: Service }) {
+  const stats = useRemote(statsAtom(`${connectionId}:${service.id}`));
+  const memoryShare = stats.memory !== null ? stats.memory / stats.host.memory : null;
   return (
-    <div className="grid grid-cols-[7rem_1fr] items-center gap-3 px-4 py-2.5">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="flex min-w-0 items-center">{children}</dd>
+    <div className="flex flex-col gap-8">
+      <dl className="grid grid-cols-2 border-y border-border sm:grid-cols-5 sm:divide-x sm:divide-border">
+        <Stat label="CPU" hint={`${stats.host.cores} cores on this computer`}>
+          {stats.cpu !== null ? formatCpu(stats.cpu) : "—"}
+        </Stat>
+        <Stat
+          label="Memory"
+          hint={
+            memoryShare !== null
+              ? `${(memoryShare * 100).toFixed(1)}% of ${formatBytes(stats.host.memory)}`
+              : `${formatBytes(stats.host.memory)} on this computer`
+          }
+        >
+          {stats.memory !== null ? formatBytes(stats.memory) : "—"}
+        </Stat>
+        <Stat label="Up for" hint={stats.startedAt ? "Since it last started" : "Not running"}>
+          {stats.startedAt ? formatDuration(Date.now() - stats.startedAt) : "—"}
+        </Stat>
+        <Stat
+          label="Restarts"
+          hint={stats.restarts > 0 ? "After crashing" : "No crashes"}
+          tone={stats.restarts > 0 ? "warning" : undefined}
+        >
+          {stats.restarts}
+        </Stat>
+        <Stat label="Processes" hint={stats.pid ? `Main process ${stats.pid}` : "Not running"}>
+          {stats.running ? stats.processes : "—"}
+        </Stat>
+      </dl>
+      <div className="grid gap-8 lg:grid-cols-2">
+        <UsageChart title="CPU" stats={stats} pick={(s) => s.cpu} format={formatCpu} minMax={10} />
+        <UsageChart
+          title="Memory"
+          stats={stats}
+          pick={(s) => s.memory}
+          format={(v) => formatBytes(v)}
+          minMax={64 * 1024 * 1024}
+        />
+      </div>
     </div>
   );
 }
 
-function RuntimeSummary({ service }: { service: Service }) {
-  const plan = service.plan;
-  if (!plan) return <span className="text-muted-foreground">—</span>;
-  if (plan.staticOutput !== undefined) return <>Built-in file server</>;
+function Stat({
+  label,
+  hint,
+  tone,
+  children,
+}: {
+  label: string;
+  hint: string;
+  tone?: "warning";
+  children: ReactNode;
+}) {
   return (
-    <span className="flex flex-wrap items-center gap-1.5">
-      {plan.runtime
-        ? `${plan.runtime.name === "node" ? "Node.js" : plan.runtime.name} ${plan.runtime.version}`
-        : "Your system"}
-      {plan.packageManager && <Badge variant="outline">{plan.packageManager.split("@")[0]}</Badge>}
-    </span>
+    <div className="flex min-w-0 flex-col gap-1 px-4 py-4 first:ps-0">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd
+        className={cn(
+          "font-heading text-3xl leading-none tabular-nums",
+          tone === "warning" && "text-warning-foreground",
+        )}
+      >
+        {children}
+      </dd>
+      <dd className="truncate text-xs text-muted-foreground" title={hint}>
+        {hint}
+      </dd>
+    </div>
   );
 }
 
-function CopyButton({ text }: { text: string }) {
+function UsageChart({
+  title,
+  stats,
+  pick,
+  format,
+  minMax,
+}: {
+  title: string;
+  stats: ServiceStats;
+  pick(sample: { cpu: number; memory: number }): number | null;
+  format(value: number): string;
+  minMax: number;
+}) {
+  const points = stats.history.map((s) => ({ t: s.t, value: pick(s) ?? 0 }));
   return (
-    <Tooltip content="Copy">
-      <Button
-        variant="ghost-muted"
-        size="icon-xs"
-        aria-label="Copy"
-        onClick={() => void navigator.clipboard.writeText(text)}
-      >
-        <CopyIcon />
-      </Button>
-    </Tooltip>
+    <Panel
+      title={title}
+      description={`Last ${Math.max(1, Math.round((stats.history.length * stats.intervalMs) / 60000))} min, while this page is open`}
+      bodyClassName="pt-4"
+    >
+      <AreaChart points={points} label={title} format={format} minMax={minMax} />
+    </Panel>
+  );
+}
+
+function RecentOutput({ connectionId, serviceId }: { connectionId: string; serviceId: string }) {
+  const { lines } = useAtomValue(logTailAtom(`${connectionId}:${serviceId}`));
+  const recent = lines.slice(-10);
+  if (recent.length === 0) {
+    return <p className="py-6 text-sm text-muted-foreground">Nothing printed yet.</p>;
+  }
+  return (
+    <pre className="overflow-x-auto rounded-md bg-neutral-950 px-3 py-2.5 font-mono text-(length:--code-font-size) leading-5 text-neutral-200">
+      {recent.map((line, i) => (
+        <div
+          key={i}
+          className={cn("whitespace-pre-wrap", line.stream === "stderr" && "text-red-400")}
+        >
+          {hasAnsi(line.text)
+            ? parseAnsi(line.text).segments.map((seg, j) => (
+                <span key={j} style={ansiCss(seg.style)}>
+                  {seg.text}
+                </span>
+              ))
+            : line.text}
+        </div>
+      ))}
+    </pre>
   );
 }
