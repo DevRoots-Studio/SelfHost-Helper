@@ -126,7 +126,10 @@ export class TerminalService {
       .map((s) => this.opts.secrets.decrypt(s.value))
       .filter((v) => v.length >= 4);
     return {
-      env: withPath({ ...this.opts.baseEnv(), ...env, FORCE_COLOR: "0", CI: "1" }, pathDirs),
+      env: withPath(
+        { ...this.opts.baseEnv(), ...env, FORCE_COLOR: "2", TERM: "xterm-256color", CI: "1" },
+        pathDirs,
+      ),
       secretValues,
     };
   }
