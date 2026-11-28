@@ -1,0 +1,76 @@
+import { parseInviteLink } from "@selfhost/contracts";
+import { useNavigate } from "@tanstack/react-router";
+import { useState, type FormEvent } from "react";
+import { Alert, Button, Field, Input } from "../../components/ui";
+import { connectionsAtom } from "../../lib/broker/atoms";
+import { connectBroker } from "../../lib/broker/connect";
+import { refresh } from "../../lib/state/registry";
+import { useAction } from "../../lib/state/use-action";
+
+/**
+ * Join a workspace on another computer with the invite link someone sent (ADR-0008). The link
+ * carries the address and the key to trust, so there's nothing else to type but a name.
+ */
+export function JoinWorkspace() {
+  const navigate = useNavigate();
+  const [link, setLink] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const invite = parseInviteLink(link);
+  const join = useAction(async () => {
+    const connection = await (
+      await connectBroker()
+    ).connections.join({ link: link.trim(), displayName: displayName.trim() });
+    refresh(connectionsAtom);
+    await navigate({ to: "/w/$connectionId", params: { connectionId: connection.id } });
+  });
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void join.run();
+  };
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-4 border-t border-border pt-5">
+      <p className="text-sm text-muted-foreground">
+        Someone invited you to their workspace? Paste the link they sent.
+      </p>
+      <Field
+        label="Invite link"
+        description={
+          invite
+            ? `Connects to ${invite.address}, and only to the computer that made the link.`
+            : "It starts with selfhost://join"
+        }
+      >
+        <Input
+          value={link}
+          onChange={(e) => setLink(e.target.value)}
+          placeholder="selfhost://join?code=…"
+          className="font-mono"
+          spellCheck={false}
+          required
+        />
+      </Field>
+      {link.trim() && !invite && (
+        <Alert tone="warning">That doesn't look like a whole invite link. Copy it again.</Alert>
+      )}
+      <Field label="Your name" description="Shown to the people in that workspace.">
+        <Input
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          placeholder="e.g. Sam"
+          maxLength={100}
+          required
+        />
+      </Field>
+      {join.error && <Alert tone="error">{join.error}</Alert>}
+      <Button
+        type="submit"
+        variant="outline"
+        disabled={!invite || !displayName.trim() || join.pending}
+      >
+        {join.pending ? "Joining…" : "Join workspace"}
+      </Button>
+    </form>
+  );
+}
