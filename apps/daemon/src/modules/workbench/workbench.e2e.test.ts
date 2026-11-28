@@ -92,6 +92,24 @@ describe("workbench: files, console, tunnels (end to end)", () => {
     );
   });
 
+  it("changes how an app runs", async () => {
+    const updated = await as(developer).services.update({
+      id: serviceId,
+      restartPolicy: "always",
+      autoStart: false,
+    });
+    expect(updated).toMatchObject({ restartPolicy: "always", autoStart: false });
+    const again = (await as(owner).projects.list())[0]!.services[0]!;
+    expect(again).toMatchObject({ restartPolicy: "always", autoStart: false });
+  });
+
+  it("reports CPU and memory for an app", async () => {
+    const stats = await as(developer).stats.get({ id: serviceId });
+    expect(stats).toMatchObject({ running: false, cpu: null, memory: null, processes: 0 });
+    expect(stats.host.cores).toBeGreaterThan(0);
+    expect(stats.history.length).toBeGreaterThan(0);
+  });
+
   it("lists, reads, writes and manages files inside the app folder only", async () => {
     const top = await as(developer).files.list({ id: serviceId, path: "" });
     expect(top.entries.map((e) => [e.name, e.kind])).toEqual([
