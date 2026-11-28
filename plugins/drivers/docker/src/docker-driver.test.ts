@@ -212,6 +212,55 @@ describe("DockerDriver", () => {
     });
   });
 
+  it("samples every app container in three calls", async () => {
+    const { cli, calls } = fakeCli((args) => {
+      if (args[0] === "ps") {
+        return {
+          stdout: [
+            "aaaaaaaaaaaa\tsvc-a\trunning\tUp 5 minutes",
+            "bbbbbbbbbbbb\tsvc-b\texited\tExited (1) 1 minute ago",
+            "cccccccccccc\tsvc-c\trunning\tUp 1 minute",
+          ].join("\n"),
+        };
+      }
+      if (args[0] === "inspect") {
+        return {
+          stdout: [
+            `aaaaaaaaaaaa${"0".repeat(52)}\t2026-11-28T10:00:00.5Z\t2`,
+            `cccccccccccc${"0".repeat(52)}\t2026-11-28T11:00:00Z\t0`,
+          ].join("\n"),
+        };
+      }
+      if (args[0] === "stats") {
+        // svc-c is missing: its numbers stay unknown, not zero.
+        return {
+          stdout: JSON.stringify({
+            ID: "aaaaaaaaaaaa",
+            CPUPerc: "12.50%",
+            MemUsage: "64MiB / 128MiB",
+            PIDs: "3",
+          }),
+        };
+      }
+      return {};
+    });
+    const driver = new DockerDriver({ cli });
+    const samples = await driver.sampleAll(context(project()).ctx);
+    expect(samples.get("svc-a")).toMatchObject({
+      status: "running",
+      startedAt: Date.parse("2026-11-28T10:00:00.5Z"),
+      restarts: 2,
+      cpuPercent: 12.5,
+      memoryBytes: 64 * 1024 ** 2,
+      processCount: 3,
+    });
+    expect(samples.get("svc-b")).toMatchObject({ status: "crashed", restarts: 0 });
+    expect(samples.get("svc-c")).toMatchObject({ status: "running" });
+    expect(samples.get("svc-c")!.cpuPercent).toBeUndefined();
+    expect(calls.map((c) => c.args[0])).toEqual(["ps", "inspect", "stats"]);
+    expect(calls[2]!.args.slice(-2)).toEqual(["aaaaaaaaaaaa", "cccccccccccc"]);
+  });
+
   it("lists every app's status in one call and follows logs", async () => {
     const { cli, calls } = fakeCli((args) => {
       if (args[0] === "ps") {

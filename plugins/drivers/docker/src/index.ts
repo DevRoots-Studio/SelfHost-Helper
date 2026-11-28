@@ -3,6 +3,7 @@ export {
   containerName,
   exposedPort,
   imageName,
+  type ContainerSample,
   type DockerDriverOptions,
 } from "./docker-driver.js";
 export {
