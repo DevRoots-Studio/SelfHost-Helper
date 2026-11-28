@@ -82,7 +82,8 @@ async function start(): Promise<void> {
     if (new URL(url).origin !== allowedOrigin) event.preventDefault();
   });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//i.test(url)) void shell.openExternal(url);
+    // Apps on this computer are served over plain http (127.0.0.1:PORT), so allow both.
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
 
