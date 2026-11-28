@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ProjectList } from "../../../features/projects/project-list";
+import { HomePage } from "../../../features/projects/home/home-page";
 
 export const Route = createFileRoute("/w/$connectionId/")({
-  component: function Overview() {
+  component: function Home() {
     const { connectionId } = Route.useParams();
-    return <ProjectList connectionId={connectionId} />;
+    return <HomePage connectionId={connectionId} />;
   },
 });

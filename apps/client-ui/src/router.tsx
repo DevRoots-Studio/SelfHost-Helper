@@ -1,5 +1,5 @@
 import { createRouter, type ErrorComponentProps } from "@tanstack/react-router";
-import { Button, Notice } from "./components/ui";
+import { Alert, Button } from "./components/ui";
 import { errorMessage } from "./lib/errors";
 import { routeTree } from "./routeTree.gen";
 
@@ -9,6 +9,7 @@ export function getRouter() {
     scrollRestoration: true,
     defaultPreload: "intent",
     defaultErrorComponent: RouteError,
+    defaultPendingComponent: () => null,
   });
 }
 
@@ -21,8 +22,10 @@ declare module "@tanstack/react-router" {
 function RouteError({ error, reset }: ErrorComponentProps) {
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-3 p-8">
-      <Notice tone="error">{errorMessage(error)}</Notice>
-      <Button variant="secondary" className="self-start" onClick={reset}>
+      <Alert tone="error" title="This page couldn't load">
+        {errorMessage(error)}
+      </Alert>
+      <Button variant="outline" className="self-start" onClick={reset}>
         Try again
       </Button>
     </div>
