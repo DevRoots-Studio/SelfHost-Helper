@@ -11,6 +11,7 @@ import "./gateway/context.js";
 import { ProjectsModule } from "./modules/projects/projects.module.js";
 import { SystemModule } from "./modules/system/system.module.js";
 import { TeamModule } from "./modules/team/team.module.js";
+import { WorkbenchModule } from "./modules/workbench/workbench.module.js";
 
 @Module({})
 export class AppModule {
@@ -44,6 +45,7 @@ export class AppModule {
         SystemModule,
         TeamModule,
         ProjectsModule,
+        WorkbenchModule,
       ],
     };
   }
