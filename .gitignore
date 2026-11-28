@@ -33,3 +33,6 @@ pnpm-debug.log*
 # Local leftovers from the v0 working tree (v0 lives on the `v0` branch)
 /electron/
 /MyToDo.md
+
+# TanStack Router/Start build cache
+.tanstack/
