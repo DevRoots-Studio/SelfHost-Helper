@@ -1,4 +1,4 @@
-import { CheckIcon } from "lucide-react";
+import { BanIcon, CheckIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import { cn } from "../../lib/cn";
 import { PALETTE } from "../../lib/palette";
@@ -22,19 +22,21 @@ export function ColorPicker({
   return (
     <div role="radiogroup" aria-label="Color" className="flex flex-wrap gap-1.5">
       {allowNone && (
-        <Tooltip content="Default">
+        <Tooltip content="No color">
           <button
             type="button"
             role="radio"
             aria-checked={value === null}
-            aria-label="Default"
+            aria-label="No color"
             onClick={() => onChange(null)}
             className={cn(
               swatch,
-              "border border-dashed border-input bg-background",
+              "border border-input bg-muted text-muted-foreground",
               value === null && "ring-2 ring-foreground/70 ring-offset-2 ring-offset-background",
             )}
-          />
+          >
+            <BanIcon className="size-3.5" />
+          </button>
         </Tooltip>
       )}
       {colors.map((c) => (
