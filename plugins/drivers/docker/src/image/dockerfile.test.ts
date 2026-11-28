@@ -22,7 +22,7 @@ describe("generateDockerfile", () => {
   it("turns a Node plan into an image with exec-form steps", () => {
     const { dockerfile, fixedPort } = generateDockerfile(plan());
     expect(fixedPort).toBeUndefined();
-    expect(dockerfile).toContain("FROM node:22-bookworm-slim");
+    expect(dockerfile).toContain("FROM node:22-slim");
     expect(dockerfile).toContain('RUN ["npm","install","--global","--force","pnpm@9.12.0"]');
     expect(dockerfile).toContain('RUN ["pnpm","install","--frozen-lockfile"]');
     expect(dockerfile).toContain("ENV NODE_ENV=production");
@@ -53,7 +53,7 @@ describe("generateDockerfile", () => {
   it("builds static sites, then serves them with nginx", () => {
     const built = generateDockerfile(plan({ start: undefined, staticOutput: "dist" }));
     expect(built.fixedPort).toBe(80);
-    expect(built.dockerfile).toContain("FROM node:22-bookworm-slim AS build");
+    expect(built.dockerfile).toContain("FROM node:22-slim AS build");
     expect(built.dockerfile).toContain("COPY --from=build /app/dist /usr/share/nginx/html");
 
     const plain = generateDockerfile(
