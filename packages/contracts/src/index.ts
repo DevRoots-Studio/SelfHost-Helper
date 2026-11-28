@@ -12,6 +12,9 @@ export * from "./api/routers/workbench.js";
 export * from "./deploy/plan.js";
 export * from "./deploy/source.js";
 
+// Domain events (ADR-0023)
+export * from "./events/events.js";
+
 // Permissions (ADR-0009)
 export * from "./permissions/permissions.js";
 
