@@ -88,6 +88,12 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
         }),
     },
     {
+      // Also outside a reduced PATH (10-toolchain); plain "docker" when not found yet.
+      provide: DockerDriver,
+      useFactory: () =>
+        new DockerDriver({ cli: createDockerCli(findExecutable("docker") ?? "docker") }),
+    },
+    {
       provide: DeploymentRunner,
       inject: [
         DAEMON_CONFIG,
@@ -98,6 +104,7 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
         JobQueue,
         EventBus,
         ToolchainService,
+        DockerDriver,
       ],
       useFactory: (
         config: DaemonConfig,
@@ -108,15 +115,12 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
         jobs: JobQueue,
         events: EventBus,
         toolchain: ToolchainService,
+        docker: DockerDriver,
       ) => {
         const native = new NativeDriver({
           supervisor: () => link.get(),
           runtimes,
           baseEnv: appBaseEnv(),
-        });
-        // Also outside a reduced PATH (10-toolchain); plain "docker" when not found yet.
-        const docker = new DockerDriver({
-          cli: createDockerCli(findExecutable("docker") ?? "docker"),
         });
         return new DeploymentRunner({
           store,
@@ -151,6 +155,6 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
     ProjectsLifecycle,
   ],
   controllers: [ProjectsController, ServicesController],
-  exports: [SupervisorLink, DeploymentRunner, NodeRuntimeProvider, ServiceRemovals],
+  exports: [SupervisorLink, DeploymentRunner, DockerDriver, NodeRuntimeProvider, ServiceRemovals],
 })
 export class ProjectsModule {}
