@@ -218,3 +218,40 @@ export const tunnelsContract = {
     .input(z.object({ id: Id }))
     .output(TunnelStatusSchema),
 };
+
+export const StatsSampleSchema = z.object({
+  t: z.number().int(),
+  /** Percent of one CPU core (can exceed 100 on several cores). */
+  cpu: z.number().min(0),
+  memory: z.number().int().min(0),
+});
+export type StatsSample = z.infer<typeof StatsSampleSchema>;
+
+export const ServiceStatsSchema = z.object({
+  running: z.boolean(),
+  pid: z.number().int().nullable(),
+  startedAt: z.number().int().nullable(),
+  restarts: z.number().int().min(0),
+  /** Processes in the app's tree (the app and everything it started). */
+  processes: z.number().int().min(0),
+  cpu: z.number().min(0).nullable(),
+  memory: z.number().int().min(0).nullable(),
+  /** Oldest first; one sample every `intervalMs` while someone is looking. */
+  history: z.array(StatsSampleSchema),
+  intervalMs: z.number().int(),
+  host: z.object({
+    cores: z.number().int(),
+    memory: z.number().int(),
+    freeMemory: z.number().int(),
+  }),
+});
+export type ServiceStats = z.infer<typeof ServiceStatsSchema>;
+
+export const statsContract = {
+  /** CPU and memory of the app's process tree. Sampling runs only while someone asks. */
+  get: base
+    .meta({ access: { kind: "permission", permissions: ["METRICS_VIEW"], scope: "project" } })
+    .route({ method: "GET", path: "/services/{id}/stats" })
+    .input(z.object({ id: Id }))
+    .output(ServiceStatsSchema),
+};
