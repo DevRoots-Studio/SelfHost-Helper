@@ -84,4 +84,15 @@ export interface Driver extends CapabilityRequirements {
   ): Promise<ExecSession>;
   /** Discover what is actually running (after a daemon restart). */
   reconcile(ctx: Pick<DriverContext, "workspaceId" | "signal">): Promise<RunHandle[]>;
+  /** The handle of a service's app: each driver runs at most one instance per service. */
+  handle(serviceId: string): RunHandle;
+  /** Status of every app this driver knows, by service id, in one call (lists, reconciling). */
+  statuses?(
+    ctx: Pick<DriverContext, "workspaceId" | "signal">,
+  ): Promise<Map<string, RuntimeStatus>>;
+  /**
+   * App output from `sinceMs` on, for drivers whose output doesn't reach the service's log files
+   * by itself (Docker keeps it in the engine). Ends when the app stops or `ctx.signal` aborts.
+   */
+  followLogs?(ctx: DriverContext, handle: RunHandle, sinceMs: number): AsyncIterable<LogChunk>;
 }

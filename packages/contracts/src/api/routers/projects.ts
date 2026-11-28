@@ -47,6 +47,17 @@ export type Deployment = z.infer<typeof DeploymentSchema>;
 
 export const RestartPolicySchema = z.enum(["never", "on-failure", "always"]);
 
+/**
+ * CPU and memory caps (ADR-0030): enforced by the container runtime, so only for drivers that
+ * support them (Docker, Kubernetes). Null means no cap.
+ */
+export const ServiceLimitsSchema = z.object({
+  /** CPU cores, e.g. 0.5 or 2. */
+  cpus: z.number().min(0.1).max(256).nullable(),
+  memoryMb: z.number().int().min(16).max(1_048_576).nullable(),
+});
+export type ServiceLimits = z.infer<typeof ServiceLimitsSchema>;
+
 export const ServiceSchema = z.object({
   id: z.string(),
   projectId: z.string(),
@@ -57,6 +68,7 @@ export const ServiceSchema = z.object({
   plan: PlanSchema.nullable(),
   restartPolicy: RestartPolicySchema,
   autoStart: z.boolean(),
+  limits: ServiceLimitsSchema,
   /** Host port the app listens on (injected as PORT). */
   port: z.number().int().nullable(),
   /** Where to open it on the daemon host, when it serves HTTP. */
@@ -189,7 +201,10 @@ export const servicesContract = {
     .route({ method: "POST", path: "/services/{id}/deploy" })
     .input(z.object({ id: Id }))
     .output(DeploymentSchema),
-  /** Change how the app runs: restart policy and starting with the computer. */
+  /**
+   * Change how the app runs: restart policy, starting with the computer, where it runs (native or
+   * Docker) and its CPU and memory limits. Switching where it runs stops the app; deploy again.
+   */
   update: base
     .meta({ access: { kind: "permission", permissions: ["PROJECT_EDIT"], scope: "project" } })
     .route({ method: "PATCH", path: "/services/{id}" })
@@ -198,6 +213,8 @@ export const servicesContract = {
         id: Id,
         restartPolicy: RestartPolicySchema.optional(),
         autoStart: z.boolean().optional(),
+        driver: z.enum(["native", "docker"]).optional(),
+        limits: ServiceLimitsSchema.optional(),
       }),
     )
     .output(ServiceSchema),

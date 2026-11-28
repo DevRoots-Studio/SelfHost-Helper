@@ -50,6 +50,7 @@ describe.each(TEST_DIALECTS)("project queries (%s)", (_name, open) => {
     plan,
     restartPolicy: "on-failure",
     autoStart: true,
+    limits: null,
     port,
     createdAt: 1,
     updatedAt: 1,

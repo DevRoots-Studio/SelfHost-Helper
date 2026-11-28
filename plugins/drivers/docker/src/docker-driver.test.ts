@@ -211,4 +211,49 @@ describe("DockerDriver", () => {
       processCount: 2,
     });
   });
+
+  it("lists every app's status in one call and follows logs", async () => {
+    const { cli, calls } = fakeCli((args) => {
+      if (args[0] === "ps") {
+        return {
+          stdout: [
+            "svc-a\trunning\tUp 5 minutes",
+            "svc-b\texited\tExited (137) 1 minute ago",
+            "svc-c\texited\tExited (0) 2 hours ago",
+            "svc-d\trunning\tUp 1 minute (unhealthy)",
+          ].join("\n"),
+        };
+      }
+      if (args[0] === "logs") {
+        return {
+          lines: ["2026-11-28T10:00:00.000000000Z one", "2026-11-28T10:00:01.000000000Z two"],
+        };
+      }
+      return {};
+    });
+    const driver = new DockerDriver({ cli });
+    const { ctx } = context(project());
+    expect(Object.fromEntries(await driver.statuses(ctx))).toEqual({
+      "svc-a": "running",
+      "svc-b": "crashed",
+      "svc-c": "stopped",
+      "svc-d": "degraded",
+    });
+    expect(driver.handle("Svc_1")).toEqual({ driver: "docker", ref: "selfhost-svc_1" });
+
+    const texts: string[] = [];
+    const since = Date.parse("2026-11-28T09:59:00Z");
+    for await (const chunk of driver.followLogs(ctx, driver.handle("Svc_1"), since)) {
+      texts.push(chunk.text);
+    }
+    expect(texts).toEqual(["one", "two"]);
+    expect(calls.at(-1)!.args).toEqual([
+      "logs",
+      "--follow",
+      "--timestamps",
+      "--since",
+      "2026-11-28T09:59:00.000Z",
+      "selfhost-svc_1",
+    ]);
+  });
 });

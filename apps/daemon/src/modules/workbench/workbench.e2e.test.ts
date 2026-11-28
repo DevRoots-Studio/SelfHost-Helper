@@ -116,6 +116,19 @@ describe("workbench: files, console, tunnels (end to end)", () => {
     expect(updated).toMatchObject({ restartPolicy: "always", autoStart: false });
     const again = (await as(owner).projects.list())[0]!.services[0]!;
     expect(again).toMatchObject({ restartPolicy: "always", autoStart: false });
+    expect(again).toMatchObject({ driver: "native", limits: { cpus: null, memoryMb: null } });
+  });
+
+  it("keeps CPU and memory limits for apps in Docker only", async () => {
+    await expect(
+      as(developer).services.update({ id: serviceId, limits: { cpus: 1, memoryMb: 256 } }),
+    ).rejects.toThrow(/need Docker/);
+    // Clearing them is fine anywhere.
+    const cleared = await as(developer).services.update({
+      id: serviceId,
+      limits: { cpus: null, memoryMb: null },
+    });
+    expect(cleared.limits).toEqual({ cpus: null, memoryMb: null });
   });
 
   it("reports CPU and memory for an app", async () => {
