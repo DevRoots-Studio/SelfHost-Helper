@@ -1,0 +1,86 @@
+import {
+  Inject,
+  Logger,
+  Module,
+  type OnApplicationBootstrap,
+  type OnApplicationShutdown,
+} from "@nestjs/common";
+import { identityQueries, type Store } from "@selfhost/db";
+import { DAEMON_CONFIG, type DaemonConfig } from "../../core/config.js";
+import { STORE } from "../../database/database.module.js";
+import { ProjectsModule, appBaseEnv } from "../projects/projects.module.js";
+import { ServiceRemovals } from "../projects/runtime/service-removals.js";
+import { SecretBox } from "../projects/settings/secret-box.js";
+import { NodeRuntimeProvider } from "../toolchain/runtimes/node-runtime.js";
+import { AppContext } from "./app-context.js";
+import { FilesController, TerminalController, TunnelsController } from "./controllers/index.js";
+import { AppFilesService } from "./files/app-files.service.js";
+import { TerminalService } from "./terminal/terminal.service.js";
+import { Cloudflared } from "./tunnels/cloudflared.js";
+import { TunnelsService } from "./tunnels/tunnels.service.js";
+
+class WorkbenchLifecycle implements OnApplicationBootstrap, OnApplicationShutdown {
+  readonly #log = new Logger("Workbench");
+  #unsubscribe: (() => void) | undefined;
+
+  constructor(
+    @Inject(STORE) private readonly store: Store,
+    @Inject(TerminalService) private readonly terminal: TerminalService,
+    @Inject(TunnelsService) private readonly tunnels: TunnelsService,
+    @Inject(ServiceRemovals) private readonly removals: ServiceRemovals,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    this.#unsubscribe = this.removals.on((ids) => {
+      this.terminal.forget(ids);
+      this.tunnels.forget(ids);
+    });
+    void (async () => {
+      const ws = await this.store.run((db) => identityQueries(this.store.t).getWorkspace(db));
+      if (ws) await this.tunnels.resume(ws.id);
+    })().catch((error: unknown) => this.#log.error(`Couldn't resume tunnels: ${String(error)}`));
+  }
+
+  onApplicationShutdown(): void {
+    this.#unsubscribe?.();
+    this.terminal.shutdown();
+    this.tunnels.shutdown();
+  }
+}
+
+/** Working on an app in place: its files, a console, and a public address (16-v0-feature-parity). */
+@Module({
+  imports: [ProjectsModule],
+  providers: [
+    { provide: AppContext, inject: [STORE], useFactory: (store: Store) => new AppContext(store) },
+    {
+      provide: AppFilesService,
+      inject: [AppContext],
+      useFactory: (ctx: AppContext) => new AppFilesService(ctx),
+    },
+    {
+      provide: TerminalService,
+      inject: [AppContext, SecretBox, NodeRuntimeProvider],
+      useFactory: (ctx: AppContext, secrets: SecretBox, runtimes: NodeRuntimeProvider) =>
+        new TerminalService({ ctx, secrets, runtimes, baseEnv: appBaseEnv }),
+    },
+    {
+      provide: TunnelsService,
+      inject: [AppContext, SecretBox, DAEMON_CONFIG],
+      useFactory: (ctx: AppContext, secrets: SecretBox, config: DaemonConfig) =>
+        new TunnelsService({
+          ctx,
+          secrets,
+          cloudflared: new Cloudflared({
+            dataDir: config.dataDir,
+            ...(process.env.SELFHOST_CLOUDFLARED_URL && {
+              baseUrl: process.env.SELFHOST_CLOUDFLARED_URL,
+            }),
+          }),
+        }),
+    },
+    WorkbenchLifecycle,
+  ],
+  controllers: [FilesController, TerminalController, TunnelsController],
+})
+export class WorkbenchModule {}
