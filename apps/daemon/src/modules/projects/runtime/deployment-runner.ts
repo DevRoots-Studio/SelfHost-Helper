@@ -224,6 +224,7 @@ export class DeploymentRunner {
   async reconcile(workspaceId: string): Promise<void> {
     const { store } = this.#o;
     const live = await store.run((db) => this.#q.deploymentsInState(db, workspaceId, LIVE));
+    await this.#startCrashed(workspaceId, new Set(live.map((d) => d.serviceId)));
     if (live.length === 0) return; // nothing to check: don't start the supervisor for nothing
     const resuming = await this.#o.jobs.openKeys(DEPLOY_JOB);
     const states = await this.#o.processStates();
@@ -244,6 +245,23 @@ export class DeploymentRunner {
         await this.deploy(service, { trigger: "autostart", userId: null });
       } else {
         await this.#setState(d, "stopped", { finishedAt: this.#o.now() });
+      }
+    }
+  }
+
+  /**
+   * "Start with the computer" also covers apps whose last run crashed (the cause may be gone after
+   * a reboot). Apps the user stopped, or whose deployment failed, wait for the user.
+   */
+  async #startCrashed(workspaceId: string, live: ReadonlySet<string>): Promise<void> {
+    const services = await this.#o.store.run((db) => this.#q.listServices(db, workspaceId));
+    for (const service of services) {
+      if (!service.autoStart || !service.plan || live.has(service.id)) continue;
+      const [latest] = await this.#o.store.run((db) =>
+        this.#q.listDeployments(db, workspaceId, service.id, 1),
+      );
+      if (latest?.state === "crashed") {
+        await this.deploy(service, { trigger: "autostart", userId: null });
       }
     }
   }
