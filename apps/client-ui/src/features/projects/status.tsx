@@ -1,13 +1,14 @@
 import type { DeploymentState, Service } from "@selfhost/contracts";
+import { cn } from "../../lib/cn";
 
-type Tone = "green" | "amber" | "red" | "gray" | "blue";
+export type Tone = "green" | "amber" | "red" | "gray" | "blue";
 
 const DOT: Record<Tone, string> = {
-  green: "bg-emerald-500",
-  amber: "bg-amber-500",
-  red: "bg-red-500",
-  gray: "bg-neutral-400",
-  blue: "bg-indigo-500 animate-pulse",
+  green: "bg-success shadow-[0_0_0_3px] shadow-success/16",
+  amber: "bg-warning",
+  red: "bg-destructive",
+  gray: "bg-muted-foreground/40",
+  blue: "bg-primary animate-pulse",
 };
 
 const DEPLOYMENT: Record<DeploymentState, { text: string; tone: Tone }> = {
@@ -23,12 +24,19 @@ const DEPLOYMENT: Record<DeploymentState, { text: string; tone: Tone }> = {
   superseded: { text: "Replaced by a newer version", tone: "gray" },
 };
 
+const SHOWN_FROM_DEPLOYMENT: readonly DeploymentState[] = [
+  "queued",
+  "preparing",
+  "building",
+  "starting",
+  "failed",
+];
+
 /** One plain-language status for a service: a deployment in progress wins over the process state. */
-export function serviceStatus(service: Service): { text: string; tone: Tone } {
+export function serviceStatus(service: Service | undefined): { text: string; tone: Tone } {
+  if (!service) return { text: "Nothing to run", tone: "gray" };
   const d = service.latestDeployment;
-  if (d && ["queued", "preparing", "building", "starting", "failed"].includes(d.state)) {
-    return DEPLOYMENT[d.state];
-  }
+  if (d && SHOWN_FROM_DEPLOYMENT.includes(d.state)) return DEPLOYMENT[d.state];
   switch (service.status) {
     case "running":
       return { text: "Running", tone: "green" };
@@ -51,14 +59,14 @@ export function serviceStatus(service: Service): { text: string; tone: Tone } {
 
 export const deploymentLabel = (state: DeploymentState) => DEPLOYMENT[state];
 
-export function StatusDot({ tone }: { tone: Tone }) {
-  return <span className={`inline-block size-2 shrink-0 rounded-full ${DOT[tone]}`} />;
+export function StatusDot({ tone, className }: { tone: Tone; className?: string }) {
+  return <span className={cn("inline-block size-2 shrink-0 rounded-full", DOT[tone], className)} />;
 }
 
-export function ServiceStatus({ service }: { service: Service }) {
+export function ServiceStatus({ service }: { service: Service | undefined }) {
   const status = serviceStatus(service);
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-neutral-600 dark:text-neutral-400">
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
       <StatusDot tone={status.tone} />
       {status.text}
     </span>
