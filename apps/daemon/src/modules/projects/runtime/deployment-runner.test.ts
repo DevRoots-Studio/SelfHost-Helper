@@ -93,6 +93,7 @@ describe("DeploymentRunner on the job queue", () => {
       source: { type: "localPath", path: dir },
       plan,
       restartPolicy: "never",
+      limits: null,
       autoStart: false,
       port: null,
       createdAt: 0,
