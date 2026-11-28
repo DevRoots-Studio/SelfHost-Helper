@@ -26,11 +26,11 @@ export const DEFAULT_DOCKERIGNORE = [
 
 /** Base image for a plan's runtime; plain Debian when the plan needs none. */
 export function baseImage(runtime: PlanRuntime | undefined): string {
-  if (!runtime) return "debian:bookworm-slim";
+  if (!runtime) return "debian:stable-slim";
   if (runtime.source === "image") return `${runtime.name}:${runtime.version}`;
   switch (runtime.name) {
     case "node":
-      return `node:${runtime.version}-bookworm-slim`;
+      return `node:${runtime.version}-slim`;
     case "bun":
       return `oven/bun:${runtime.version}-slim`;
     case "python":
@@ -109,7 +109,7 @@ export function generateDockerfile(plan: Plan): GeneratedDockerfile {
         `WORKDIR ${APP_ROOT}`,
         "COPY . .",
         ...packageManagerSetup(plan),
-        `WORKDIR ${workdir}`,
+        ...(workdir === APP_ROOT ? [] : [`WORKDIR ${workdir}`]),
         ...stepLines(workdir, steps),
         "",
         `FROM ${STATIC_IMAGE}`,
@@ -129,7 +129,7 @@ export function generateDockerfile(plan: Plan): GeneratedDockerfile {
       `WORKDIR ${APP_ROOT}`,
       "COPY . .",
       ...packageManagerSetup(plan),
-      `WORKDIR ${workdir}`,
+      ...(workdir === APP_ROOT ? [] : [`WORKDIR ${workdir}`]),
       ...stepLines(workdir, steps),
       ...(plan.runtime?.name === "node" ? ["ENV NODE_ENV=production"] : []),
       ...(plan.start.cwd ? [`WORKDIR ${posix(workdir, plan.start.cwd)}`] : []),
