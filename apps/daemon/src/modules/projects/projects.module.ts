@@ -14,11 +14,12 @@ import { NodeRuntimeProvider } from "../toolchain/runtimes/node-runtime.js";
 import { ProjectsController, ServicesController } from "./controllers/index.js";
 import { ProjectsService } from "./projects.service.js";
 import { DeploymentRunner } from "./runtime/deployment-runner.js";
+import { ServiceRemovals } from "./runtime/service-removals.js";
 import { SupervisorLink, bundledSupervisor } from "./runtime/supervisor-link.js";
 import { SecretBox } from "./settings/secret-box.js";
 
-/** Apps run with the daemon's environment minus its own settings. */
-function appBaseEnv(): Record<string, string> {
+/** Apps (and console commands) run with the daemon's environment minus its own settings. */
+export function appBaseEnv(): Record<string, string> {
   return Object.fromEntries(
     Object.entries(definedEnv(process.env)).filter(([key]) => !key.startsWith("SELFHOST_")),
   );
@@ -64,20 +65,27 @@ class ProjectsLifecycle implements OnApplicationBootstrap, OnApplicationShutdown
       inject: [DAEMON_CONFIG],
       useFactory: (config: DaemonConfig) => SecretBox.fromDataDir(config.dataDir),
     },
+    { provide: ServiceRemovals, useValue: new ServiceRemovals() },
+    {
+      provide: NodeRuntimeProvider,
+      inject: [DAEMON_CONFIG],
+      useFactory: (config: DaemonConfig) =>
+        new NodeRuntimeProvider({
+          dataDir: config.dataDir,
+          ...(process.env.SELFHOST_NODE_MIRROR && { mirror: process.env.SELFHOST_NODE_MIRROR }),
+          systemNode: { executable: process.execPath, version: process.versions.node },
+        }),
+    },
     {
       provide: DeploymentRunner,
-      inject: [DAEMON_CONFIG, STORE, SupervisorLink, SecretBox],
+      inject: [DAEMON_CONFIG, STORE, SupervisorLink, SecretBox, NodeRuntimeProvider],
       useFactory: (
         config: DaemonConfig,
         store: Store,
         link: SupervisorLink,
         secrets: SecretBox,
+        runtimes: NodeRuntimeProvider,
       ) => {
-        const runtimes = new NodeRuntimeProvider({
-          dataDir: config.dataDir,
-          ...(process.env.SELFHOST_NODE_MIRROR && { mirror: process.env.SELFHOST_NODE_MIRROR }),
-          systemNode: { executable: process.execPath, version: process.versions.node },
-        });
         const driver = new NativeDriver({
           supervisor: () => link.get(),
           runtimes,
@@ -101,13 +109,17 @@ class ProjectsLifecycle implements OnApplicationBootstrap, OnApplicationShutdown
     },
     {
       provide: ProjectsService,
-      inject: [STORE, DeploymentRunner, SecretBox],
-      useFactory: (store: Store, runner: DeploymentRunner, secrets: SecretBox) =>
-        new ProjectsService(store, runner, secrets),
+      inject: [STORE, DeploymentRunner, SecretBox, ServiceRemovals],
+      useFactory: (
+        store: Store,
+        runner: DeploymentRunner,
+        secrets: SecretBox,
+        removals: ServiceRemovals,
+      ) => new ProjectsService(store, runner, secrets, removals),
     },
     ProjectsLifecycle,
   ],
   controllers: [ProjectsController, ServicesController],
-  exports: [SupervisorLink, DeploymentRunner],
+  exports: [SupervisorLink, DeploymentRunner, SecretBox, NodeRuntimeProvider, ServiceRemovals],
 })
 export class ProjectsModule {}
