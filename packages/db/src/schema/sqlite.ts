@@ -241,3 +241,36 @@ export const tunnels = sqliteTable(
   },
   (t) => [uniqueIndex("tunnels_service_idx").on(t.serviceId)],
 );
+
+/**
+ * Durable background work (ADR-0023): deployments, downloads, backups, scheduled tasks. A worker
+ * leases a queued job; jobs interrupted by a restart are re-queued or failed on startup.
+ */
+export const jobs = sqliteTable(
+  "jobs",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    /** Handler name, e.g. `deployment.run`. */
+    type: text("type").notNull(),
+    /** At most one job per key runs at a time (e.g. a service id). */
+    key: text("key"),
+    payload: text("payload", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    /** queued | running | succeeded | failed | cancelled */
+    state: text("state").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(1),
+    progress: text("progress", { mode: "json" }).$type<Record<string, unknown>>(),
+    error: text("error"),
+    runAfter: ts("run_after").notNull(),
+    /** While running: the worker holds the job until then and renews it. */
+    leaseUntil: ts("lease_until"),
+    createdAt: ts("created_at").notNull(),
+    startedAt: ts("started_at"),
+    finishedAt: ts("finished_at"),
+  },
+  (t) => [
+    index("jobs_state_run_after_idx").on(t.state, t.runAfter),
+    index("jobs_key_idx").on(t.key),
+  ],
+);

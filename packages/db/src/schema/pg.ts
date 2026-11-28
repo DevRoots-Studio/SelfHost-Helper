@@ -221,3 +221,29 @@ export const tunnels = pgTable(
   },
   (t) => [uniqueIndex("tunnels_service_idx").on(t.serviceId)],
 );
+
+/** See ./sqlite.ts. */
+export const jobs = pgTable(
+  "jobs",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    type: text("type").notNull(),
+    key: text("key"),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    state: text("state").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(1),
+    progress: jsonb("progress").$type<Record<string, unknown>>(),
+    error: text("error"),
+    runAfter: ts("run_after").notNull(),
+    leaseUntil: ts("lease_until"),
+    createdAt: ts("created_at").notNull(),
+    startedAt: ts("started_at"),
+    finishedAt: ts("finished_at"),
+  },
+  (t) => [
+    index("jobs_state_run_after_idx").on(t.state, t.runAfter),
+    index("jobs_key_idx").on(t.key),
+  ],
+);

@@ -22,6 +22,13 @@
       "when": 1795859096257,
       "tag": "0002_salty_maggott",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795868181443,
+      "tag": "0003_magenta_dreadnoughts",
+      "breakpoints": true
     }
   ]
 }
