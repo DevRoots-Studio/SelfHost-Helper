@@ -1,4 +1,5 @@
 import { authContract } from "./routers/auth.js";
+import { eventsContract } from "./routers/events.js";
 import { projectsContract, servicesContract } from "./routers/projects.js";
 import {
   filesContract,
@@ -30,6 +31,7 @@ export const contract = {
   terminal: terminalContract,
   tunnels: tunnelsContract,
   stats: statsContract,
+  events: eventsContract,
 };
 
 export type DaemonContract = typeof contract;
