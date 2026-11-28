@@ -8,424 +8,280 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
-import { Route as rootRouteImport } from "./routes/__root";
-import { Route as IndexRouteImport } from "./routes/index";
-import { Route as WConnectionIdRouteRouteImport } from "./routes/w/$connectionId/route";
-import { Route as WConnectionIdIndexRouteImport } from "./routes/w/$connectionId/index";
-import { Route as WConnectionIdNewRouteImport } from "./routes/w/$connectionId/new";
-import { Route as WConnectionIdSettingsRouteRouteImport } from "./routes/w/$connectionId/settings/route";
-import { Route as WConnectionIdPProjectIdRouteRouteImport } from "./routes/w/$connectionId/p/$projectId/route";
-import { Route as WConnectionIdSettingsIndexRouteImport } from "./routes/w/$connectionId/settings/index";
-import { Route as WConnectionIdSettingsAboutRouteImport } from "./routes/w/$connectionId/settings/about";
-import { Route as WConnectionIdSettingsActivityRouteImport } from "./routes/w/$connectionId/settings/activity";
-import { Route as WConnectionIdSettingsAppearanceRouteImport } from "./routes/w/$connectionId/settings/appearance";
-import { Route as WConnectionIdSettingsDevicesRouteImport } from "./routes/w/$connectionId/settings/devices";
-import { Route as WConnectionIdSettingsMembersRouteImport } from "./routes/w/$connectionId/settings/members";
-import { Route as WConnectionIdSettingsRolesRouteImport } from "./routes/w/$connectionId/settings/roles";
-import { Route as WConnectionIdPProjectIdIndexRouteImport } from "./routes/w/$connectionId/p/$projectId/index";
-import { Route as WConnectionIdPProjectIdDeploymentsRouteImport } from "./routes/w/$connectionId/p/$projectId/deployments";
-import { Route as WConnectionIdPProjectIdLogsRouteImport } from "./routes/w/$connectionId/p/$projectId/logs";
-import { Route as WConnectionIdPProjectIdSettingsRouteImport } from "./routes/w/$connectionId/p/$projectId/settings";
+import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
+import { Route as WConnectionIdRouteRouteImport } from './routes/w/$connectionId/route'
+import { Route as WConnectionIdIndexRouteImport } from './routes/w/$connectionId/index'
+import { Route as WConnectionIdPProjectIdRouteRouteImport } from './routes/w/$connectionId/p/$projectId/route'
+import { Route as WConnectionIdPProjectIdIndexRouteImport } from './routes/w/$connectionId/p/$projectId/index'
+import { Route as WConnectionIdPProjectIdCodeRouteImport } from './routes/w/$connectionId/p/$projectId/code'
+import { Route as WConnectionIdPProjectIdConsoleRouteImport } from './routes/w/$connectionId/p/$projectId/console'
+import { Route as WConnectionIdPProjectIdDeploymentsRouteImport } from './routes/w/$connectionId/p/$projectId/deployments'
+import { Route as WConnectionIdPProjectIdSettingsRouteImport } from './routes/w/$connectionId/p/$projectId/settings'
+import { Route as WConnectionIdPProjectIdTunnelRouteImport } from './routes/w/$connectionId/p/$projectId/tunnel'
 
 const IndexRoute = IndexRouteImport.update({
-  id: "/",
-  path: "/",
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const WConnectionIdRouteRoute = WConnectionIdRouteRouteImport.update({
-  id: "/w/$connectionId",
-  path: "/w/$connectionId",
+  id: '/w/$connectionId',
+  path: '/w/$connectionId',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const WConnectionIdIndexRoute = WConnectionIdIndexRouteImport.update({
-  id: "/",
-  path: "/",
+  id: '/',
+  path: '/',
   getParentRoute: () => WConnectionIdRouteRoute,
-} as any);
-const WConnectionIdNewRoute = WConnectionIdNewRouteImport.update({
-  id: "/new",
-  path: "/new",
-  getParentRoute: () => WConnectionIdRouteRoute,
-} as any);
-const WConnectionIdSettingsRouteRoute = WConnectionIdSettingsRouteRouteImport.update({
-  id: "/settings",
-  path: "/settings",
-  getParentRoute: () => WConnectionIdRouteRoute,
-} as any);
-const WConnectionIdPProjectIdRouteRoute = WConnectionIdPProjectIdRouteRouteImport.update({
-  id: "/p/$projectId",
-  path: "/p/$projectId",
-  getParentRoute: () => WConnectionIdRouteRoute,
-} as any);
-const WConnectionIdSettingsIndexRoute = WConnectionIdSettingsIndexRouteImport.update({
-  id: "/",
-  path: "/",
-  getParentRoute: () => WConnectionIdSettingsRouteRoute,
-} as any);
-const WConnectionIdSettingsAboutRoute = WConnectionIdSettingsAboutRouteImport.update({
-  id: "/about",
-  path: "/about",
-  getParentRoute: () => WConnectionIdSettingsRouteRoute,
-} as any);
-const WConnectionIdSettingsActivityRoute = WConnectionIdSettingsActivityRouteImport.update({
-  id: "/activity",
-  path: "/activity",
-  getParentRoute: () => WConnectionIdSettingsRouteRoute,
-} as any);
-const WConnectionIdSettingsAppearanceRoute = WConnectionIdSettingsAppearanceRouteImport.update({
-  id: "/appearance",
-  path: "/appearance",
-  getParentRoute: () => WConnectionIdSettingsRouteRoute,
-} as any);
-const WConnectionIdSettingsDevicesRoute = WConnectionIdSettingsDevicesRouteImport.update({
-  id: "/devices",
-  path: "/devices",
-  getParentRoute: () => WConnectionIdSettingsRouteRoute,
-} as any);
-const WConnectionIdSettingsMembersRoute = WConnectionIdSettingsMembersRouteImport.update({
-  id: "/members",
-  path: "/members",
-  getParentRoute: () => WConnectionIdSettingsRouteRoute,
-} as any);
-const WConnectionIdSettingsRolesRoute = WConnectionIdSettingsRolesRouteImport.update({
-  id: "/roles",
-  path: "/roles",
-  getParentRoute: () => WConnectionIdSettingsRouteRoute,
-} as any);
-const WConnectionIdPProjectIdIndexRoute = WConnectionIdPProjectIdIndexRouteImport.update({
-  id: "/",
-  path: "/",
-  getParentRoute: () => WConnectionIdPProjectIdRouteRoute,
-} as any);
+} as any)
+const WConnectionIdPProjectIdRouteRoute =
+  WConnectionIdPProjectIdRouteRouteImport.update({
+    id: '/p/$projectId',
+    path: '/p/$projectId',
+    getParentRoute: () => WConnectionIdRouteRoute,
+  } as any)
+const WConnectionIdPProjectIdIndexRoute =
+  WConnectionIdPProjectIdIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => WConnectionIdPProjectIdRouteRoute,
+  } as any)
+const WConnectionIdPProjectIdCodeRoute =
+  WConnectionIdPProjectIdCodeRouteImport.update({
+    id: '/code',
+    path: '/code',
+    getParentRoute: () => WConnectionIdPProjectIdRouteRoute,
+  } as any)
+const WConnectionIdPProjectIdConsoleRoute =
+  WConnectionIdPProjectIdConsoleRouteImport.update({
+    id: '/console',
+    path: '/console',
+    getParentRoute: () => WConnectionIdPProjectIdRouteRoute,
+  } as any)
 const WConnectionIdPProjectIdDeploymentsRoute =
   WConnectionIdPProjectIdDeploymentsRouteImport.update({
-    id: "/deployments",
-    path: "/deployments",
+    id: '/deployments',
+    path: '/deployments',
     getParentRoute: () => WConnectionIdPProjectIdRouteRoute,
-  } as any);
-const WConnectionIdPProjectIdLogsRoute = WConnectionIdPProjectIdLogsRouteImport.update({
-  id: "/logs",
-  path: "/logs",
-  getParentRoute: () => WConnectionIdPProjectIdRouteRoute,
-} as any);
-const WConnectionIdPProjectIdSettingsRoute = WConnectionIdPProjectIdSettingsRouteImport.update({
-  id: "/settings",
-  path: "/settings",
-  getParentRoute: () => WConnectionIdPProjectIdRouteRoute,
-} as any);
+  } as any)
+const WConnectionIdPProjectIdSettingsRoute =
+  WConnectionIdPProjectIdSettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => WConnectionIdPProjectIdRouteRoute,
+  } as any)
+const WConnectionIdPProjectIdTunnelRoute =
+  WConnectionIdPProjectIdTunnelRouteImport.update({
+    id: '/tunnel',
+    path: '/tunnel',
+    getParentRoute: () => WConnectionIdPProjectIdRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
-  "/": typeof IndexRoute;
-  "/w/$connectionId": typeof WConnectionIdRouteRouteWithChildren;
-  "/w/$connectionId/settings": typeof WConnectionIdSettingsRouteRouteWithChildren;
-  "/w/$connectionId/new": typeof WConnectionIdNewRoute;
-  "/w/$connectionId/": typeof WConnectionIdIndexRoute;
-  "/w/$connectionId/p/$projectId": typeof WConnectionIdPProjectIdRouteRouteWithChildren;
-  "/w/$connectionId/settings/about": typeof WConnectionIdSettingsAboutRoute;
-  "/w/$connectionId/settings/activity": typeof WConnectionIdSettingsActivityRoute;
-  "/w/$connectionId/settings/appearance": typeof WConnectionIdSettingsAppearanceRoute;
-  "/w/$connectionId/settings/devices": typeof WConnectionIdSettingsDevicesRoute;
-  "/w/$connectionId/settings/members": typeof WConnectionIdSettingsMembersRoute;
-  "/w/$connectionId/settings/roles": typeof WConnectionIdSettingsRolesRoute;
-  "/w/$connectionId/settings/": typeof WConnectionIdSettingsIndexRoute;
-  "/w/$connectionId/p/$projectId/deployments": typeof WConnectionIdPProjectIdDeploymentsRoute;
-  "/w/$connectionId/p/$projectId/logs": typeof WConnectionIdPProjectIdLogsRoute;
-  "/w/$connectionId/p/$projectId/settings": typeof WConnectionIdPProjectIdSettingsRoute;
-  "/w/$connectionId/p/$projectId/": typeof WConnectionIdPProjectIdIndexRoute;
+  '/': typeof IndexRoute
+  '/w/$connectionId': typeof WConnectionIdRouteRouteWithChildren
+  '/w/$connectionId/': typeof WConnectionIdIndexRoute
+  '/w/$connectionId/p/$projectId': typeof WConnectionIdPProjectIdRouteRouteWithChildren
+  '/w/$connectionId/p/$projectId/code': typeof WConnectionIdPProjectIdCodeRoute
+  '/w/$connectionId/p/$projectId/console': typeof WConnectionIdPProjectIdConsoleRoute
+  '/w/$connectionId/p/$projectId/deployments': typeof WConnectionIdPProjectIdDeploymentsRoute
+  '/w/$connectionId/p/$projectId/settings': typeof WConnectionIdPProjectIdSettingsRoute
+  '/w/$connectionId/p/$projectId/tunnel': typeof WConnectionIdPProjectIdTunnelRoute
+  '/w/$connectionId/p/$projectId/': typeof WConnectionIdPProjectIdIndexRoute
 }
 export interface FileRoutesByTo {
-  "/": typeof IndexRoute;
-  "/w/$connectionId/new": typeof WConnectionIdNewRoute;
-  "/w/$connectionId": typeof WConnectionIdIndexRoute;
-  "/w/$connectionId/settings/about": typeof WConnectionIdSettingsAboutRoute;
-  "/w/$connectionId/settings/activity": typeof WConnectionIdSettingsActivityRoute;
-  "/w/$connectionId/settings/appearance": typeof WConnectionIdSettingsAppearanceRoute;
-  "/w/$connectionId/settings/devices": typeof WConnectionIdSettingsDevicesRoute;
-  "/w/$connectionId/settings/members": typeof WConnectionIdSettingsMembersRoute;
-  "/w/$connectionId/settings/roles": typeof WConnectionIdSettingsRolesRoute;
-  "/w/$connectionId/settings": typeof WConnectionIdSettingsIndexRoute;
-  "/w/$connectionId/p/$projectId/deployments": typeof WConnectionIdPProjectIdDeploymentsRoute;
-  "/w/$connectionId/p/$projectId/logs": typeof WConnectionIdPProjectIdLogsRoute;
-  "/w/$connectionId/p/$projectId/settings": typeof WConnectionIdPProjectIdSettingsRoute;
-  "/w/$connectionId/p/$projectId": typeof WConnectionIdPProjectIdIndexRoute;
+  '/': typeof IndexRoute
+  '/w/$connectionId': typeof WConnectionIdIndexRoute
+  '/w/$connectionId/p/$projectId/code': typeof WConnectionIdPProjectIdCodeRoute
+  '/w/$connectionId/p/$projectId/console': typeof WConnectionIdPProjectIdConsoleRoute
+  '/w/$connectionId/p/$projectId/deployments': typeof WConnectionIdPProjectIdDeploymentsRoute
+  '/w/$connectionId/p/$projectId/settings': typeof WConnectionIdPProjectIdSettingsRoute
+  '/w/$connectionId/p/$projectId/tunnel': typeof WConnectionIdPProjectIdTunnelRoute
+  '/w/$connectionId/p/$projectId': typeof WConnectionIdPProjectIdIndexRoute
 }
 export interface FileRoutesById {
-  __root__: typeof rootRouteImport;
-  "/": typeof IndexRoute;
-  "/w/$connectionId": typeof WConnectionIdRouteRouteWithChildren;
-  "/w/$connectionId/settings": typeof WConnectionIdSettingsRouteRouteWithChildren;
-  "/w/$connectionId/new": typeof WConnectionIdNewRoute;
-  "/w/$connectionId/": typeof WConnectionIdIndexRoute;
-  "/w/$connectionId/p/$projectId": typeof WConnectionIdPProjectIdRouteRouteWithChildren;
-  "/w/$connectionId/settings/about": typeof WConnectionIdSettingsAboutRoute;
-  "/w/$connectionId/settings/activity": typeof WConnectionIdSettingsActivityRoute;
-  "/w/$connectionId/settings/appearance": typeof WConnectionIdSettingsAppearanceRoute;
-  "/w/$connectionId/settings/devices": typeof WConnectionIdSettingsDevicesRoute;
-  "/w/$connectionId/settings/members": typeof WConnectionIdSettingsMembersRoute;
-  "/w/$connectionId/settings/roles": typeof WConnectionIdSettingsRolesRoute;
-  "/w/$connectionId/settings/": typeof WConnectionIdSettingsIndexRoute;
-  "/w/$connectionId/p/$projectId/deployments": typeof WConnectionIdPProjectIdDeploymentsRoute;
-  "/w/$connectionId/p/$projectId/logs": typeof WConnectionIdPProjectIdLogsRoute;
-  "/w/$connectionId/p/$projectId/settings": typeof WConnectionIdPProjectIdSettingsRoute;
-  "/w/$connectionId/p/$projectId/": typeof WConnectionIdPProjectIdIndexRoute;
+  __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
+  '/w/$connectionId': typeof WConnectionIdRouteRouteWithChildren
+  '/w/$connectionId/': typeof WConnectionIdIndexRoute
+  '/w/$connectionId/p/$projectId': typeof WConnectionIdPProjectIdRouteRouteWithChildren
+  '/w/$connectionId/p/$projectId/code': typeof WConnectionIdPProjectIdCodeRoute
+  '/w/$connectionId/p/$projectId/console': typeof WConnectionIdPProjectIdConsoleRoute
+  '/w/$connectionId/p/$projectId/deployments': typeof WConnectionIdPProjectIdDeploymentsRoute
+  '/w/$connectionId/p/$projectId/settings': typeof WConnectionIdPProjectIdSettingsRoute
+  '/w/$connectionId/p/$projectId/tunnel': typeof WConnectionIdPProjectIdTunnelRoute
+  '/w/$connectionId/p/$projectId/': typeof WConnectionIdPProjectIdIndexRoute
 }
 export interface FileRouteTypes {
-  fileRoutesByFullPath: FileRoutesByFullPath;
+  fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | "/"
-    | "/w/$connectionId"
-    | "/w/$connectionId/settings"
-    | "/w/$connectionId/new"
-    | "/w/$connectionId/"
-    | "/w/$connectionId/p/$projectId"
-    | "/w/$connectionId/settings/about"
-    | "/w/$connectionId/settings/activity"
-    | "/w/$connectionId/settings/appearance"
-    | "/w/$connectionId/settings/devices"
-    | "/w/$connectionId/settings/members"
-    | "/w/$connectionId/settings/roles"
-    | "/w/$connectionId/settings/"
-    | "/w/$connectionId/p/$projectId/deployments"
-    | "/w/$connectionId/p/$projectId/logs"
-    | "/w/$connectionId/p/$projectId/settings"
-    | "/w/$connectionId/p/$projectId/";
-  fileRoutesByTo: FileRoutesByTo;
+    | '/'
+    | '/w/$connectionId'
+    | '/w/$connectionId/'
+    | '/w/$connectionId/p/$projectId'
+    | '/w/$connectionId/p/$projectId/code'
+    | '/w/$connectionId/p/$projectId/console'
+    | '/w/$connectionId/p/$projectId/deployments'
+    | '/w/$connectionId/p/$projectId/settings'
+    | '/w/$connectionId/p/$projectId/tunnel'
+    | '/w/$connectionId/p/$projectId/'
+  fileRoutesByTo: FileRoutesByTo
   to:
-    | "/"
-    | "/w/$connectionId/new"
-    | "/w/$connectionId"
-    | "/w/$connectionId/settings/about"
-    | "/w/$connectionId/settings/activity"
-    | "/w/$connectionId/settings/appearance"
-    | "/w/$connectionId/settings/devices"
-    | "/w/$connectionId/settings/members"
-    | "/w/$connectionId/settings/roles"
-    | "/w/$connectionId/settings"
-    | "/w/$connectionId/p/$projectId/deployments"
-    | "/w/$connectionId/p/$projectId/logs"
-    | "/w/$connectionId/p/$projectId/settings"
-    | "/w/$connectionId/p/$projectId";
+    | '/'
+    | '/w/$connectionId'
+    | '/w/$connectionId/p/$projectId/code'
+    | '/w/$connectionId/p/$projectId/console'
+    | '/w/$connectionId/p/$projectId/deployments'
+    | '/w/$connectionId/p/$projectId/settings'
+    | '/w/$connectionId/p/$projectId/tunnel'
+    | '/w/$connectionId/p/$projectId'
   id:
-    | "__root__"
-    | "/"
-    | "/w/$connectionId"
-    | "/w/$connectionId/settings"
-    | "/w/$connectionId/new"
-    | "/w/$connectionId/"
-    | "/w/$connectionId/p/$projectId"
-    | "/w/$connectionId/settings/about"
-    | "/w/$connectionId/settings/activity"
-    | "/w/$connectionId/settings/appearance"
-    | "/w/$connectionId/settings/devices"
-    | "/w/$connectionId/settings/members"
-    | "/w/$connectionId/settings/roles"
-    | "/w/$connectionId/settings/"
-    | "/w/$connectionId/p/$projectId/deployments"
-    | "/w/$connectionId/p/$projectId/logs"
-    | "/w/$connectionId/p/$projectId/settings"
-    | "/w/$connectionId/p/$projectId/";
-  fileRoutesById: FileRoutesById;
+    | '__root__'
+    | '/'
+    | '/w/$connectionId'
+    | '/w/$connectionId/'
+    | '/w/$connectionId/p/$projectId'
+    | '/w/$connectionId/p/$projectId/code'
+    | '/w/$connectionId/p/$projectId/console'
+    | '/w/$connectionId/p/$projectId/deployments'
+    | '/w/$connectionId/p/$projectId/settings'
+    | '/w/$connectionId/p/$projectId/tunnel'
+    | '/w/$connectionId/p/$projectId/'
+  fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute;
-  WConnectionIdRouteRoute: typeof WConnectionIdRouteRouteWithChildren;
+  IndexRoute: typeof IndexRoute
+  WConnectionIdRouteRoute: typeof WConnectionIdRouteRouteWithChildren
 }
 
-declare module "@tanstack/react-router" {
+declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    "/": {
-      id: "/";
-      path: "/";
-      fullPath: "/";
-      preLoaderRoute: typeof IndexRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/w/$connectionId": {
-      id: "/w/$connectionId";
-      path: "/w/$connectionId";
-      fullPath: "/w/$connectionId";
-      preLoaderRoute: typeof WConnectionIdRouteRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/w/$connectionId/": {
-      id: "/w/$connectionId/";
-      path: "/";
-      fullPath: "/w/$connectionId/";
-      preLoaderRoute: typeof WConnectionIdIndexRouteImport;
-      parentRoute: typeof WConnectionIdRouteRoute;
-    };
-    "/w/$connectionId/new": {
-      id: "/w/$connectionId/new";
-      path: "/new";
-      fullPath: "/w/$connectionId/new";
-      preLoaderRoute: typeof WConnectionIdNewRouteImport;
-      parentRoute: typeof WConnectionIdRouteRoute;
-    };
-    "/w/$connectionId/settings": {
-      id: "/w/$connectionId/settings";
-      path: "/settings";
-      fullPath: "/w/$connectionId/settings";
-      preLoaderRoute: typeof WConnectionIdSettingsRouteRouteImport;
-      parentRoute: typeof WConnectionIdRouteRoute;
-    };
-    "/w/$connectionId/p/$projectId": {
-      id: "/w/$connectionId/p/$projectId";
-      path: "/p/$projectId";
-      fullPath: "/w/$connectionId/p/$projectId";
-      preLoaderRoute: typeof WConnectionIdPProjectIdRouteRouteImport;
-      parentRoute: typeof WConnectionIdRouteRoute;
-    };
-    "/w/$connectionId/settings/": {
-      id: "/w/$connectionId/settings/";
-      path: "/";
-      fullPath: "/w/$connectionId/settings/";
-      preLoaderRoute: typeof WConnectionIdSettingsIndexRouteImport;
-      parentRoute: typeof WConnectionIdSettingsRouteRoute;
-    };
-    "/w/$connectionId/settings/about": {
-      id: "/w/$connectionId/settings/about";
-      path: "/about";
-      fullPath: "/w/$connectionId/settings/about";
-      preLoaderRoute: typeof WConnectionIdSettingsAboutRouteImport;
-      parentRoute: typeof WConnectionIdSettingsRouteRoute;
-    };
-    "/w/$connectionId/settings/activity": {
-      id: "/w/$connectionId/settings/activity";
-      path: "/activity";
-      fullPath: "/w/$connectionId/settings/activity";
-      preLoaderRoute: typeof WConnectionIdSettingsActivityRouteImport;
-      parentRoute: typeof WConnectionIdSettingsRouteRoute;
-    };
-    "/w/$connectionId/settings/appearance": {
-      id: "/w/$connectionId/settings/appearance";
-      path: "/appearance";
-      fullPath: "/w/$connectionId/settings/appearance";
-      preLoaderRoute: typeof WConnectionIdSettingsAppearanceRouteImport;
-      parentRoute: typeof WConnectionIdSettingsRouteRoute;
-    };
-    "/w/$connectionId/settings/devices": {
-      id: "/w/$connectionId/settings/devices";
-      path: "/devices";
-      fullPath: "/w/$connectionId/settings/devices";
-      preLoaderRoute: typeof WConnectionIdSettingsDevicesRouteImport;
-      parentRoute: typeof WConnectionIdSettingsRouteRoute;
-    };
-    "/w/$connectionId/settings/members": {
-      id: "/w/$connectionId/settings/members";
-      path: "/members";
-      fullPath: "/w/$connectionId/settings/members";
-      preLoaderRoute: typeof WConnectionIdSettingsMembersRouteImport;
-      parentRoute: typeof WConnectionIdSettingsRouteRoute;
-    };
-    "/w/$connectionId/settings/roles": {
-      id: "/w/$connectionId/settings/roles";
-      path: "/roles";
-      fullPath: "/w/$connectionId/settings/roles";
-      preLoaderRoute: typeof WConnectionIdSettingsRolesRouteImport;
-      parentRoute: typeof WConnectionIdSettingsRouteRoute;
-    };
-    "/w/$connectionId/p/$projectId/": {
-      id: "/w/$connectionId/p/$projectId/";
-      path: "/";
-      fullPath: "/w/$connectionId/p/$projectId/";
-      preLoaderRoute: typeof WConnectionIdPProjectIdIndexRouteImport;
-      parentRoute: typeof WConnectionIdPProjectIdRouteRoute;
-    };
-    "/w/$connectionId/p/$projectId/deployments": {
-      id: "/w/$connectionId/p/$projectId/deployments";
-      path: "/deployments";
-      fullPath: "/w/$connectionId/p/$projectId/deployments";
-      preLoaderRoute: typeof WConnectionIdPProjectIdDeploymentsRouteImport;
-      parentRoute: typeof WConnectionIdPProjectIdRouteRoute;
-    };
-    "/w/$connectionId/p/$projectId/logs": {
-      id: "/w/$connectionId/p/$projectId/logs";
-      path: "/logs";
-      fullPath: "/w/$connectionId/p/$projectId/logs";
-      preLoaderRoute: typeof WConnectionIdPProjectIdLogsRouteImport;
-      parentRoute: typeof WConnectionIdPProjectIdRouteRoute;
-    };
-    "/w/$connectionId/p/$projectId/settings": {
-      id: "/w/$connectionId/p/$projectId/settings";
-      path: "/settings";
-      fullPath: "/w/$connectionId/p/$projectId/settings";
-      preLoaderRoute: typeof WConnectionIdPProjectIdSettingsRouteImport;
-      parentRoute: typeof WConnectionIdPProjectIdRouteRoute;
-    };
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/w/$connectionId': {
+      id: '/w/$connectionId'
+      path: '/w/$connectionId'
+      fullPath: '/w/$connectionId'
+      preLoaderRoute: typeof WConnectionIdRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/w/$connectionId/': {
+      id: '/w/$connectionId/'
+      path: '/'
+      fullPath: '/w/$connectionId/'
+      preLoaderRoute: typeof WConnectionIdIndexRouteImport
+      parentRoute: typeof WConnectionIdRouteRoute
+    }
+    '/w/$connectionId/p/$projectId': {
+      id: '/w/$connectionId/p/$projectId'
+      path: '/p/$projectId'
+      fullPath: '/w/$connectionId/p/$projectId'
+      preLoaderRoute: typeof WConnectionIdPProjectIdRouteRouteImport
+      parentRoute: typeof WConnectionIdRouteRoute
+    }
+    '/w/$connectionId/p/$projectId/': {
+      id: '/w/$connectionId/p/$projectId/'
+      path: '/'
+      fullPath: '/w/$connectionId/p/$projectId/'
+      preLoaderRoute: typeof WConnectionIdPProjectIdIndexRouteImport
+      parentRoute: typeof WConnectionIdPProjectIdRouteRoute
+    }
+    '/w/$connectionId/p/$projectId/code': {
+      id: '/w/$connectionId/p/$projectId/code'
+      path: '/code'
+      fullPath: '/w/$connectionId/p/$projectId/code'
+      preLoaderRoute: typeof WConnectionIdPProjectIdCodeRouteImport
+      parentRoute: typeof WConnectionIdPProjectIdRouteRoute
+    }
+    '/w/$connectionId/p/$projectId/console': {
+      id: '/w/$connectionId/p/$projectId/console'
+      path: '/console'
+      fullPath: '/w/$connectionId/p/$projectId/console'
+      preLoaderRoute: typeof WConnectionIdPProjectIdConsoleRouteImport
+      parentRoute: typeof WConnectionIdPProjectIdRouteRoute
+    }
+    '/w/$connectionId/p/$projectId/deployments': {
+      id: '/w/$connectionId/p/$projectId/deployments'
+      path: '/deployments'
+      fullPath: '/w/$connectionId/p/$projectId/deployments'
+      preLoaderRoute: typeof WConnectionIdPProjectIdDeploymentsRouteImport
+      parentRoute: typeof WConnectionIdPProjectIdRouteRoute
+    }
+    '/w/$connectionId/p/$projectId/settings': {
+      id: '/w/$connectionId/p/$projectId/settings'
+      path: '/settings'
+      fullPath: '/w/$connectionId/p/$projectId/settings'
+      preLoaderRoute: typeof WConnectionIdPProjectIdSettingsRouteImport
+      parentRoute: typeof WConnectionIdPProjectIdRouteRoute
+    }
+    '/w/$connectionId/p/$projectId/tunnel': {
+      id: '/w/$connectionId/p/$projectId/tunnel'
+      path: '/tunnel'
+      fullPath: '/w/$connectionId/p/$projectId/tunnel'
+      preLoaderRoute: typeof WConnectionIdPProjectIdTunnelRouteImport
+      parentRoute: typeof WConnectionIdPProjectIdRouteRoute
+    }
   }
 }
 
-interface WConnectionIdSettingsRouteRouteChildren {
-  WConnectionIdSettingsAboutRoute: typeof WConnectionIdSettingsAboutRoute;
-  WConnectionIdSettingsActivityRoute: typeof WConnectionIdSettingsActivityRoute;
-  WConnectionIdSettingsAppearanceRoute: typeof WConnectionIdSettingsAppearanceRoute;
-  WConnectionIdSettingsDevicesRoute: typeof WConnectionIdSettingsDevicesRoute;
-  WConnectionIdSettingsMembersRoute: typeof WConnectionIdSettingsMembersRoute;
-  WConnectionIdSettingsRolesRoute: typeof WConnectionIdSettingsRolesRoute;
-  WConnectionIdSettingsIndexRoute: typeof WConnectionIdSettingsIndexRoute;
-}
-
-const WConnectionIdSettingsRouteRouteChildren: WConnectionIdSettingsRouteRouteChildren = {
-  WConnectionIdSettingsAboutRoute: WConnectionIdSettingsAboutRoute,
-  WConnectionIdSettingsActivityRoute: WConnectionIdSettingsActivityRoute,
-  WConnectionIdSettingsAppearanceRoute: WConnectionIdSettingsAppearanceRoute,
-  WConnectionIdSettingsDevicesRoute: WConnectionIdSettingsDevicesRoute,
-  WConnectionIdSettingsMembersRoute: WConnectionIdSettingsMembersRoute,
-  WConnectionIdSettingsRolesRoute: WConnectionIdSettingsRolesRoute,
-  WConnectionIdSettingsIndexRoute: WConnectionIdSettingsIndexRoute,
-};
-
-const WConnectionIdSettingsRouteRouteWithChildren =
-  WConnectionIdSettingsRouteRoute._addFileChildren(WConnectionIdSettingsRouteRouteChildren);
-
 interface WConnectionIdPProjectIdRouteRouteChildren {
-  WConnectionIdPProjectIdDeploymentsRoute: typeof WConnectionIdPProjectIdDeploymentsRoute;
-  WConnectionIdPProjectIdLogsRoute: typeof WConnectionIdPProjectIdLogsRoute;
-  WConnectionIdPProjectIdSettingsRoute: typeof WConnectionIdPProjectIdSettingsRoute;
-  WConnectionIdPProjectIdIndexRoute: typeof WConnectionIdPProjectIdIndexRoute;
+  WConnectionIdPProjectIdCodeRoute: typeof WConnectionIdPProjectIdCodeRoute
+  WConnectionIdPProjectIdConsoleRoute: typeof WConnectionIdPProjectIdConsoleRoute
+  WConnectionIdPProjectIdDeploymentsRoute: typeof WConnectionIdPProjectIdDeploymentsRoute
+  WConnectionIdPProjectIdSettingsRoute: typeof WConnectionIdPProjectIdSettingsRoute
+  WConnectionIdPProjectIdTunnelRoute: typeof WConnectionIdPProjectIdTunnelRoute
+  WConnectionIdPProjectIdIndexRoute: typeof WConnectionIdPProjectIdIndexRoute
 }
 
-const WConnectionIdPProjectIdRouteRouteChildren: WConnectionIdPProjectIdRouteRouteChildren = {
-  WConnectionIdPProjectIdDeploymentsRoute: WConnectionIdPProjectIdDeploymentsRoute,
-  WConnectionIdPProjectIdLogsRoute: WConnectionIdPProjectIdLogsRoute,
-  WConnectionIdPProjectIdSettingsRoute: WConnectionIdPProjectIdSettingsRoute,
-  WConnectionIdPProjectIdIndexRoute: WConnectionIdPProjectIdIndexRoute,
-};
+const WConnectionIdPProjectIdRouteRouteChildren: WConnectionIdPProjectIdRouteRouteChildren =
+  {
+    WConnectionIdPProjectIdCodeRoute: WConnectionIdPProjectIdCodeRoute,
+    WConnectionIdPProjectIdConsoleRoute: WConnectionIdPProjectIdConsoleRoute,
+    WConnectionIdPProjectIdDeploymentsRoute:
+      WConnectionIdPProjectIdDeploymentsRoute,
+    WConnectionIdPProjectIdSettingsRoute: WConnectionIdPProjectIdSettingsRoute,
+    WConnectionIdPProjectIdTunnelRoute: WConnectionIdPProjectIdTunnelRoute,
+    WConnectionIdPProjectIdIndexRoute: WConnectionIdPProjectIdIndexRoute,
+  }
 
 const WConnectionIdPProjectIdRouteRouteWithChildren =
-  WConnectionIdPProjectIdRouteRoute._addFileChildren(WConnectionIdPProjectIdRouteRouteChildren);
+  WConnectionIdPProjectIdRouteRoute._addFileChildren(
+    WConnectionIdPProjectIdRouteRouteChildren,
+  )
 
 interface WConnectionIdRouteRouteChildren {
-  WConnectionIdSettingsRouteRoute: typeof WConnectionIdSettingsRouteRouteWithChildren;
-  WConnectionIdNewRoute: typeof WConnectionIdNewRoute;
-  WConnectionIdIndexRoute: typeof WConnectionIdIndexRoute;
-  WConnectionIdPProjectIdRouteRoute: typeof WConnectionIdPProjectIdRouteRouteWithChildren;
+  WConnectionIdIndexRoute: typeof WConnectionIdIndexRoute
+  WConnectionIdPProjectIdRouteRoute: typeof WConnectionIdPProjectIdRouteRouteWithChildren
 }
 
 const WConnectionIdRouteRouteChildren: WConnectionIdRouteRouteChildren = {
-  WConnectionIdSettingsRouteRoute: WConnectionIdSettingsRouteRouteWithChildren,
-  WConnectionIdNewRoute: WConnectionIdNewRoute,
   WConnectionIdIndexRoute: WConnectionIdIndexRoute,
-  WConnectionIdPProjectIdRouteRoute: WConnectionIdPProjectIdRouteRouteWithChildren,
-};
+  WConnectionIdPProjectIdRouteRoute:
+    WConnectionIdPProjectIdRouteRouteWithChildren,
+}
 
-const WConnectionIdRouteRouteWithChildren = WConnectionIdRouteRoute._addFileChildren(
-  WConnectionIdRouteRouteChildren,
-);
+const WConnectionIdRouteRouteWithChildren =
+  WConnectionIdRouteRoute._addFileChildren(WConnectionIdRouteRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   WConnectionIdRouteRoute: WConnectionIdRouteRouteWithChildren,
-};
+}
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
-  ._addFileTypes<FileRouteTypes>();
+  ._addFileTypes<FileRouteTypes>()
 
-import type { getRouter } from "./router.tsx";
-import type { createStart } from "@tanstack/react-start";
-declare module "@tanstack/react-start" {
+import type { getRouter } from './router.tsx'
+import type { createStart } from '@tanstack/react-start'
+declare module '@tanstack/react-start' {
   interface Register {
-    ssr: true;
-    router: Awaited<ReturnType<typeof getRouter>>;
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
   }
 }

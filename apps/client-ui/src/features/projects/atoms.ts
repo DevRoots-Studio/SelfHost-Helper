@@ -1,6 +1,14 @@
-import type { Deployment, DeploymentState, LogLine, Project } from "@selfhost/contracts";
+import type {
+  Deployment,
+  DeploymentState,
+  LogLine,
+  Project,
+  TerminalLine,
+  TerminalSession,
+} from "@selfhost/contracts";
 import { Atom } from "effect/reactivity";
 import { daemon } from "../../lib/broker/atoms";
+import { replaceEqualDeep } from "../../lib/state/equal";
 import { remote, selectRemote } from "../../lib/state/remote";
 
 export const IN_PROGRESS: readonly DeploymentState[] = [
@@ -101,4 +109,84 @@ export const logTailAtom = Atom.family((key: `${string}:${string}`) => {
     void poll();
     return state;
   }).pipe(Atom.withLabel(`logs:${key}`));
+});
+
+/** A folder of an app, listed one level at a time for the file tree. */
+export const folderAtom = Atom.family((key: `${string}:${string}:${string}`) => {
+  const [connectionId, serviceId, ...rest] = key.split(":") as [string, string, ...string[]];
+  const path = rest.join(":");
+  return remote(async () => (await daemon(connectionId)).files.list({ id: serviceId, path }), {
+    label: `folder:${key}`,
+    refreshMs: 5000,
+  });
+});
+
+/** Whether a tunnel is on and its public address; polls faster while it's coming up. */
+export const tunnelAtom = Atom.family((key: `${string}:${string}`) => {
+  const [connectionId, serviceId] = key.split(":") as [string, string];
+  return remote(async () => (await daemon(connectionId)).tunnels.get({ id: serviceId }), {
+    label: `tunnel:${key}`,
+    refreshMs: (t) => (t.state === "installing" || t.state === "starting" ? 1000 : 4000),
+  });
+});
+
+const MAX_TERMINAL_LINES = 5000;
+
+export interface TerminalFeed {
+  sessions: readonly TerminalSession[];
+  lines: readonly TerminalLine[];
+  error: unknown;
+}
+
+/**
+ * The console of a service: its recent commands and their output, followed by cursor. Polls
+ * fast while a command runs. Publishes only when something changed.
+ */
+export const terminalAtom = Atom.family((key: `${string}:${string}`) => {
+  const [connectionId, serviceId] = key.split(":") as [string, string];
+  return Atom.make((get): TerminalFeed => {
+    let stopped = false;
+    let cursor: number | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let state: TerminalFeed = { sessions: [], lines: [], error: null };
+    const poll = async () => {
+      let busy = false;
+      try {
+        const feed = await (
+          await daemon(connectionId)
+        ).terminal.feed({
+          id: serviceId,
+          ...(cursor !== undefined && { cursor }),
+        });
+        if (stopped) return;
+        // Cleared elsewhere: the server's cursor moved back, start over.
+        const reset = cursor !== undefined && feed.cursor < cursor;
+        cursor = feed.cursor;
+        busy = feed.sessions.some((s) => s.state === "running");
+        const sessions = replaceEqualDeep(state.sessions, feed.sessions);
+        const lines = reset
+          ? feed.lines
+          : feed.lines.length > 0
+            ? [...state.lines, ...feed.lines].slice(-MAX_TERMINAL_LINES)
+            : state.lines;
+        if (sessions !== state.sessions || lines !== state.lines || state.error !== null) {
+          state = { sessions, lines, error: null };
+          get.setSelf(state);
+        }
+      } catch (error) {
+        if (stopped) return;
+        if (state.error === null) {
+          state = { ...state, error };
+          get.setSelf(state);
+        }
+      }
+      if (!stopped) timer = setTimeout(() => void poll(), busy ? 300 : 1500);
+    };
+    get.addFinalizer(() => {
+      stopped = true;
+      clearTimeout(timer);
+    });
+    void poll();
+    return state;
+  }).pipe(Atom.withLabel(`terminal:${key}`));
 });

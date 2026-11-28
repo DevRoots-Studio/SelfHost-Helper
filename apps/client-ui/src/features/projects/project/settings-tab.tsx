@@ -1,11 +1,13 @@
-import type { EnvVar, Service } from "@selfhost/contracts";
+import type { EnvVar, Project, Service } from "@selfhost/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { LockIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useState } from "react";
 import {
   Alert,
   Button,
+  ColorPicker,
   ConfirmDialog,
+  IconPicker,
   Input,
   SettingsRow,
   SettingsSection,
@@ -17,7 +19,10 @@ import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
 import { useMe } from "../../workspace/use-me";
+import { colorValue } from "../../../lib/palette";
+import { APP_ICONS, AppIcon } from "../app-icon";
 import { envAtom, projectAtom, projectsAtom } from "../atoms";
+import { TabPage } from "./project-layout";
 
 /** The app's settings (environment variables) and removing the app. */
 export function SettingsTab({
@@ -32,12 +37,69 @@ export function SettingsTab({
   const service = project?.services[0];
   if (!project) return null;
   return (
-    <div className="flex max-w-3xl flex-col gap-8">
-      {service && can("ENV_VIEW") && <EnvSection connectionId={connectionId} service={service} />}
-      {can("PROJECT_DELETE") && (
-        <RemoveSection connectionId={connectionId} projectId={project.id} name={project.name} />
+    <TabPage>
+      <div className="flex max-w-3xl flex-col gap-8">
+        {can("PROJECT_EDIT") && (
+          <LookSection key={project.id} connectionId={connectionId} project={project} />
+        )}
+        {service && can("ENV_VIEW") && <EnvSection connectionId={connectionId} service={service} />}
+        {can("PROJECT_DELETE") && (
+          <RemoveSection connectionId={connectionId} projectId={project.id} name={project.name} />
+        )}
+      </div>
+    </TabPage>
+  );
+}
+
+/** Name, color and icon: how the app shows in the sidebar and around the app. */
+function LookSection({ connectionId, project }: { connectionId: string; project: Project }) {
+  const [name, setName] = useState(project.name);
+  const save = useAction(
+    async (patch: { name?: string; color?: string | null; icon?: string | null }) => {
+      await (await daemon(connectionId)).projects.update({ id: project.id, ...patch });
+      refresh(projectsAtom(connectionId));
+    },
+  );
+  const commitName = () => {
+    if (name.trim() && name.trim() !== project.name) void save.run({ name: name.trim() });
+  };
+  return (
+    <SettingsSection
+      title="Appearance"
+      description="How this app looks in the sidebar and on its page."
+    >
+      <SettingsRow
+        title="Name"
+        control={
+          <Input
+            size="sm"
+            className="w-64"
+            value={name}
+            maxLength={80}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={commitName}
+            onKeyDown={(e) => e.key === "Enter" && commitName()}
+            start={<AppIcon project={project} />}
+          />
+        }
+      />
+      <SettingsRow title="Color">
+        <ColorPicker value={project.color} onChange={(color) => void save.run({ color })} />
+      </SettingsRow>
+      <SettingsRow title="Icon">
+        <IconPicker
+          icons={APP_ICONS}
+          value={project.icon}
+          color={colorValue(project.color, "var(--foreground)")}
+          onChange={(icon) => void save.run({ icon })}
+        />
+      </SettingsRow>
+      {save.error && (
+        <div className="px-4 py-3">
+          <Alert tone="error">{save.error}</Alert>
+        </div>
       )}
-    </div>
+    </SettingsSection>
   );
 }
 

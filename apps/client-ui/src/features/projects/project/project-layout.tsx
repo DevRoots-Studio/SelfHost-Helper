@@ -1,26 +1,57 @@
-import type { Project, Service } from "@selfhost/contracts";
+import type { PermissionName, Project, Service } from "@selfhost/contracts";
 import { Link, Outlet } from "@tanstack/react-router";
-import { ExternalLinkIcon, PlayIcon, RotateCwIcon, SquareIcon } from "lucide-react";
-import { Suspense } from "react";
-import { Alert, Button, Empty, Skeleton } from "../../../components/ui";
+import {
+  CloudIcon,
+  Code2Icon,
+  ExternalLinkIcon,
+  HistoryIcon,
+  LayoutGridIcon,
+  PlayIcon,
+  RotateCwIcon,
+  Settings2Icon,
+  SquareIcon,
+  SquareTerminalIcon,
+  type LucideIcon,
+} from "lucide-react";
+import { Suspense, type ReactNode } from "react";
+import { Button, Empty, Skeleton, Tooltip } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
 import { useMe } from "../../workspace/use-me";
+import { AppIcon } from "../app-icon";
 import { deploymentsAtom, isDeploying, projectAtom, projectsAtom } from "../atoms";
-import { ServiceStatus } from "../status";
+import { StatusPill } from "../status";
 
-const TABS = [
-  { to: "/w/$connectionId/p/$projectId", label: "Overview", exact: true },
-  { to: "/w/$connectionId/p/$projectId/logs", label: "Logs" },
-  { to: "/w/$connectionId/p/$projectId/deployments", label: "Deployments" },
-  { to: "/w/$connectionId/p/$projectId/settings", label: "Settings" },
-] as const;
+const TABS: readonly {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  exact?: boolean;
+  needs?: PermissionName;
+}[] = [
+  { to: "/w/$connectionId/p/$projectId", label: "Overview", icon: LayoutGridIcon, exact: true },
+  {
+    to: "/w/$connectionId/p/$projectId/console",
+    label: "Console",
+    icon: SquareTerminalIcon,
+    needs: "LOGS_VIEW",
+  },
+  { to: "/w/$connectionId/p/$projectId/code", label: "Code", icon: Code2Icon, needs: "FILES_READ" },
+  {
+    to: "/w/$connectionId/p/$projectId/tunnel",
+    label: "Tunnel",
+    icon: CloudIcon,
+    needs: "EXPOSURE_VIEW",
+  },
+  { to: "/w/$connectionId/p/$projectId/deployments", label: "Deployments", icon: HistoryIcon },
+  { to: "/w/$connectionId/p/$projectId/settings", label: "Settings", icon: Settings2Icon },
+];
 
 /**
- * One app: its header (status, actions) and tabs stay mounted; switching tabs swaps only the
- * outlet below them.
+ * One app: its header and tab bar stay mounted; switching tabs swaps only the outlet. Tabs
+ * like Code and Console fill the space; the others scroll.
  */
 export function ProjectLayout({
   connectionId,
@@ -38,27 +69,12 @@ export function ProjectLayout({
     );
   }
   return (
-    <div className="flex min-h-full flex-col">
-      <div className="border-b border-border">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-6 pt-2">
-          <ProjectHeader connectionId={connectionId} project={project} />
-          <nav className="-mb-px flex gap-1" aria-label="App sections">
-            {TABS.map((tab) => (
-              <Link
-                key={tab.to}
-                to={tab.to}
-                params={{ connectionId, projectId }}
-                activeOptions={{ exact: "exact" in tab }}
-                className="relative rounded-t-md px-3 pt-1.5 pb-2.5 text-sm text-muted-foreground outline-none transition-colors after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                activeProps={{ className: "text-foreground! font-medium after:bg-primary" }}
-              >
-                {tab.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
+    <div className="flex h-full flex-col">
+      <div className="shrink-0 px-6 pt-1">
+        <ProjectHeader connectionId={connectionId} project={project} />
+        <ProjectTabs connectionId={connectionId} projectId={projectId} />
       </div>
-      <div className="mx-auto w-full max-w-5xl flex-1 px-6 py-6">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         <Suspense fallback={<TabSkeleton />}>
           <Outlet />
         </Suspense>
@@ -67,13 +83,60 @@ export function ProjectLayout({
   );
 }
 
+function ProjectTabs({ connectionId, projectId }: { connectionId: string; projectId: string }) {
+  const { can } = useMe(connectionId);
+  return (
+    <nav
+      aria-label="App sections"
+      className="mt-4 mb-3 inline-flex max-w-full gap-0.5 overflow-x-auto rounded-xl border border-border/60 bg-muted/60 p-0.5"
+    >
+      {TABS.filter((t) => !t.needs || can(t.needs)).map(({ to, label, icon: Icon, exact }) => (
+        <Link
+          key={to}
+          to={to}
+          params={{ connectionId, projectId }}
+          activeOptions={{ exact: !!exact }}
+          className="flex h-7.5 shrink-0 items-center gap-1.5 rounded-[0.6rem] px-3 text-sm text-muted-foreground outline-none transition-[color,background-color,box-shadow] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5"
+          activeProps={{
+            className:
+              "bg-background font-medium text-foreground! shadow-xs ring-1 ring-border/70 dark:bg-accent [&_svg]:text-primary",
+          }}
+        >
+          <Icon />
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 function ProjectHeader({ connectionId, project }: { connectionId: string; project: Project }) {
   const service = project.services[0];
+  const live = service?.url && service.status === "running";
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="truncate text-xl font-semibold tracking-tight">{project.name}</h1>
-        <ServiceStatus service={service} />
+      <div className="flex min-w-0 items-center gap-3">
+        <AppIcon project={project} className="size-6" />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <h1 className="truncate text-lg font-semibold tracking-tight">{project.name}</h1>
+            <StatusPill service={service} />
+          </div>
+          {live ? (
+            <a
+              href={service.url!}
+              target="_blank"
+              rel="noreferrer"
+              className="w-fit font-mono text-xs text-muted-foreground hover:text-primary hover:underline"
+            >
+              {service.url!.replace(/^https?:\/\//, "")}
+            </a>
+          ) : (
+            <span className="truncate font-mono text-xs text-muted-foreground">
+              {service?.source.path}
+            </span>
+          )}
+        </div>
       </div>
       {service && <ServiceActions connectionId={connectionId} service={service} />}
     </div>
@@ -97,34 +160,35 @@ function ServiceActions({ connectionId, service }: { connectionId: string; servi
   const error = deploy.error ?? stop.error;
 
   return (
-    <div className="flex flex-col items-end gap-2">
-      <div className="flex items-center gap-2">
-        {service.url && running && (
+    <div className="flex items-center gap-2">
+      {error && (
+        <span className="max-w-64 truncate text-xs text-destructive-foreground" title={error}>
+          {error}
+        </span>
+      )}
+      {service.url && running && (
+        <Tooltip content="Open in the browser">
           <Button
             variant="outline"
+            size="icon"
+            aria-label="Open in the browser"
             render={<a href={service.url} target="_blank" rel="noreferrer" />}
           >
             <ExternalLinkIcon />
-            Open
           </Button>
-        )}
-        {can("SERVICE_CONTROL") && (running || service.status === "starting") && (
-          <Button variant="outline" disabled={stop.pending} onClick={() => void stop.run()}>
-            <SquareIcon />
-            {stop.pending ? "Stopping…" : "Stop"}
-          </Button>
-        )}
-        {can("SERVICE_DEPLOY") && (
-          <Button disabled={deploy.pending || busy} onClick={() => void deploy.run()}>
-            {running ? <RotateCwIcon /> : <PlayIcon />}
-            {busy ? "Working…" : running ? "Restart" : "Start"}
-          </Button>
-        )}
-      </div>
-      {error && (
-        <Alert tone="error" className="py-1.5">
-          {error}
-        </Alert>
+        </Tooltip>
+      )}
+      {can("SERVICE_CONTROL") && (running || service.status === "starting") && (
+        <Button variant="outline" disabled={stop.pending} onClick={() => void stop.run()}>
+          <SquareIcon />
+          {stop.pending ? "Stopping…" : "Stop"}
+        </Button>
+      )}
+      {can("SERVICE_DEPLOY") && (
+        <Button disabled={deploy.pending || busy} onClick={() => void deploy.run()}>
+          {running ? <RotateCwIcon className={busy ? "animate-spin" : undefined} /> : <PlayIcon />}
+          {busy ? "Working…" : running ? "Restart" : "Start"}
+        </Button>
       )}
     </div>
   );
@@ -132,9 +196,14 @@ function ServiceActions({ connectionId, service }: { connectionId: string; servi
 
 function TabSkeleton() {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 px-6 py-4">
       <Skeleton className="h-24" />
       <Skeleton className="h-40" />
     </div>
   );
+}
+
+/** Padding and width for tabs that scroll (Overview, Deployments, Settings, Tunnel). */
+export function TabPage({ children }: { children: ReactNode }) {
+  return <div className="w-full px-6 pt-2 pb-10">{children}</div>;
 }
