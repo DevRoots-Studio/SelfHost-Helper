@@ -5,6 +5,8 @@ Two kinds of documents live here:
 - **[Architecture docs](architecture/)** describe _how the system is_ (and is meant to be). They are living documents and are edited as the design evolves.
 - **[ADRs](adr/README.md)** (Architecture Decision Records) record _why_ a significant decision was made. They are append-only: a decision that changes gets a **new** ADR that supersedes the old one.
 
+**Start here:** [V1 status and roadmap](status.md): what is done, what is left, how to pick the work up.
+
 ## Architecture docs
 
 | #   | Document                                                                | Covers                                                     |
