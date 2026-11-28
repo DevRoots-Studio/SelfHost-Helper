@@ -15,6 +15,8 @@ export interface SavedConnection {
   kind: "local" | "remote";
   /** Pipe/socket path for local daemons, https URL for remote ones. */
   endpoint: string;
+  /** Remote daemons: the `SHA256:…` public key pinned when joining (ADR-0010). */
+  fingerprint?: string;
   workspaceId: string;
   userId: string;
   deviceId: string;

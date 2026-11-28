@@ -6,6 +6,7 @@ import type {
   DaemonClient,
   LocalDaemonStatus,
 } from "@selfhost/client-sdk";
+import { inviteLinkUrl, parseInviteLink } from "@selfhost/contracts";
 import { resolveProcedure } from "./procedures.js";
 import { DaemonSession, SessionRevokedError } from "./session.js";
 import type { ConnectionVault, SavedConnection } from "./vault.js";
@@ -16,17 +17,47 @@ export interface BrokerDeps {
   localEndpoint: string;
   /** A client for a saved or prospective connection, optionally with an access token. */
   createClient(
-    target: Pick<SavedConnection, "kind" | "endpoint">,
+    target: Pick<SavedConnection, "kind" | "endpoint" | "fingerprint">,
     accessToken?: string,
   ): DaemonClient;
   /** Shown to other members as this device's name. */
   deviceInfo: { name: string; platform: string };
 }
 
-const isNetworkError = (error: unknown): boolean => {
-  const code = (error as NodeJS.ErrnoException | undefined)?.code;
-  return code === "ENOENT" || code === "ECONNREFUSED" || code === "ECONNRESET" || code === "EPIPE";
+const NETWORK_CODES = new Set([
+  "ENOENT",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EPIPE",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+]);
+
+const errorCode = (error: unknown): string | undefined => {
+  const e = error as { code?: unknown; cause?: { code?: unknown } } | undefined;
+  const code = typeof e?.code === "string" ? e.code : e?.cause?.code;
+  return typeof code === "string" ? code : undefined;
 };
+
+const isNetworkError = (error: unknown): boolean => NETWORK_CODES.has(errorCode(error) ?? "");
+
+/** Why joining failed, in words the person joining can act on. */
+function joinError(error: unknown, address: string): Error {
+  if (errorCode(error) === "PIN_MISMATCH") {
+    return new ORPCError("FORBIDDEN", {
+      message: `The computer at ${address} isn't the one that made this invite. Ask for a new link.`,
+    });
+  }
+  if (isNetworkError(error)) {
+    return new ORPCError("SERVICE_UNAVAILABLE", {
+      message: `Couldn't reach ${address}. Check that remote access is on there and that this computer can reach it.`,
+    });
+  }
+  return error instanceof Error ? error : new Error(String(error));
+}
 
 /**
  * The main-process connection broker (04-client): owns every daemon connection and its tokens.
@@ -102,6 +133,56 @@ export class Broker {
     const connection: SavedConnection = {
       id: randomUUID(),
       label: input.label ?? "This computer",
+      ...target,
+      workspaceId: session.workspaceId,
+      userId: session.userId,
+      deviceId: session.deviceId,
+    };
+    this.deps.vault.save(connection, session.refreshToken);
+    const daemonSession = this.#session(connection, session.refreshToken);
+    daemonSession.seed(session);
+    this.#sessions.set(connection.id, daemonSession);
+    this.#states.set(connection.id, "connected");
+    return this.list().find((c) => c.id === connection.id)!;
+  }
+
+  /**
+   * Join a workspace on another computer with an invite link (ADR-0008, ADR-0010). The very first
+   * connection is already pinned to the key in the link, so the invite code and the new tokens
+   * only ever reach that daemon.
+   */
+  async join(input: { link: string; displayName: string; label?: string }): Promise<Connection> {
+    const invite = parseInviteLink(input.link);
+    if (!invite) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "That isn't an invite link. It starts with selfhost://join",
+      });
+    }
+    const target = {
+      kind: "remote" as const,
+      endpoint: inviteLinkUrl(invite),
+      fingerprint: invite.fingerprint,
+    };
+    const client = this.deps.createClient(target);
+    let session: Awaited<ReturnType<DaemonClient["invites"]["redeem"]>>;
+    try {
+      session = await client.invites.redeem({
+        code: invite.code,
+        displayName: input.displayName,
+        device: this.deps.deviceInfo,
+      });
+    } catch (error) {
+      throw joinError(error, invite.address);
+    }
+    // Joining the same workspace again (e.g. after being removed) replaces the old connection.
+    for (const old of this.deps.vault
+      .list()
+      .filter((c) => c.kind === "remote" && c.workspaceId === session.workspaceId)) {
+      this.remove(old.id);
+    }
+    const connection: SavedConnection = {
+      id: randomUUID(),
+      label: input.label ?? invite.address.replace(/:\d+$/, ""),
       ...target,
       workspaceId: session.workspaceId,
       userId: session.userId,
