@@ -8,8 +8,11 @@ import {
 } from "@nestjs/common";
 import type { Store } from "@selfhost/db";
 import { STORE } from "../database/database.module.js";
+import { DAEMON_CONFIG, type DaemonConfig } from "./config.js";
 import { EventBus } from "./events/event-bus.js";
 import { JobQueue } from "./jobs/job-queue.js";
+import { SecretBox } from "./secrets/secret-box.js";
+import { loadSecretKey, systemKeychain } from "./secrets/secret-key.js";
 
 class CoreLifecycle implements OnApplicationBootstrap, BeforeApplicationShutdown {
   constructor(
@@ -29,7 +32,7 @@ class CoreLifecycle implements OnApplicationBootstrap, BeforeApplicationShutdown
   }
 }
 
-/** The event bus and job queue every module builds on (ADR-0023). */
+/** What every module builds on: the event bus and job queue (ADR-0023) and the secrets box. */
 @Global()
 @Module({
   providers: [
@@ -51,8 +54,26 @@ class CoreLifecycle implements OnApplicationBootstrap, BeforeApplicationShutdown
         return new JobQueue({ store, events, onError: (error) => log.error(String(error)) });
       },
     },
+    {
+      provide: SecretBox,
+      inject: [DAEMON_CONFIG],
+      useFactory: async (config: DaemonConfig) => {
+        const { key, source } = await loadSecretKey({
+          dataDir: config.dataDir,
+          keychain: config.secretStore === "file" ? undefined : await systemKeychain(),
+        });
+        new Logger("Secrets").log(
+          source === "keychain"
+            ? "Secrets key in the system keychain"
+            : source === "environment"
+              ? "Secrets key from SELFHOST_SECRET_KEY"
+              : "Secrets key in the data folder (no system keychain)",
+        );
+        return new SecretBox(key);
+      },
+    },
     CoreLifecycle,
   ],
-  exports: [EventBus, JobQueue],
+  exports: [EventBus, JobQueue, SecretBox],
 })
 export class CoreModule {}

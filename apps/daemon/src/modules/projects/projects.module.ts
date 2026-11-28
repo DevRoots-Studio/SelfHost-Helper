@@ -68,11 +68,6 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
       useFactory: (config: DaemonConfig) =>
         new SupervisorLink(bundledSupervisor(config.supervisorPipe)),
     },
-    {
-      provide: SecretBox,
-      inject: [DAEMON_CONFIG],
-      useFactory: (config: DaemonConfig) => SecretBox.fromDataDir(config.dataDir),
-    },
     { provide: ServiceRemovals, useValue: new ServiceRemovals() },
     {
       provide: NodeRuntimeProvider,
@@ -141,6 +136,6 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
     ProjectsLifecycle,
   ],
   controllers: [ProjectsController, ServicesController],
-  exports: [SupervisorLink, DeploymentRunner, SecretBox, NodeRuntimeProvider, ServiceRemovals],
+  exports: [SupervisorLink, DeploymentRunner, NodeRuntimeProvider, ServiceRemovals],
 })
 export class ProjectsModule {}

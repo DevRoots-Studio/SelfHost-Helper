@@ -35,6 +35,8 @@ export async function startTestDaemon(transport: "pipe" | "tcp"): Promise<TestDa
                 ? `\\\\.\\pipe\\${unique}`
                 : path.join(os.tmpdir(), `${unique}.sock`),
           },
+    // Keep test keys out of the developer's real keychain.
+    secretStore: "file",
     // Each test daemon gets its own supervisor, stopped again on close.
     supervisorPipe:
       process.platform === "win32"
