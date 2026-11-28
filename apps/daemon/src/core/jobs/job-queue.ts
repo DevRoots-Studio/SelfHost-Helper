@@ -170,6 +170,12 @@ export class JobQueue {
     return this.#store.run((db) => this.#q.openJobsForKey(db, key, type));
   }
 
+  /** Keys of the unfinished jobs of a type (e.g. services with a deployment in progress). */
+  async openKeys(type: string): Promise<Set<string>> {
+    const jobs = await this.#store.run((db) => this.#q.jobsInState(db, ["queued", "running"]));
+    return new Set(jobs.filter((j) => j.type === type && j.key).map((j) => j.key!));
+  }
+
   /** Whether a job with this key is running right now in this daemon. */
   isRunning(key: string): boolean {
     for (const r of this.#running.values()) if (r.job.key === key) return true;
