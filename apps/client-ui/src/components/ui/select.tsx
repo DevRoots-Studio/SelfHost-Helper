@@ -1,0 +1,66 @@
+import { Select as BaseSelect } from "@base-ui/react/select";
+import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
+import { cn } from "../../lib/cn";
+import { popupSurface } from "./menu";
+
+export interface SelectOption<V extends string> {
+  value: V;
+  label: string;
+}
+
+/** A compact select (design: T3 Code). */
+export function Select<V extends string>({
+  value,
+  onValueChange,
+  options,
+  className,
+  "aria-label": ariaLabel,
+  disabled,
+}: {
+  value: V;
+  onValueChange(value: V): void;
+  options: readonly SelectOption<V>[];
+  className?: string;
+  "aria-label"?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <BaseSelect.Root
+      value={value}
+      onValueChange={(v) => v !== null && onValueChange(v)}
+      items={options}
+      disabled={disabled}
+    >
+      <BaseSelect.Trigger
+        aria-label={ariaLabel}
+        className={cn(
+          "relative inline-flex h-8 min-w-36 cursor-pointer items-center justify-between gap-2 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground shadow-xs/5 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24 data-disabled:opacity-60 dark:bg-input/32",
+          className,
+        )}
+      >
+        <BaseSelect.Value />
+        <BaseSelect.Icon className="text-muted-foreground">
+          <ChevronsUpDownIcon className="size-3.5" />
+        </BaseSelect.Icon>
+      </BaseSelect.Trigger>
+      <BaseSelect.Portal>
+        <BaseSelect.Positioner sideOffset={4} alignItemWithTrigger={false} className="z-50">
+          <BaseSelect.Popup className={cn(popupSurface, "min-w-(--anchor-width) p-1")}>
+            {options.map((o) => (
+              <BaseSelect.Item
+                key={o.value}
+                value={o.value}
+                className="grid min-h-7 cursor-default grid-cols-[1fr_auto] items-center gap-3 rounded-sm px-2 py-1 text-sm outline-none select-none data-highlighted:bg-accent"
+              >
+                <BaseSelect.ItemText>{o.label}</BaseSelect.ItemText>
+                <BaseSelect.ItemIndicator>
+                  <CheckIcon className="size-3.5" />
+                </BaseSelect.ItemIndicator>
+              </BaseSelect.Item>
+            ))}
+          </BaseSelect.Popup>
+        </BaseSelect.Positioner>
+      </BaseSelect.Portal>
+    </BaseSelect.Root>
+  );
+}

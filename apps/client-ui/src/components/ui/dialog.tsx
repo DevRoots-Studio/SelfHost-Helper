@@ -1,0 +1,106 @@
+import { AlertDialog as BaseAlertDialog } from "@base-ui/react/alert-dialog";
+import { Dialog as BaseDialog } from "@base-ui/react/dialog";
+import { XIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { cn } from "../../lib/cn";
+import { Button } from "./button";
+
+const backdrop =
+  "fixed inset-0 z-50 bg-black/32 backdrop-blur-[2px] transition-opacity duration-200 data-starting-style:opacity-0 data-ending-style:opacity-0";
+const popup =
+  "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-4rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl outline-none transition-[scale,opacity] duration-200 ease-drawer data-starting-style:scale-98 data-starting-style:opacity-0 data-ending-style:scale-98 data-ending-style:opacity-0 app-no-drag";
+
+/** A modal dialog with a title, body and footer (design: T3 Code). */
+export function Dialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+  footer,
+  className,
+}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  title: ReactNode;
+  description?: ReactNode;
+  children?: ReactNode;
+  footer?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
+      <BaseDialog.Portal>
+        <BaseDialog.Backdrop className={backdrop} />
+        <BaseDialog.Popup className={cn(popup, "max-w-lg", className)}>
+          <div className="flex items-start justify-between gap-4 px-5 pt-5">
+            <div className="flex flex-col gap-1">
+              <BaseDialog.Title className="text-base font-semibold">{title}</BaseDialog.Title>
+              {description && (
+                <BaseDialog.Description className="text-sm text-muted-foreground">
+                  {description}
+                </BaseDialog.Description>
+              )}
+            </div>
+            <BaseDialog.Close render={<Button variant="ghost-muted" size="icon-sm" />}>
+              <XIcon />
+              <span className="sr-only">Close</span>
+            </BaseDialog.Close>
+          </div>
+          {children && <div className="min-h-0 overflow-y-auto px-5 py-4">{children}</div>}
+          {footer && (
+            <div className="flex justify-end gap-2 border-t border-border px-5 py-3">{footer}</div>
+          )}
+        </BaseDialog.Popup>
+      </BaseDialog.Portal>
+    </BaseDialog.Root>
+  );
+}
+
+/** Ask before something that can't be undone. */
+export function ConfirmDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  confirmLabel,
+  pending,
+  onConfirm,
+  error,
+}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  title: ReactNode;
+  description: ReactNode;
+  confirmLabel: string;
+  pending?: boolean;
+  onConfirm(): void;
+  error?: ReactNode;
+}) {
+  return (
+    <BaseAlertDialog.Root open={open} onOpenChange={onOpenChange}>
+      <BaseAlertDialog.Portal>
+        <BaseAlertDialog.Backdrop className={backdrop} />
+        <BaseAlertDialog.Popup className={cn(popup, "max-w-md gap-4 p-5")}>
+          <div className="flex flex-col gap-1.5">
+            <BaseAlertDialog.Title className="text-base font-semibold">
+              {title}
+            </BaseAlertDialog.Title>
+            <BaseAlertDialog.Description className="text-sm text-muted-foreground">
+              {description}
+            </BaseAlertDialog.Description>
+          </div>
+          {error && <p className="text-sm text-destructive-foreground">{error}</p>}
+          <div className="flex justify-end gap-2">
+            <BaseAlertDialog.Close render={<Button variant="outline" />}>
+              Cancel
+            </BaseAlertDialog.Close>
+            <Button variant="destructive" disabled={pending} onClick={onConfirm}>
+              {confirmLabel}
+            </Button>
+          </div>
+        </BaseAlertDialog.Popup>
+      </BaseAlertDialog.Portal>
+    </BaseAlertDialog.Root>
+  );
+}

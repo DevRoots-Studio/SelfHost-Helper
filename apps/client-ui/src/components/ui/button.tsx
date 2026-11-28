@@ -1,23 +1,56 @@
-import type { ButtonHTMLAttributes } from "react";
+import { mergeProps } from "@base-ui/react/merge-props";
+import { useRender } from "@base-ui/react/use-render";
+import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "../../lib/cn";
 
-type Variant = "primary" | "secondary" | "danger";
+/** Buttons (design: T3 Code). `render` turns it into a link or any other element. */
+export const buttonVariants = cva(
+  "relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[var(--control-radius)] border text-sm font-medium outline-none transition-[box-shadow,scale,background-color,color] select-none before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--control-radius)-1px)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background active:not-aria-[haspopup]:scale-[0.97] disabled:pointer-events-none disabled:opacity-60 aria-disabled:pointer-events-none aria-disabled:opacity-60 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  {
+    variants: {
+      variant: {
+        default:
+          "border-primary bg-primary text-primary-foreground shadow-xs shadow-primary/24 inset-shadow-[0_1px_--theme(--color-white/16%)] hover:bg-primary/90 active:inset-shadow-[0_1px_--theme(--color-black/8%)]",
+        outline:
+          "border-input bg-popover text-foreground shadow-xs/5 hover:bg-accent/60 dark:bg-input/32 dark:hover:bg-input/64 [&_svg]:text-muted-foreground",
+        secondary: "border-transparent bg-secondary text-secondary-foreground hover:bg-accent",
+        ghost:
+          "border-transparent text-foreground hover:bg-accent data-[popup-open]:bg-accent [&_svg]:text-muted-foreground",
+        "ghost-muted":
+          "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground data-[popup-open]:bg-accent",
+        destructive:
+          "border-destructive bg-destructive text-white shadow-xs shadow-destructive/24 inset-shadow-[0_1px_--theme(--color-white/16%)] hover:bg-destructive/90",
+        "destructive-outline":
+          "border-input bg-popover text-destructive-foreground shadow-xs/5 hover:border-destructive/32 hover:bg-destructive/4 dark:bg-input/32",
+        link: "border-transparent px-0 text-primary underline-offset-4 hover:underline",
+      },
+      size: {
+        xs: "h-6 gap-1.5 rounded-md px-2 text-xs [&_svg:not([class*='size-'])]:size-3.5",
+        sm: "h-7 gap-1.5 px-2.5",
+        default: "h-8 px-3",
+        lg: "h-9 px-3.5",
+        icon: "size-8",
+        "icon-sm": "size-7",
+        "icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3.5",
+      },
+    },
+    defaultVariants: { variant: "default", size: "default" },
+  },
+);
 
-const styles: Record<Variant, string> = {
-  primary: "bg-indigo-600 text-white hover:bg-indigo-500 disabled:bg-indigo-400",
-  secondary:
-    "border border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800",
-  danger: "text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950",
-};
+export interface ButtonProps
+  extends useRender.ComponentProps<"button">, VariantProps<typeof buttonVariants> {}
 
-export function Button({
-  variant = "primary",
-  className = "",
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
-  return (
-    <button
-      className={`inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed ${styles[variant]} ${className}`}
-      {...props}
-    />
-  );
+export function Button({ className, variant, size, render, ...props }: ButtonProps) {
+  return useRender({
+    defaultTagName: "button",
+    render,
+    props: mergeProps<"button">(
+      {
+        className: cn(buttonVariants({ variant, size }), className),
+        ...(render ? {} : { type: "button" as const }),
+      },
+      props,
+    ),
+  });
 }
