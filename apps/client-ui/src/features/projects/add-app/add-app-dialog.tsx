@@ -197,7 +197,7 @@ function StepBody({
       <div className="min-h-0 flex-1 overflow-y-auto px-10 pb-6">
         <div className="mx-auto flex max-w-xl flex-col gap-6">
           <div className="flex flex-col gap-1.5">
-            <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+            <h2 className="font-heading text-3xl leading-tight tracking-tight">{title}</h2>
             <p className="text-sm text-muted-foreground">{description}</p>
           </div>
           {children}
@@ -348,7 +348,7 @@ function ReviewStep({ draft, onBack, onNext }: { draft: Draft; onBack(): void; o
           {w}
         </Alert>
       ))}
-      <div className="overflow-hidden rounded-xl border border-border">
+      <div className="border-y border-border">
         <div className="flex items-center gap-2 border-b border-border bg-muted px-3.5 py-2 text-xs font-medium text-muted-foreground">
           <TerminalIcon className="size-3.5" />
           The exact commands
@@ -589,7 +589,7 @@ function LaunchStep({
           href={service.url}
           target="_blank"
           rel="noreferrer"
-          className="self-start rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm text-primary hover:underline"
+          className="self-start font-mono text-sm text-primary hover:underline"
         >
           {service.url}
         </a>

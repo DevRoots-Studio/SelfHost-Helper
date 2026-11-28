@@ -27,7 +27,7 @@ export function Welcome() {
           <header className="flex flex-col items-center gap-3 text-center">
             <Logo className="size-10 text-foreground" />
             <div className="flex flex-col gap-1">
-              <h1 className="text-xl font-semibold tracking-tight">SelfHost Helper</h1>
+              <h1 className="font-heading text-3xl leading-tight">SelfHost Helper</h1>
               <p className="text-sm text-muted-foreground">
                 Run your apps on your own computer or server.
               </p>
@@ -61,7 +61,7 @@ function Workspaces() {
   if (connections.length === 0) return null;
   return (
     <Section title="Your workspaces">
-      <ul className="overflow-hidden rounded-xl border border-border bg-card shadow-xs/5 *:not-first:border-t *:not-first:border-border/60">
+      <ul className="border-y border-border *:not-first:border-t *:not-first:border-border/60">
         {connections.map((c) => (
           <li key={c.id}>
             <Link
@@ -140,10 +140,7 @@ function ThisComputer() {
 
   return (
     <Section title="Set up this computer">
-      <form
-        onSubmit={submit}
-        className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 shadow-xs/5"
-      >
+      <form onSubmit={submit} className="flex flex-col gap-4 border-t border-border pt-5">
         <p className="text-sm text-muted-foreground">
           You'll be the owner: you can run apps here and later invite others to help.
         </p>
