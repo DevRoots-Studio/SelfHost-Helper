@@ -603,6 +603,19 @@ importers:
         specifier: workspace:*
         version: link:../../../packages/config
 
+  plugins/drivers/docker:
+    dependencies:
+      '@selfhost/domain':
+        specifier: workspace:*
+        version: link:../../../packages/domain
+      '@selfhost/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../../packages/plugin-sdk
+    devDependencies:
+      '@selfhost/config':
+        specifier: workspace:*
+        version: link:../../../packages/config
+
   plugins/drivers/native:
     dependencies:
       '@selfhost/domain':
