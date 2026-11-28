@@ -11,6 +11,7 @@ import { accessGate, type GatewayContext } from "./gateway/access.js";
 import "./gateway/context.js";
 import { EventsModule } from "./modules/events/events.module.js";
 import { RemoteAccessModule } from "./modules/remote-access/remote-access.module.js";
+import { ToolchainModule } from "./modules/toolchain/toolchain.module.js";
 import { ProjectsModule } from "./modules/projects/projects.module.js";
 import { SystemModule } from "./modules/system/system.module.js";
 import { TeamModule } from "./modules/team/team.module.js";
@@ -69,6 +70,7 @@ export class AppModule {
         WorkbenchModule,
         EventsModule,
         RemoteAccessModule,
+        ToolchainModule,
       ],
     };
   }
