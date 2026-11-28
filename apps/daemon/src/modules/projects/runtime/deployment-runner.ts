@@ -56,6 +56,8 @@ export interface RunnerOptions {
   /** Current process states from the supervisor, by service id (undefined = unreachable). */
   processStates(): Promise<Map<string, ProcessState> | undefined>;
   startTimeoutMs?: number;
+  /** How long an app without a port must stay up to count as running (default 3 s). */
+  settleMs?: number;
   now?: () => number;
 }
 
@@ -67,9 +69,10 @@ export interface RunnerOptions {
  * starts over when the daemon is back.
  */
 export class DeploymentRunner {
-  readonly #o: Required<Omit<RunnerOptions, "now" | "startTimeoutMs" | "events">> & {
+  readonly #o: Required<Omit<RunnerOptions, "now" | "startTimeoutMs" | "settleMs" | "events">> & {
     now: () => number;
     startTimeoutMs: number;
+    settleMs: number;
     events: EventBus | undefined;
   };
   readonly #q: ProjectQueries;
@@ -82,6 +85,7 @@ export class DeploymentRunner {
     this.#o = {
       now: Date.now,
       startTimeoutMs: 60_000,
+      settleMs: 3000,
       events: undefined,
       driverProblem: async () => undefined,
       ...opts,
@@ -499,6 +503,7 @@ export class DeploymentRunner {
           return status === "running" || status === "starting";
         },
         timeoutMs: this.#o.startTimeoutMs,
+        settleMs: this.#o.settleMs,
         signal,
       });
       if (outcome === "cancelled") throw new CancelledError();
