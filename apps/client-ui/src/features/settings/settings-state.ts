@@ -1,0 +1,185 @@
+import {
+  ActivityIcon,
+  InfoIcon,
+  KeyboardIcon,
+  MonitorSmartphoneIcon,
+  PaletteIcon,
+  ShieldIcon,
+  UsersIcon,
+  type LucideIcon,
+} from "lucide-react";
+import { Atom } from "effect/reactivity";
+import { appRegistry } from "../../lib/state/registry";
+
+export type SettingsSectionId =
+  "appearance" | "shortcuts" | "members" | "roles" | "devices" | "activity" | "about";
+
+export interface SettingsSectionMeta {
+  id: SettingsSectionId;
+  label: string;
+  description: string;
+  icon: LucideIcon;
+}
+
+export const SETTINGS_GROUPS: readonly {
+  title: string;
+  sections: readonly SettingsSectionMeta[];
+}[] = [
+  {
+    title: "This device",
+    sections: [
+      {
+        id: "appearance",
+        label: "Appearance",
+        description: "How SelfHost Helper looks on this device.",
+        icon: PaletteIcon,
+      },
+      {
+        id: "shortcuts",
+        label: "Shortcuts",
+        description: "Keys that get things done faster.",
+        icon: KeyboardIcon,
+      },
+    ],
+  },
+  {
+    title: "Workspace",
+    sections: [
+      {
+        id: "members",
+        label: "Members",
+        description: "People who can use this workspace.",
+        icon: UsersIcon,
+      },
+      {
+        id: "roles",
+        label: "Roles",
+        description: "What each role lets people do. Higher roles come first.",
+        icon: ShieldIcon,
+      },
+      {
+        id: "devices",
+        label: "Devices",
+        description: "Computers that can open this workspace.",
+        icon: MonitorSmartphoneIcon,
+      },
+      {
+        id: "activity",
+        label: "Activity",
+        description: "Who did what in this workspace, newest first.",
+        icon: ActivityIcon,
+      },
+    ],
+  },
+  {
+    title: "",
+    sections: [
+      {
+        id: "about",
+        label: "About",
+        description: "Versions and the computer this workspace runs on.",
+        icon: InfoIcon,
+      },
+    ],
+  },
+];
+
+export const SECTION_BY_ID = new Map(
+  SETTINGS_GROUPS.flatMap((g) => g.sections).map((s) => [s.id, s] as const),
+);
+
+/** Every setting people can search for; `id` matches a `data-setting` attribute in its section. */
+export const SETTINGS_SEARCH: readonly {
+  id: string;
+  title: string;
+  section: SettingsSectionId;
+  terms: readonly string[];
+}[] = [
+  {
+    id: "theme",
+    title: "Theme",
+    section: "appearance",
+    terms: ["dark", "light", "mode", "system"],
+  },
+  {
+    id: "accent",
+    title: "Accent color",
+    section: "appearance",
+    terms: ["color", "colour", "primary", "brand"],
+  },
+  {
+    id: "shortcuts",
+    title: "Keyboard shortcuts",
+    section: "shortcuts",
+    terms: ["keys", "hotkeys", "keybindings"],
+  },
+  {
+    id: "members",
+    title: "Members",
+    section: "members",
+    terms: ["people", "users", "team", "remove"],
+  },
+  {
+    id: "invite",
+    title: "Invite someone",
+    section: "members",
+    terms: ["invite", "code", "add member", "join"],
+  },
+  { id: "roles", title: "Roles", section: "roles", terms: ["permissions", "access", "colors"] },
+  { id: "new-role", title: "Create a role", section: "roles", terms: ["new role", "add role"] },
+  {
+    id: "devices",
+    title: "Paired devices",
+    section: "devices",
+    terms: ["sign out", "computers", "sessions", "revoke"],
+  },
+  {
+    id: "activity",
+    title: "Activity log",
+    section: "activity",
+    terms: ["audit", "history", "events"],
+  },
+  {
+    id: "version",
+    title: "Engine version",
+    section: "about",
+    terms: ["about", "version", "api", "platform"],
+  },
+];
+
+const normalize = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").trim();
+
+/** Settings matching a query: every word must appear in the title, section or search terms. */
+export function searchSettings(query: string) {
+  const words = normalize(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  return SETTINGS_SEARCH.filter((item) => {
+    const haystack = normalize(
+      [item.title, SECTION_BY_ID.get(item.section)?.label ?? "", ...item.terms].join(" "),
+    );
+    return words.every((w) => haystack.includes(w));
+  });
+}
+
+interface SettingsState {
+  open: boolean;
+  section: SettingsSectionId;
+  /** A setting to scroll to and highlight once the section shows. */
+  target: string | null;
+}
+
+/** The settings pop-up (design: T3 Code): open state, section and highlighted setting. */
+export const settingsAtom = Atom.make<SettingsState>({
+  open: false,
+  section: "appearance",
+  target: null,
+}).pipe(Atom.keepAlive, Atom.withLabel("settings"));
+
+export function openSettings(section?: SettingsSectionId, target: string | null = null) {
+  const current = appRegistry.get(settingsAtom);
+  appRegistry.set(settingsAtom, { open: true, section: section ?? current.section, target });
+}
+
+export function closeSettings() {
+  appRegistry.set(settingsAtom, { ...appRegistry.get(settingsAtom), open: false, target: null });
+}

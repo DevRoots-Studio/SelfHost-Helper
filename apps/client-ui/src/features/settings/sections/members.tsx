@@ -1,11 +1,17 @@
 import { Checkbox } from "@base-ui/react/checkbox";
-import { CheckIcon, CopyIcon, UserMinusIcon } from "lucide-react";
+import type { Member, Role } from "@selfhost/contracts";
+import { CheckIcon, ChevronDownIcon, CopyIcon, UserMinusIcon } from "lucide-react";
 import { useState } from "react";
 import {
   Alert,
   Badge,
   Button,
   ConfirmDialog,
+  Menu,
+  MenuItem,
+  MenuLabel,
+  MenuPopup,
+  MenuTrigger,
   SettingsRow,
   SettingsSection,
 } from "../../../components/ui";
@@ -15,7 +21,8 @@ import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
 import { auditAtom, membersAtom, rolesAtom } from "../../workspace/atoms";
 import { useMe } from "../../workspace/use-me";
-import { SettingsPage } from "../settings-layout";
+import { SettingsPage } from "../settings-dialog";
+import { RoleIcon } from "./roles";
 
 const initials = (name: string) =>
   name
@@ -34,11 +41,10 @@ export function MembersSettings({ connectionId }: { connectionId: string }) {
     refresh(membersAtom(connectionId), auditAtom(connectionId));
     setRemoving(null);
   });
-  const roleName = (id: string) => roles.find((r) => r.id === id)?.name ?? "Unknown role";
 
   return (
-    <SettingsPage title="Members" description="People who can use this workspace.">
-      <SettingsSection>
+    <SettingsPage>
+      <SettingsSection data-setting="members">
         {members.map((m) => (
           <SettingsRow
             key={m.id}
@@ -55,8 +61,10 @@ export function MembersSettings({ connectionId }: { connectionId: string }) {
               <>
                 {m.isOwner ? (
                   <Badge variant="info">Owner</Badge>
+                ) : can("MANAGE_MEMBERS") && m.id !== me.userId ? (
+                  <MemberRoles connectionId={connectionId} member={m} roles={roles} />
                 ) : (
-                  m.roleIds.map((id) => <Badge key={id}>{roleName(id)}</Badge>)
+                  <RoleChips roles={roles.filter((r) => m.roleIds.includes(r.id))} />
                 )}
                 {can("MANAGE_MEMBERS") && !m.isOwner && m.id !== me.userId && (
                   <Button
@@ -88,6 +96,67 @@ export function MembersSettings({ connectionId }: { connectionId: string }) {
   );
 }
 
+function RoleChips({ roles }: { roles: readonly Role[] }) {
+  if (roles.length === 0) return <span className="text-xs text-muted-foreground">No roles</span>;
+  return (
+    <span className="flex flex-wrap items-center gap-1.5">
+      {roles.map((r) => (
+        <span
+          key={r.id}
+          className="inline-flex h-6 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-xs font-medium"
+        >
+          <RoleIcon role={r} className="size-3.5" />
+          {r.name}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Pick a member's roles from a menu. */
+function MemberRoles({
+  connectionId,
+  member,
+  roles,
+}: {
+  connectionId: string;
+  member: Member;
+  roles: readonly Role[];
+}) {
+  const save = useAction(async (roleIds: string[]) => {
+    await (await daemon(connectionId)).members.setRoles({ userId: member.id, roleIds });
+    refresh(membersAtom(connectionId), auditAtom(connectionId));
+  });
+  const toggle = (id: string) =>
+    void save.run(
+      member.roleIds.includes(id)
+        ? member.roleIds.filter((r) => r !== id)
+        : [...member.roleIds, id],
+    );
+  return (
+    <Menu>
+      <MenuTrigger
+        disabled={save.pending}
+        className="flex cursor-pointer items-center gap-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        title={save.error ?? "Change roles"}
+      >
+        <RoleChips roles={roles.filter((r) => member.roleIds.includes(r.id))} />
+        <ChevronDownIcon className="size-3.5 text-muted-foreground" />
+      </MenuTrigger>
+      <MenuPopup align="end" className="w-52">
+        <MenuLabel>Roles</MenuLabel>
+        {roles.map((r) => (
+          <MenuItem key={r.id} closeOnClick={false} onClick={() => toggle(r.id)}>
+            <RoleIcon role={r} />
+            <span className="flex-1">{r.name}</span>
+            {member.roleIds.includes(r.id) && <CheckIcon className="text-foreground" />}
+          </MenuItem>
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
 function InviteSection({ connectionId }: { connectionId: string }) {
   const roles = useRemote(rolesAtom(connectionId));
   const [roleIds, setRoleIds] = useState<string[]>([]);
@@ -104,6 +173,7 @@ function InviteSection({ connectionId }: { connectionId: string }) {
 
   return (
     <SettingsSection
+      data-setting="invite"
       title="Invite someone"
       description="They enter the code in their SelfHost Helper app. It works once and expires in 3 days."
     >
@@ -127,10 +197,7 @@ function InviteSection({ connectionId }: { connectionId: string }) {
                     <CheckIcon className="size-3" />
                   </Checkbox.Indicator>
                 </Checkbox.Root>
-                <span
-                  className="size-2 rounded-full"
-                  style={{ backgroundColor: r.color ?? "#94a3b8" }}
-                />
+                <RoleIcon role={r} className="size-3.5" />
                 {r.name}
               </label>
             );

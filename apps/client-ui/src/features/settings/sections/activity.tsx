@@ -2,7 +2,7 @@ import { Alert, SettingsSection } from "../../../components/ui";
 import { useRemote } from "../../../lib/state/remote";
 import { auditAtom, membersAtom } from "../../workspace/atoms";
 import { useMe } from "../../workspace/use-me";
-import { SettingsPage } from "../settings-layout";
+import { SettingsPage } from "../settings-dialog";
 
 /** Plain-language labels for audit actions; unknown ones fall back to the raw action. */
 const LABELS: Record<string, string> = {
@@ -26,7 +26,7 @@ const LABELS: Record<string, string> = {
 export function ActivitySettings({ connectionId }: { connectionId: string }) {
   const { can } = useMe(connectionId);
   return (
-    <SettingsPage title="Activity" description="Who did what in this workspace, newest first.">
+    <SettingsPage>
       {can("VIEW_AUDIT_LOG") ? (
         <ActivityList connectionId={connectionId} />
       ) : (
@@ -41,7 +41,7 @@ function ActivityList({ connectionId }: { connectionId: string }) {
   const events = useRemote(auditAtom(connectionId));
   const who = (id: string | null) => members.find((m) => m.id === id)?.displayName ?? "Someone";
   return (
-    <SettingsSection>
+    <SettingsSection data-setting="activity">
       {events.map((e) => (
         <div key={e.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
           <span className="min-w-0 truncate">

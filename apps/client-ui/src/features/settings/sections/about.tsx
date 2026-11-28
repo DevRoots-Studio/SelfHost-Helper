@@ -2,7 +2,7 @@ import { Atom } from "effect/reactivity";
 import { Badge, SettingsRow, SettingsSection } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { remote, useRemote } from "../../../lib/state/remote";
-import { SettingsPage } from "../settings-layout";
+import { SettingsPage } from "../settings-dialog";
 
 const helloAtom = Atom.family((connectionId: string) =>
   remote(async () => (await daemon(connectionId)).system.hello(), {
@@ -13,7 +13,7 @@ const helloAtom = Atom.family((connectionId: string) =>
 export function AboutSettings({ connectionId }: { connectionId: string }) {
   const hello = useRemote(helloAtom(connectionId));
   return (
-    <SettingsPage title="About" description="Versions and the computer this workspace runs on.">
+    <SettingsPage>
       <SettingsSection>
         <SettingsRow
           title="Engine"
