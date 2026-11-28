@@ -37,6 +37,8 @@ export async function startTestDaemon(transport: "pipe" | "tcp"): Promise<TestDa
           },
     // Keep test keys out of the developer's real keychain.
     secretStore: "file",
+    // Probing the real machine's tools would slow every test; tests that need it ask.
+    probeToolsAtStart: false,
     // Each test daemon gets its own supervisor, stopped again on close.
     supervisorPipe:
       process.platform === "win32"

@@ -15,6 +15,8 @@ export interface DaemonConfig {
   remoteListen?: { host: string; port: number };
   /** Where the secrets key lives: the OS keychain when there is one (default), or always a file. */
   secretStore?: "auto" | "file";
+  /** Check host tools in the background at startup (default true; tests turn it off). */
+  probeToolsAtStart?: boolean;
 }
 
 /** Nest injection token for the resolved {@link DaemonConfig}. */
