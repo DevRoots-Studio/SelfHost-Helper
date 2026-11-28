@@ -1,0 +1,316 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { Plan } from "@selfhost/domain";
+import type {
+  Driver,
+  DriverContext,
+  ExecSession,
+  LogChunk,
+  PreparedArtifact,
+  ResourceLimits,
+  ResourceSample,
+  RunHandle,
+  RuntimeStatus,
+} from "@selfhost/plugin-sdk";
+import { DEFAULT_DOCKERIGNORE, generateDockerfile } from "./image/dockerfile.js";
+import { createDockerCli, type DockerCli } from "./cli/docker-cli.js";
+import { parseLogLine, parseState, parseStats } from "./cli/parse.js";
+
+export interface DockerDriverOptions {
+  /** Defaults to the `docker` command on PATH. */
+  cli?: DockerCli;
+  /** How often `stats` samples a container. */
+  statsIntervalMs?: number;
+  /** Where generated Dockerfiles are written while building (defaults to the OS temp folder). */
+  tempDir?: string;
+}
+
+/** What `prepare` hands to `start`, serialized into the artifact ref. */
+interface ImageSpec {
+  image: string;
+  /** Port inside the container when the image fixes it; otherwise the service's PORT. */
+  containerPort: number | null;
+}
+
+const LABEL = "selfhost";
+const RESTART: Record<DriverContext["restartPolicy"], string> = {
+  never: "no",
+  "on-failure": "on-failure",
+  // Not "always": a container the user stopped stays stopped when Docker restarts.
+  always: "unless-stopped",
+};
+
+/** Docker names allow [a-z0-9_.-]; ids are made safe and lower-case. */
+const safe = (id: string) => id.toLowerCase().replace(/[^a-z0-9_.-]/g, "-");
+export const containerName = (serviceId: string) => `selfhost-${safe(serviceId)}`;
+export const imageName = (serviceId: string, deploymentId: string) =>
+  `selfhost/${safe(serviceId)}:${safe(deploymentId) || "latest"}`;
+
+function inside(root: string, relative: string): string {
+  const resolved = path.resolve(root, relative);
+  const rel = path.relative(root, resolved);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) {
+    throw new Error(`"${relative}" is outside the project folder`);
+  }
+  return resolved;
+}
+
+const firstLine = (text: string) =>
+  text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find(Boolean) ?? "";
+
+/** The first `EXPOSE` port of a Dockerfile. */
+export function exposedPort(dockerfile: string): number | null {
+  const match = /^\s*EXPOSE\s+(\d+)/im.exec(dockerfile);
+  return match ? Number(match[1]) : null;
+}
+
+const sleep = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
+  });
+
+/**
+ * Runs apps as containers (ADR-0012): `prepare` builds an image from the project's own Dockerfile
+ * or one generated from the plan; `start` runs it with the service's settings, port and CPU and
+ * memory limits (ADR-0030). One container per service, named after it and labelled, so a daemon
+ * restart finds it again.
+ */
+export class DockerDriver implements Driver {
+  readonly id = "docker" as const;
+  readonly supportsLimits = true;
+  readonly requires = ["docker", "docker.engine"];
+  readonly #cli: DockerCli;
+  readonly #statsIntervalMs: number;
+  readonly #tempDir: string;
+
+  constructor(opts: DockerDriverOptions = {}) {
+    this.#cli = opts.cli ?? createDockerCli();
+    this.#statsIntervalMs = opts.statsIntervalMs ?? 2000;
+    this.#tempDir = opts.tempDir ?? os.tmpdir();
+  }
+
+  async prepare(ctx: DriverContext, plan: Plan): Promise<PreparedArtifact> {
+    const workdir = inside(ctx.sourceRoot, plan.workdir);
+    const image = imageName(ctx.serviceId, ctx.deploymentId);
+    const own = path.join(workdir, "Dockerfile");
+    let dockerfile: string;
+    let context: string;
+    let containerPort: number | null;
+    let scratch: string | undefined;
+
+    if (fs.existsSync(own)) {
+      // The project's own Dockerfile wins (the "advanced" escape hatch of ADR-0012).
+      ctx.log("Building with the project's Dockerfile");
+      dockerfile = own;
+      context = workdir;
+      containerPort = exposedPort(fs.readFileSync(own, "utf8"));
+    } else {
+      const generated = generateDockerfile(plan);
+      scratch = fs.mkdtempSync(path.join(this.#tempDir, "selfhost-docker-"));
+      dockerfile = path.join(scratch, "Dockerfile");
+      fs.writeFileSync(dockerfile, generated.dockerfile);
+      // A Dockerfile-specific ignore file applies only when the project has no .dockerignore.
+      if (!fs.existsSync(path.join(ctx.sourceRoot, ".dockerignore"))) {
+        fs.writeFileSync(`${dockerfile}.dockerignore`, DEFAULT_DOCKERIGNORE);
+      }
+      ctx.log("Building with a Dockerfile made from the app's plan:");
+      for (const line of generated.dockerfile.trimEnd().split("\n")) ctx.log(`  ${line}`);
+      context = ctx.sourceRoot;
+      containerPort = generated.fixedPort ?? null;
+    }
+
+    try {
+      const code = await this.#cli.stream(
+        [
+          "build",
+          "--file",
+          dockerfile,
+          "--tag",
+          image,
+          "--label",
+          `${LABEL}.service=${ctx.serviceId}`,
+          "--label",
+          `${LABEL}.deployment=${ctx.deploymentId}`,
+          context,
+        ],
+        (line, stream) => ctx.log(line, stream),
+        { signal: ctx.signal, timeoutMs: 60 * 60_000 },
+      );
+      if (code !== 0) throw new Error(`The Docker build failed (exit code ${code})`);
+    } finally {
+      if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
+    }
+    const spec: ImageSpec = { image, containerPort };
+    return { driver: "docker", ref: JSON.stringify(spec) };
+  }
+
+  async start(
+    ctx: DriverContext,
+    artifact: PreparedArtifact,
+    limits?: ResourceLimits,
+  ): Promise<RunHandle> {
+    const spec = JSON.parse(artifact.ref) as ImageSpec;
+    const name = containerName(ctx.serviceId);
+    await this.#cli.run(["rm", "--force", name]);
+
+    const hostPort = ctx.env.PORT ? Number(ctx.env.PORT) : undefined;
+    const containerPort = spec.containerPort ?? hostPort;
+    // Values travel in the docker process's environment, not its arguments, so secrets never
+    // show up in the process list.
+    const env: Record<string, string> = {
+      ...ctx.env,
+      ...(containerPort !== undefined && { PORT: String(containerPort) }),
+    };
+    const args = [
+      "run",
+      "--detach",
+      "--name",
+      name,
+      "--label",
+      `${LABEL}.service=${ctx.serviceId}`,
+      "--label",
+      `${LABEL}.workspace=${ctx.workspaceId}`,
+      "--label",
+      `${LABEL}.deployment=${ctx.deploymentId}`,
+      "--restart",
+      RESTART[ctx.restartPolicy],
+      ...Object.keys(env).flatMap((key) => ["--env", key]),
+      // Only this computer reaches the app, as with native apps; tunnels and remote access
+      // publish it further.
+      ...(hostPort !== undefined && containerPort !== undefined
+        ? ["--publish", `127.0.0.1:${hostPort}:${containerPort}`]
+        : []),
+      ...(limits?.memoryBytes
+        ? [`--memory=${limits.memoryBytes}`, `--memory-swap=${limits.memoryBytes}`]
+        : []),
+      ...(limits?.cpus ? [`--cpus=${limits.cpus}`] : []),
+      spec.image,
+    ];
+    const result = await this.#cli.run(args, { env });
+    if (result.exitCode !== 0) {
+      const reason = firstLine(result.stderr);
+      throw new Error(
+        /port is already allocated|address already in use/i.test(reason)
+          ? `Port ${hostPort} is already in use on this computer`
+          : `Docker couldn't start the app: ${reason || `exit code ${result.exitCode}`}`,
+      );
+    }
+    const limitNote = [
+      limits?.cpus && `${limits.cpus} CPU`,
+      limits?.memoryBytes && `${Math.round(limits.memoryBytes / 1024 / 1024)} MB memory`,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    ctx.log(`Started container ${name}${limitNote ? ` (limited to ${limitNote})` : ""}`);
+    return { driver: "docker", ref: name };
+  }
+
+  async stop(_ctx: DriverContext, handle: RunHandle, opts: { graceMs: number }): Promise<void> {
+    const seconds = Math.max(1, Math.ceil(opts.graceMs / 1000));
+    const result = await this.#cli.run(["stop", "--time", String(seconds), handle.ref], {
+      timeoutMs: opts.graceMs + 30_000,
+    });
+    if (result.exitCode !== 0 && !/no such container/i.test(result.stderr)) {
+      throw new Error(`Docker couldn't stop the app: ${firstLine(result.stderr)}`);
+    }
+  }
+
+  async status(_ctx: DriverContext, handle: RunHandle): Promise<RuntimeStatus> {
+    const result = await this.#cli.run(["inspect", "--format", "{{json .State}}", handle.ref]);
+    if (result.exitCode !== 0) {
+      return /no such (object|container)/i.test(result.stderr) ? "stopped" : "unknown";
+    }
+    return parseState(result.stdout);
+  }
+
+  async *logs(_ctx: DriverContext, handle: RunHandle): AsyncIterable<LogChunk> {
+    const chunks: LogChunk[] = [];
+    await this.#cli.stream(
+      ["logs", "--timestamps", "--tail", "1000", handle.ref],
+      (line, stream) => {
+        const parsed = parseLogLine(line, stream);
+        if (parsed) chunks.push(parsed);
+      },
+    );
+    chunks.sort((a, b) => a.ts - b.ts);
+    yield* chunks;
+  }
+
+  async *stats(ctx: DriverContext, handle: RunHandle): AsyncIterable<ResourceSample> {
+    while (!ctx.signal.aborted) {
+      const result = await this.#cli.run([
+        "stats",
+        "--no-stream",
+        "--format",
+        "{{json .}}",
+        handle.ref,
+      ]);
+      // Unknown, never zero (ADR-0030): a failed sample yields only the time.
+      yield result.exitCode === 0 ? parseStats(result.stdout, Date.now()) : { ts: Date.now() };
+      await sleep(this.#statsIntervalMs, ctx.signal);
+    }
+  }
+
+  async exec(
+    _ctx: DriverContext,
+    handle: RunHandle,
+    command: readonly string[],
+  ): Promise<ExecSession> {
+    // `-t` needs a terminal on this side, which a daemon doesn't have: sessions are line based.
+    const child = this.#cli.interactive(["exec", "--interactive", handle.ref, ...command]);
+    const output = (async function* () {
+      const queue: string[] = [];
+      let wake: (() => void) | undefined;
+      let open = 2;
+      for (const s of [child.stdout, child.stderr]) {
+        s.setEncoding("utf8");
+        s.on("data", (d: string) => {
+          queue.push(d);
+          wake?.();
+        });
+        s.on("close", () => {
+          open--;
+          wake?.();
+        });
+      }
+      while (open > 0 || queue.length > 0) {
+        if (queue.length === 0) await new Promise<void>((r) => (wake = r));
+        wake = undefined;
+        while (queue.length > 0) yield queue.shift()!;
+      }
+    })();
+    return {
+      write: (data) => void child.stdin.write(data),
+      output,
+      close: async () => {
+        child.stdin.end();
+        child.kill();
+      },
+    };
+  }
+
+  async reconcile(ctx: Pick<DriverContext, "workspaceId" | "signal">): Promise<RunHandle[]> {
+    const result = await this.#cli.run(
+      ["ps", "--filter", `label=${LABEL}.workspace=${ctx.workspaceId}`, "--format", "{{.Names}}"],
+      { signal: ctx.signal },
+    );
+    if (result.exitCode !== 0) return [];
+    return result.stdout
+      .split(/\r?\n/)
+      .map((n) => n.trim())
+      .filter(Boolean)
+      .map((ref) => ({ driver: "docker" as const, ref }));
+  }
+}
