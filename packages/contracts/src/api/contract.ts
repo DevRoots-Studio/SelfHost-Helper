@@ -9,6 +9,7 @@ import {
   tunnelsContract,
 } from "./routers/workbench.js";
 import { systemContract } from "./routers/system.js";
+import { toolchainContract } from "./routers/toolchain.js";
 import {
   auditContract,
   devicesContract,
@@ -34,6 +35,7 @@ export const contract = {
   stats: statsContract,
   events: eventsContract,
   remoteAccess: remoteAccessContract,
+  toolchain: toolchainContract,
 };
 
 export type DaemonContract = typeof contract;

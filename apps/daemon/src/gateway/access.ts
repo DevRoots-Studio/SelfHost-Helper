@@ -48,6 +48,15 @@ export async function authorize(
     case "authenticated":
     case "permission": {
       const token = ctx.authorization?.match(BEARER)?.[1];
+      // Read-only facts for this computer's own user, e.g. the CLI (see Access in contracts).
+      if (
+        access.kind === "permission" &&
+        access.allowLocal &&
+        !token &&
+        ctx.transport === "local"
+      ) {
+        return undefined;
+      }
       const principal = token ? auth.authenticate(token) : undefined;
       if (!principal) throw new ORPCError("UNAUTHORIZED", { message: "Sign in required" });
       const { isOwner, permissions } = await auth.permissionsOf(principal);
