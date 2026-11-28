@@ -10,11 +10,18 @@ import { DAEMON_CONFIG, type DaemonConfig } from "../../core/config.js";
 import { STORE } from "../../database/database.module.js";
 import { ProjectsModule, appBaseEnv } from "../projects/projects.module.js";
 import { ServiceRemovals } from "../projects/runtime/service-removals.js";
+import { SupervisorLink } from "../projects/runtime/supervisor-link.js";
 import { SecretBox } from "../projects/settings/secret-box.js";
 import { NodeRuntimeProvider } from "../toolchain/runtimes/node-runtime.js";
 import { AppContext } from "./app-context.js";
-import { FilesController, TerminalController, TunnelsController } from "./controllers/index.js";
+import {
+  FilesController,
+  StatsController,
+  TerminalController,
+  TunnelsController,
+} from "./controllers/index.js";
 import { AppFilesService } from "./files/app-files.service.js";
+import { StatsService } from "./stats/stats.service.js";
 import { TerminalService } from "./terminal/terminal.service.js";
 import { Cloudflared } from "./tunnels/cloudflared.js";
 import { TunnelsService } from "./tunnels/tunnels.service.js";
@@ -28,12 +35,14 @@ class WorkbenchLifecycle implements OnApplicationBootstrap, OnApplicationShutdow
     @Inject(TerminalService) private readonly terminal: TerminalService,
     @Inject(TunnelsService) private readonly tunnels: TunnelsService,
     @Inject(ServiceRemovals) private readonly removals: ServiceRemovals,
+    @Inject(StatsService) private readonly stats: StatsService,
   ) {}
 
   onApplicationBootstrap(): void {
     this.#unsubscribe = this.removals.on((ids) => {
       this.terminal.forget(ids);
       this.tunnels.forget(ids);
+      this.stats.forget(ids);
     });
     void (async () => {
       const ws = await this.store.run((db) => identityQueries(this.store.t).getWorkspace(db));
@@ -45,6 +54,7 @@ class WorkbenchLifecycle implements OnApplicationBootstrap, OnApplicationShutdow
     this.#unsubscribe?.();
     this.terminal.shutdown();
     this.tunnels.shutdown();
+    this.stats.shutdown();
   }
 }
 
@@ -79,8 +89,24 @@ class WorkbenchLifecycle implements OnApplicationBootstrap, OnApplicationShutdow
           }),
         }),
     },
+    {
+      provide: StatsService,
+      inject: [AppContext, SupervisorLink],
+      useFactory: (ctx: AppContext, link: SupervisorLink) =>
+        new StatsService({
+          ctx,
+          processStates: async () => {
+            try {
+              const processes = await (await link.get()).list();
+              return new Map(processes.map((p) => [p.id, p]));
+            } catch {
+              return undefined;
+            }
+          },
+        }),
+    },
     WorkbenchLifecycle,
   ],
-  controllers: [FilesController, TerminalController, TunnelsController],
+  controllers: [FilesController, TerminalController, TunnelsController, StatsController],
 })
 export class WorkbenchModule {}
