@@ -129,13 +129,14 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
     },
     {
       provide: ProjectsService,
-      inject: [STORE, DeploymentRunner, SecretBox, ServiceRemovals],
+      inject: [STORE, DeploymentRunner, SecretBox, ServiceRemovals, EventBus],
       useFactory: (
         store: Store,
         runner: DeploymentRunner,
         secrets: SecretBox,
         removals: ServiceRemovals,
-      ) => new ProjectsService(store, runner, secrets, removals),
+        events: EventBus,
+      ) => new ProjectsService(store, runner, secrets, removals, events),
     },
     ProjectsLifecycle,
   ],
