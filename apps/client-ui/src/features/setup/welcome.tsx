@@ -10,6 +10,7 @@ import { refresh } from "../../lib/state/registry";
 import { useRemote } from "../../lib/state/remote";
 import { useAction } from "../../lib/state/use-action";
 import { StatusDot, type Tone } from "../projects/status";
+import { JoinWorkspace } from "./join-workspace";
 
 const STATE: Record<Connection["state"], { text: string; tone: Tone }> = {
   connected: { text: "Connected", tone: "green" },
@@ -37,6 +38,9 @@ export function Welcome() {
             <>
               <Workspaces />
               <ThisComputer />
+              <Section title="Join a workspace">
+                <JoinWorkspace />
+              </Section>
             </>
           ) : (
             <Alert tone="error">Open SelfHost Helper from the desktop app.</Alert>

@@ -12,7 +12,7 @@ describe("settings search", () => {
 
   it("returns nothing for an empty or unknown query", () => {
     expect(searchSettings("   ")).toEqual([]);
-    expect(searchSettings("kubernetes")).toEqual([]);
+    expect(searchSettings("zebra")).toEqual([]);
   });
 
   it("points every item at a real section", () => {

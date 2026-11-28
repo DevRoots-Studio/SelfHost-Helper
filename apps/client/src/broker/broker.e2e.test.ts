@@ -7,7 +7,8 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { createLocalDaemonClient } from "@selfhost/client-sdk/node";
+import net from "node:net";
+import { createLocalDaemonClient, createRemoteDaemonClient } from "@selfhost/client-sdk/node";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Broker } from "./broker.js";
 import { ConnectionVault, type SecretBox } from "./vault.js";
@@ -32,15 +33,17 @@ describe("broker with a real local daemon", () => {
   let endpoint: string;
   let daemon: ChildProcess | undefined;
 
-  const makeBroker = () => {
+  /** A client device: `name` gives it its own saved connections. */
+  const makeBroker = (name = "client") => {
     const broker = new Broker({
-      vault: new ConnectionVault(path.join(dir, "client", "connections.json"), box),
+      vault: new ConnectionVault(path.join(dir, name, "connections.json"), box),
       localEndpoint: endpoint,
-      createClient: (target, token) =>
-        createLocalDaemonClient(
-          target.endpoint,
-          token ? { headers: () => ({ authorization: `Bearer ${token}` }) } : {},
-        ),
+      createClient: (target, token) => {
+        const auth = token ? { headers: () => ({ authorization: `Bearer ${token}` }) } : {};
+        return target.kind === "local"
+          ? createLocalDaemonClient(target.endpoint, auth)
+          : createRemoteDaemonClient(target.endpoint, target.fingerprint!, auth);
+      },
       deviceInfo: { name: "Test PC", platform: process.platform },
     });
     broker.init();
@@ -154,4 +157,55 @@ describe("broker with a real local daemon", () => {
     });
     expect(broker.list()[0]?.state).toBe("unauthorized");
   });
+
+  it("joins a workspace on another computer with an invite link", async () => {
+    const owner = makeBroker();
+    const { id } = await owner.claimLocal({ displayName: "Ada" });
+    const port = await freePort();
+    await owner.call(id, ["remoteAccess", "update"], { enabled: true, host: "127.0.0.1", port });
+    const { link } = (await owner.call(id, ["invites", "create"], { roleIds: [] })) as {
+      link: string;
+    };
+
+    // Another device: nothing saved, only the link.
+    const laptop = makeBroker("laptop");
+    await expect(laptop.join({ link: "hello", displayName: "Grace" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+    // A link whose key isn't the daemon's: nothing is sent to it.
+    const forged = link.replace(/fingerprint=[^&]+/, `fingerprint=SHA256%3A${"A".repeat(43)}%3D`);
+    await expect(laptop.join({ link: forged, displayName: "Grace" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: expect.stringContaining("isn't the one that made this invite"),
+    });
+
+    const joined = await laptop.join({ link, displayName: "Grace" });
+    expect(joined).toMatchObject({ kind: "remote", label: "127.0.0.1", state: "connected" });
+    const me = (await laptop.call(joined.id, ["auth", "whoami"], undefined)) as {
+      displayName: string;
+      isOwner: boolean;
+    };
+    expect(me).toMatchObject({ displayName: "Grace", isOwner: false });
+
+    // The laptop restarts: the saved connection still works, pinned as before.
+    const restarted = makeBroker("laptop");
+    expect(restarted.list()).toMatchObject([{ id: joined.id, kind: "remote" }]);
+    const again = (await restarted.call(joined.id, ["auth", "whoami"], undefined)) as {
+      displayName: string;
+    };
+    expect(again.displayName).toBe("Grace");
+    // The invite works once.
+    await expect(laptop.join({ link, displayName: "Eve" })).rejects.toBeTruthy();
+  }, 30_000);
 });
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as net.AddressInfo;
+      server.close(() => resolve(port));
+    });
+  });
+}
