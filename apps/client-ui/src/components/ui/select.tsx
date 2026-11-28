@@ -6,6 +6,8 @@ import { popupSurface } from "./menu";
 export interface SelectOption<V extends string> {
   value: V;
   label: string;
+  /** Shown but not choosable (e.g. Docker when it isn't installed). */
+  disabled?: boolean;
 }
 
 /** A compact select (design: T3 Code). */
@@ -50,7 +52,8 @@ export function Select<V extends string>({
               <BaseSelect.Item
                 key={o.value}
                 value={o.value}
-                className="grid min-h-7 cursor-default grid-cols-[1fr_auto] items-center gap-3 rounded-sm px-2 py-1 text-sm outline-none select-none data-highlighted:bg-accent"
+                disabled={o.disabled}
+                className="grid min-h-7 cursor-default data-disabled:opacity-50 grid-cols-[1fr_auto] items-center gap-3 rounded-sm px-2 py-1 text-sm outline-none select-none data-highlighted:bg-accent"
               >
                 <BaseSelect.ItemText>{o.label}</BaseSelect.ItemText>
                 <BaseSelect.ItemIndicator>

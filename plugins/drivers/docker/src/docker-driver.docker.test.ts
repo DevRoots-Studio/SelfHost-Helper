@@ -100,6 +100,11 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
     for await (const chunk of driver.logs(ctx, handle)) logs.push(chunk.text);
     expect(logs).toContain(`listening on ${port}`);
     expect(await driver.reconcile(ctx)).toContainEqual(handle);
+    const all = await driver.sampleAll(ctx);
+    expect(all.get(ctx.serviceId)).toMatchObject({ status: "running", restarts: 0 });
+    expect(all.get(ctx.serviceId)!.memoryBytes).toBeGreaterThan(0);
+    expect(all.get(ctx.serviceId)!.startedAt).toBeGreaterThan(Date.now() - 300_000);
+    expect((await driver.statuses(ctx)).get(ctx.serviceId)).toBe("running");
 
     await driver.stop(ctx, handle, { graceMs: 2000 });
     expect(["stopped", "crashed"]).toContain(await driver.status(ctx, handle));

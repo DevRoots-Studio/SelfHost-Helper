@@ -35,6 +35,9 @@ export class DockerUnavailableError extends Error {
   readonly code = "DOCKER_UNAVAILABLE";
 }
 
+/** How long to wait for the rest of docker's output after it exits. */
+const EXIT_DRAIN_MS = 1000;
+
 export function createDockerCli(
   binary = "docker",
   env: NodeJS.ProcessEnv = process.env,
@@ -82,12 +85,27 @@ export function createDockerCli(
             : error,
         );
       });
-      child.on("close", (code) => {
+      let settled = false;
+      const finish = (code: number | null) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
+        clearTimeout(drain);
         opts.signal?.removeEventListener("abort", onAbort);
         if (failure) reject(failure);
         else resolve(code ?? -1);
+      };
+      // Normally the output ends with the process. Something docker started (a plugin, a
+      // credential helper) can keep the pipes open though: once docker exits, wait briefly for
+      // the rest of its output, then return rather than hang.
+      let drain: NodeJS.Timeout | undefined;
+      child.on("exit", (code) => {
+        drain = setTimeout(() => {
+          for (const name of ["stdout", "stderr"] as const) child[name].destroy();
+          finish(code);
+        }, EXIT_DRAIN_MS);
       });
+      child.on("close", (code) => finish(code));
     });
 
   return {
