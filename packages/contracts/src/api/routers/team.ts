@@ -127,9 +127,17 @@ export const invitesContract = {
       z.object({
         roleIds: z.array(Id).max(50),
         expiresInHours: z.number().int().min(1).max(720).default(72),
+        /** Where members should connect (host:port), e.g. a Tailscale name; default: this computer. */
+        address: z.string().trim().min(1).max(300).optional(),
       }),
     )
-    .output(InviteSchema.extend({ code: z.string() })),
+    .output(
+      InviteSchema.extend({
+        code: z.string(),
+        /** A `selfhost://join` link carrying the address and pinned key; null without remote access. */
+        link: z.string().nullable(),
+      }),
+    ),
   list: base
     .meta({ access: { kind: "permission", permissions: ["MANAGE_MEMBERS"], scope: "workspace" } })
     .route({ method: "GET", path: "/invites" })
