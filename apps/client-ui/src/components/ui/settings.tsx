@@ -10,14 +10,13 @@ export function SettingsSection({
   description,
   children,
   className,
-}: {
+  ...props
+}: Omit<ComponentProps<"section">, "title"> & {
   title?: ReactNode;
   description?: ReactNode;
-  children: ReactNode;
-  className?: string;
 }) {
   return (
-    <section className={cn("flex flex-col gap-2", className)}>
+    <section className={cn("flex flex-col gap-2 rounded-xl", className)} {...props}>
       {(title || description) && (
         <div className="flex flex-col gap-0.5 px-1">
           {title && <h2 className="text-sm font-semibold">{title}</h2>}

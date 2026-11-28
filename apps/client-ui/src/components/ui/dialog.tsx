@@ -57,6 +57,57 @@ export function Dialog({
   );
 }
 
+/**
+ * A large window-like modal (design: T3 Code settings): no built-in header, the content lays
+ * itself out. Used for Settings and Add app.
+ */
+export function Modal({
+  open,
+  onOpenChange,
+  label,
+  className,
+  children,
+}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  label: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
+      <BaseDialog.Portal>
+        <BaseDialog.Backdrop className={backdrop} />
+        <BaseDialog.Popup
+          aria-label={label}
+          className={cn(
+            popup,
+            "h-[min(44rem,calc(100vh-5rem))] max-w-5xl overflow-hidden bg-background shadow-2xl/40",
+            className,
+          )}
+        >
+          {children}
+        </BaseDialog.Popup>
+      </BaseDialog.Portal>
+    </BaseDialog.Root>
+  );
+}
+
+/** Close button for a Modal. */
+export function ModalClose({ className }: { className?: string }) {
+  return (
+    <BaseDialog.Close
+      render={<Button variant="ghost-muted" size="icon-sm" className={className} />}
+    >
+      <XIcon />
+      <span className="sr-only">Close</span>
+    </BaseDialog.Close>
+  );
+}
+
+/** Title for a Modal (for screen readers and the header). */
+export const ModalTitle = BaseDialog.Title;
+
 /** Ask before something that can't be undone. */
 export function ConfirmDialog({
   open,
