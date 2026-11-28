@@ -1,6 +1,7 @@
 /** Pipe / unix-socket HTTP transport and the local daemon client (ADR-0010). */
 import http from "node:http";
 import os from "node:os";
+import { Readable } from "node:stream";
 import { localDaemonPipePath } from "@selfhost/contracts";
 import {
   createDaemonClient,
@@ -19,7 +20,7 @@ export function defaultLocalPipePath(): string {
 
 /**
  * A `fetch` that sends HTTP over a named pipe (Windows) or unix socket.
- * Buffers request and response bodies — fine for RPC calls; streams use WebSockets.
+ * Buffers the request body; streams the response (so event streams work over the pipe).
  */
 export function createPipeFetch(socketPath: string): typeof globalThis.fetch {
   return async (input, init) => {
@@ -33,24 +34,21 @@ export function createPipeFetch(socketPath: string): typeof globalThis.fetch {
       const req = http.request(
         { socketPath, method: request.method, path: url.pathname + url.search, headers },
         (res) => {
-          const chunks: Buffer[] = [];
-          res.on("data", (chunk: Buffer) => chunks.push(chunk));
-          res.on("error", reject);
-          res.on("end", () => {
-            const responseHeaders = new Headers();
-            for (const [key, value] of Object.entries(res.headers)) {
-              if (Array.isArray(value)) value.forEach((v) => responseHeaders.append(key, v));
-              else if (value !== undefined) responseHeaders.set(key, value);
-            }
-            const status = res.statusCode ?? 500;
-            const noBody = status === 204 || status === 304;
-            resolve(
-              new Response(noBody ? null : Buffer.concat(chunks), {
-                status,
-                headers: responseHeaders,
-              }),
-            );
-          });
+          const responseHeaders = new Headers();
+          for (const [key, value] of Object.entries(res.headers)) {
+            if (Array.isArray(value)) value.forEach((v) => responseHeaders.append(key, v));
+            else if (value !== undefined) responseHeaders.set(key, value);
+          }
+          const status = res.statusCode ?? 500;
+          const noBody = status === 204 || status === 304;
+          if (noBody) res.resume();
+          // Streamed, not buffered: server-sent events arrive as they are written.
+          resolve(
+            new Response(noBody ? null : (Readable.toWeb(res) as ReadableStream<Uint8Array>), {
+              status,
+              headers: responseHeaders,
+            }),
+          );
         },
       );
       req.on("error", reject);
