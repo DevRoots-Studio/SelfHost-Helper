@@ -8,12 +8,19 @@ import type { PermissionName } from "../permissions/permissions.js";
  *   (ADR-0010). Never reachable remotely.
  * - `authenticated`: any paired device of a workspace member.
  * - `permission`: requires all listed permissions; `scope: "project"` applies per-project overrides.
+ *   `allowLocal` also lets unsigned callers on the local pipe through — only for read-only facts
+ *   the daemon's OS user could read from its data folder anyway.
  */
 export type Access =
   | { kind: "public" }
   | { kind: "local" }
   | { kind: "authenticated" }
-  | { kind: "permission"; permissions: readonly PermissionName[]; scope: "workspace" | "project" };
+  | {
+      kind: "permission";
+      permissions: readonly PermissionName[];
+      scope: "workspace" | "project";
+      allowLocal?: boolean;
+    };
 
 export interface ProcedureMeta {
   access?: Access;

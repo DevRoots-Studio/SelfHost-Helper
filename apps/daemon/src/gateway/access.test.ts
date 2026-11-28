@@ -74,6 +74,17 @@ describe("authorize", () => {
     });
   });
 
+  it("lets unsigned local callers through only where a rule allows it", async () => {
+    const facts: Access = { ...needsMembers, allowLocal: true };
+    expect(await authorize(facts, ctx(undefined, "local"), viewer)).toBeUndefined();
+    expect(await codeOf(authorize(facts, ctx(undefined, "network"), viewer))).toBe("UNAUTHORIZED");
+    expect(await codeOf(authorize(needsMembers, ctx(undefined, "local"), viewer))).toBe(
+      "UNAUTHORIZED",
+    );
+    // A token is still checked when one is sent, even locally.
+    expect(await codeOf(authorize(facts, ctx("Bearer good", "local"), viewer))).toBe("FORBIDDEN");
+  });
+
   it("requires every listed permission", async () => {
     expect(await codeOf(authorize(needsMembers, ctx("Bearer good"), viewer))).toBe("FORBIDDEN");
     const manager = authWith(Permission.VIEW_WORKSPACE | Permission.MANAGE_MEMBERS);
