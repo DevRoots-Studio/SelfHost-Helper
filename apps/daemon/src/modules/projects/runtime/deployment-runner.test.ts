@@ -146,6 +146,8 @@ describe("DeploymentRunner on the job queue", () => {
       logsDir: path.join(dir, ".logs"),
       processStates: async () => new Map(),
       startTimeoutMs: 2000,
+      // Workers count as running once they stay up this long; the default 3 s only slows tests.
+      settleMs: 200,
     });
     runner.registerJobs();
     return { jobs, runner };
