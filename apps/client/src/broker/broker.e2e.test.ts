@@ -116,6 +116,24 @@ describe("broker with a real local daemon", () => {
     expect(me).toMatchObject({ displayName: "Ada", isOwner: true });
   });
 
+  it("keeps the event stream open across a daemon restart, until the window lets go", async () => {
+    const broker = makeBroker();
+    const { id } = await broker.claimLocal({ displayName: "Ada" });
+    const window = new AbortController();
+    const stream = broker.events(id, window.signal);
+
+    expect((await stream.next()).value).toMatchObject({ type: "stream.connected" });
+    await stopDaemon();
+    await startDaemon();
+    // Reopened on its own, with a fresh token (the restarted daemon forgot the old one).
+    expect((await stream.next()).value).toMatchObject({ type: "stream.connected" });
+    expect(broker.list().find((c) => c.id === id)?.state).toBe("connected");
+
+    const ended = stream.next();
+    window.abort();
+    expect(await ended).toMatchObject({ done: true });
+  }, 40_000);
+
   it("survives a client restart and a daemon restart", async () => {
     const first = makeBroker();
     const { id } = await first.claimLocal({ displayName: "Ada" });

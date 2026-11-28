@@ -4,6 +4,7 @@ import type {
   Connection,
   ConnectionState,
   DaemonClient,
+  LiveEvent,
   LocalDaemonStatus,
 } from "@selfhost/client-sdk";
 import { inviteLinkUrl, parseInviteLink } from "@selfhost/contracts";
@@ -41,6 +42,19 @@ const errorCode = (error: unknown): string | undefined => {
   const code = typeof e?.code === "string" ? e.code : e?.cause?.code;
   return typeof code === "string" ? code : undefined;
 };
+
+/** Wait `ms`, or less if `signal` aborts first. */
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done, { once: true });
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    }
+  });
+}
 
 const isNetworkError = (error: unknown): boolean => NETWORK_CODES.has(errorCode(error) ?? "");
 
@@ -232,6 +246,45 @@ export class Broker {
         throw new ORPCError("SERVICE_UNAVAILABLE", { message: "The daemon is not reachable" });
       }
       throw error;
+    }
+  }
+
+  /**
+   * The connection's live events, for as long as `signal` is open (ADR-0023). The daemon ends its
+   * stream when the access token expires and drops it when it restarts, so this reopens it,
+   * waiting longer after each failure (up to 30 s). `stream.connected` marks every (re)open.
+   */
+  async *events(connectionId: string, signal: AbortSignal): AsyncGenerator<LiveEvent> {
+    let delay = 1000;
+    while (!signal.aborted) {
+      const session = this.#sessions.get(connectionId);
+      if (!session) {
+        if (this.deps.vault.list().some((c) => c.id === connectionId)) {
+          throw new ORPCError("UNAUTHORIZED", { message: "This device must be paired again" });
+        }
+        throw new ORPCError("NOT_FOUND", { message: "Unknown connection" });
+      }
+      try {
+        const stream = await session.call((client) =>
+          client.events.stream(undefined, { signal }),
+        );
+        this.#states.set(connectionId, "connected");
+        delay = 1000;
+        yield { type: "stream.connected", at: Date.now() };
+        for await (const event of stream) yield event;
+        // Ended by the daemon (token expired): reopen with a fresh one, without spinning.
+        await sleep(250, signal);
+      } catch (error) {
+        if (signal.aborted) return;
+        if (error instanceof SessionRevokedError) {
+          this.#states.set(connectionId, "unauthorized");
+          this.#sessions.delete(connectionId);
+          throw new ORPCError("UNAUTHORIZED", { message: error.message });
+        }
+        if (isNetworkError(error)) this.#states.set(connectionId, "unreachable");
+        await sleep(delay, signal);
+        delay = Math.min(delay * 2, 30_000);
+      }
     }
   }
 
