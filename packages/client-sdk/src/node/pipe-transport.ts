@@ -1,13 +1,13 @@
 /** Pipe / unix-socket HTTP transport and the local daemon client (ADR-0010). */
 import http from "node:http";
 import os from "node:os";
-import { Readable } from "node:stream";
 import { localDaemonPipePath } from "@selfhost/contracts";
 import {
   createDaemonClient,
   type DaemonClient,
   type DaemonClientOptions,
 } from "../daemon/client.js";
+import { createNodeFetch } from "./node-fetch.js";
 
 /** The local daemon's default pipe/socket on this machine (ADR-0010). */
 export function defaultLocalPipePath(): string {
@@ -18,44 +18,9 @@ export function defaultLocalPipePath(): string {
   });
 }
 
-/**
- * A `fetch` that sends HTTP over a named pipe (Windows) or unix socket.
- * Buffers the request body; streams the response (so event streams work over the pipe).
- */
+/** A `fetch` that sends HTTP over a named pipe (Windows) or unix socket. */
 export function createPipeFetch(socketPath: string): typeof globalThis.fetch {
-  return async (input, init) => {
-    const request = new Request(input, init);
-    const url = new URL(request.url);
-    const body = request.body ? Buffer.from(await request.arrayBuffer()) : undefined;
-    const headers = Object.fromEntries(request.headers.entries());
-    if (body) headers["content-length"] = String(body.length);
-
-    return await new Promise<Response>((resolve, reject) => {
-      const req = http.request(
-        { socketPath, method: request.method, path: url.pathname + url.search, headers },
-        (res) => {
-          const responseHeaders = new Headers();
-          for (const [key, value] of Object.entries(res.headers)) {
-            if (Array.isArray(value)) value.forEach((v) => responseHeaders.append(key, v));
-            else if (value !== undefined) responseHeaders.set(key, value);
-          }
-          const status = res.statusCode ?? 500;
-          const noBody = status === 204 || status === 304;
-          if (noBody) res.resume();
-          // Streamed, not buffered: server-sent events arrive as they are written.
-          resolve(
-            new Response(noBody ? null : (Readable.toWeb(res) as ReadableStream<Uint8Array>), {
-              status,
-              headers: responseHeaders,
-            }),
-          );
-        },
-      );
-      req.on("error", reject);
-      request.signal.addEventListener("abort", () => req.destroy(request.signal.reason as Error));
-      req.end(body);
-    });
-  };
+  return createNodeFetch(http.request, () => ({ socketPath }));
 }
 
 /** Typed client for the daemon on this machine, over its local pipe/socket. */
