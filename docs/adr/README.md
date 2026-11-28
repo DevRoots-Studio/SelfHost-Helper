@@ -47,3 +47,4 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0032](0032-daemon-packaging-and-integrity.md) | Daemon shipped as a compiled folder with a signed integrity manifest | Accepted |
 | [0033](0033-sample-apps-distribution.md) | Sample apps live in the monorepo and ship as standalone archives | Accepted |
 | [0034](0034-push-to-deploy.md) | Push-to-deploy via `git ls-remote` polling, with optional webhooks | Accepted |
+| [0035](0035-client-ui-foundation.md) | Client UI foundation: Base UI, T3 Code–style design, Effect atoms, React Compiler | Accepted |

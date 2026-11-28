@@ -12,7 +12,7 @@ server functions) are not needed: the daemon is the backend, and the client has 
 
 - **Shell:** Electron (keeps v0 know-how: tray, frameless window, updater).
 - **UI:** TanStack Start built in **SPA mode** (static output), using TanStack Router (file-based, type-safe routes) and
-  TanStack Query for server state. Loaded in the renderer through a custom `app://` protocol, not `file://`.
+  TanStack Query for server state (superseded by Effect atoms, ADR-0035). Loaded in the renderer through a custom `app://` protocol, not `file://`.
 - **Styling:** Tailwind CSS v4 + Radix-based components (shadcn-style) in `packages/ui`.
 - **Heavy widgets:** Monaco (editor), xterm.js (terminal) — kept from v0.
 - **Security posture:** `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, strict CSP, a minimal typed
