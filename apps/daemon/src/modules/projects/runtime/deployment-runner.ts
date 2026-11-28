@@ -9,7 +9,14 @@ import {
   type ServiceRow,
   type Store,
 } from "@selfhost/db";
-import type { Driver, DriverContext, RestartPolicy } from "@selfhost/plugin-sdk";
+import type {
+  Driver,
+  DriverContext,
+  DriverId,
+  ResourceLimits,
+  RestartPolicy,
+  RunHandle,
+} from "@selfhost/plugin-sdk";
 import { LogWriter, type ProcessState } from "@selfhost/supervisor-protocol";
 import type { EventBus } from "../../../core/events/event-bus.js";
 import { JobInterruptedError, type JobQueue } from "../../../core/jobs/job-queue.js";
@@ -34,7 +41,13 @@ export const DEPLOY_JOB = "deployment.run";
 
 export interface RunnerOptions {
   store: Store;
-  driver: Driver;
+  /** The drivers apps can run with (ADR-0012); a service names its own. */
+  drivers: Partial<Record<DriverId, Driver>>;
+  /**
+   * Why a driver can't run apps on this computer right now (e.g. "Docker isn't running"), checked
+   * before each deployment; undefined when it can.
+   */
+  driverProblem?: (id: DriverId) => Promise<string | undefined>;
   secrets: SecretBox;
   jobs: JobQueue;
   events?: EventBus;
@@ -62,10 +75,84 @@ export class DeploymentRunner {
   readonly #q: ProjectQueries;
   /** service id → project id, for events. */
   readonly #projectOf = new Map<string, string>();
+  /** service id → the copy of its app's output into its log files (Docker), to stop it. */
+  readonly #followers = new Map<string, AbortController>();
 
   constructor(opts: RunnerOptions) {
-    this.#o = { now: Date.now, startTimeoutMs: 60_000, events: undefined, ...opts };
+    this.#o = {
+      now: Date.now,
+      startTimeoutMs: 60_000,
+      events: undefined,
+      driverProblem: async () => undefined,
+      ...opts,
+    };
     this.#q = projectQueries(opts.store.t);
+  }
+
+  /** The driver a service runs with, if this daemon has it. */
+  driverOf(service: Pick<ServiceRow, "driver">): Driver | undefined {
+    return this.#o.drivers[service.driver as DriverId];
+  }
+
+  /** Why apps can't run with a driver on this computer right now; undefined when they can. */
+  async driverProblem(id: string): Promise<string | undefined> {
+    const driver = this.#o.drivers[id as DriverId];
+    if (!driver) return `Running apps with ${id} isn't supported yet`;
+    return this.#o.driverProblem(driver.id);
+  }
+
+  /** The driver for a deployment, or a reason fit for the user why it can't run here. */
+  async #usableDriver(service: ServiceRow): Promise<Driver> {
+    const driver = this.driverOf(service);
+    if (!driver) {
+      throw new DeployError(`Running apps with ${service.driver} isn't supported yet`);
+    }
+    const problem = await this.#o.driverProblem(driver.id);
+    if (problem) throw new DeployError(problem);
+    return driver;
+  }
+
+  /** Copy a Docker app's output into its log files until it stops (or is replaced). */
+  #follow(service: ServiceRow, driver: Driver, handle: RunHandle, deploymentId: string) {
+    if (!driver.followLogs) return;
+    this.#unfollow(service.id);
+    const controller = new AbortController();
+    this.#followers.set(service.id, controller);
+    const log = new LogWriter(this.logDir(service.id), { deploymentId });
+    const ctx = this.#context(service, deploymentId, {}, controller.signal);
+    void (async () => {
+      try {
+        for await (const chunk of driver.followLogs!(ctx, handle, this.#o.now())) {
+          log.line(chunk.stream, chunk.text);
+        }
+      } catch {
+        // The engine went away; reconcile picks the app up again.
+      } finally {
+        log.flush();
+        if (this.#followers.get(service.id) === controller) this.#followers.delete(service.id);
+      }
+    })();
+  }
+
+  #unfollow(serviceId: string): void {
+    this.#followers.get(serviceId)?.abort();
+    this.#followers.delete(serviceId);
+  }
+
+  /** Stop following every app's output (daemon shutdown). */
+  shutdown(): void {
+    for (const id of [...this.#followers.keys()]) this.#unfollow(id);
+  }
+
+  /** CPU and memory caps for the service, when its driver can enforce them (ADR-0030). */
+  #limits(service: ServiceRow, driver: Driver): ResourceLimits | undefined {
+    if (!driver.supportsLimits || !service.limits) return undefined;
+    const { cpus, memoryMb } = service.limits;
+    if (cpus === null && memoryMb === null) return undefined;
+    return {
+      ...(cpus !== null && { cpus }),
+      ...(memoryMb !== null && { memoryBytes: memoryMb * 1024 * 1024 }),
+    };
   }
 
   /** Register the deployment job with the queue (before the queue starts). */
@@ -148,16 +235,18 @@ export class DeploymentRunner {
     return deployment;
   }
 
-  /** Stop a service's app (and any deployment in progress). */
-  async stop(service: ServiceRow): Promise<void> {
+  /**
+   * Stop a service's app (and any deployment in progress). `driver` overrides the service's own,
+   * e.g. to stop the app where it ran before the user switched it to Docker.
+   */
+  async stop(service: ServiceRow, opts: { driver?: string } = {}): Promise<void> {
     await this.#cancel(service.id);
+    this.#unfollow(service.id);
     const log = new LogWriter(this.logDir(service.id));
-    await this.#o.driver.stop(
+    const driver = this.driverOf({ driver: opts.driver ?? service.driver });
+    await driver?.stop(
       this.#context(service, "", {}, new AbortController().signal),
-      {
-        driver: "native",
-        ref: service.id,
-      },
+      driver.handle(service.id),
       { graceMs: STOP_GRACE_MS },
     );
     const live = await this.#o.store.run((db) =>
@@ -174,18 +263,52 @@ export class DeploymentRunner {
     await this.#o.jobs.settled(serviceId, DEPLOY_JOB);
   }
 
-  /** Live status of each service's app, from the supervisor. */
-  async statuses(): Promise<Map<string, RuntimeStatus> | undefined> {
-    const states = await this.#o.processStates();
-    if (!states) return undefined;
-    const map = new Map<string, RuntimeStatus>();
-    for (const [id, p] of states) {
-      map.set(id, p.state === "exited" ? "stopped" : p.state === "crashed" ? "crashed" : p.state);
-    }
+  /**
+   * Live status of each service's app: native apps from the supervisor (without starting it),
+   * others from their driver. Undefined when the supervisor can't be reached.
+   */
+  async statuses(workspaceId: string): Promise<Map<string, RuntimeStatus> | undefined> {
+    const known = await this.#statusMap(workspaceId);
+    if (!known) return undefined;
+    const map = known.map;
     for (const id of await this.#o.jobs.openKeys(DEPLOY_JOB)) {
       if (!map.has(id)) map.set(id, "starting");
     }
     return map;
+  }
+
+  /**
+   * Status of every app, by service id, and the drivers that couldn't say (their apps' status is
+   * unknown). Undefined when the supervisor can't be reached.
+   */
+  async #statusMap(
+    workspaceId: string,
+  ): Promise<{ map: Map<string, RuntimeStatus>; unknown: Set<string> } | undefined> {
+    const states = await this.#o.processStates();
+    if (!states) return undefined;
+    // An app counts only under the driver its service uses now: a leftover container of an app
+    // switched back to native doesn't decide its status.
+    const services = await this.#o.store.run((db) => this.#q.listServices(db, workspaceId));
+    const driverOf = new Map(services.map((s) => [s.id, s.driver]));
+    const map = new Map<string, RuntimeStatus>();
+    for (const [id, p] of states) {
+      if ((driverOf.get(id) ?? "native") !== "native") continue;
+      map.set(id, p.state === "exited" ? "stopped" : p.state === "crashed" ? "crashed" : p.state);
+    }
+    const unknown = new Set<string>();
+    for (const driver of Object.values(this.#o.drivers)) {
+      if (!driver || driver.id === "native" || !driver.statuses) continue;
+      if (!services.some((s) => s.driver === driver.id)) continue; // don't ask Docker for nothing
+      try {
+        const signal = AbortSignal.timeout(10_000);
+        for (const [id, status] of await driver.statuses({ workspaceId, signal })) {
+          if (driverOf.get(id) === driver.id) map.set(id, status);
+        }
+      } catch {
+        unknown.add(driver.id);
+      }
+    }
+    return { map, unknown };
   }
 
   /** The supervisor reported a process change: publish it, and record crashes. */
@@ -227,7 +350,7 @@ export class DeploymentRunner {
     await this.#startCrashed(workspaceId, new Set(live.map((d) => d.serviceId)));
     if (live.length === 0) return; // nothing to check: don't start the supervisor for nothing
     const resuming = await this.#o.jobs.openKeys(DEPLOY_JOB);
-    const states = await this.#o.processStates();
+    const known = await this.#statusMap(workspaceId);
     for (const d of live) {
       if (d.state !== "running") {
         if (resuming.has(d.serviceId)) continue;
@@ -237,9 +360,16 @@ export class DeploymentRunner {
         });
         continue;
       }
-      const p = states?.get(d.serviceId);
-      if (!states || (p && p.state !== "exited" && p.state !== "crashed")) continue;
+      if (!known) continue; // the supervisor can't say: leave things as they are
       const service = await store.run((db) => this.#q.getService(db, workspaceId, d.serviceId));
+      if (service && known.unknown.has(service.driver)) continue; // e.g. Docker isn't up yet
+      const status = known.map.get(d.serviceId);
+      if (status && status !== "stopped" && status !== "crashed") {
+        // Still running (e.g. a container outlived the daemon): keep copying its output.
+        const driver = service && this.driverOf(service);
+        if (service && driver) this.#follow(service, driver, driver.handle(service.id), d.id);
+        continue;
+      }
       if (service?.autoStart) {
         await this.#setState(d, "superseded", { finishedAt: this.#o.now() });
         await this.deploy(service, { trigger: "autostart", userId: null });
@@ -322,7 +452,7 @@ export class DeploymentRunner {
   ): Promise<void> {
     this.#projectOf.set(service.id, service.projectId);
     const log = new LogWriter(this.logDir(service.id), { deploymentId: deployment.id });
-    const { driver, store } = this.#o;
+    const { store } = this.#o;
     const plan = deployment.plan;
     try {
       log.system(
@@ -348,15 +478,19 @@ export class DeploymentRunner {
         throw new DeployError(`The project folder is gone: ${service.source.path}`);
       }
       const ctx = this.#context(service, deployment.id, env, signal, log);
+      const driver = await this.#usableDriver(service);
+      if (driver.id !== "native")
+        log.system(`Runs in ${driver.id === "docker" ? "Docker" : driver.id}`);
 
       await this.#setState(deployment, "building", { startedAt: this.#o.now() });
       const artifact = await driver.prepare(ctx, plan);
       if (signal.aborted) throw new CancelledError();
 
       // Swap: stop the previous app only now that the new build succeeded.
-      await this.#retirePrevious(service, deployment, ctx);
+      await this.#retirePrevious(service, deployment, ctx, driver);
       await this.#setState(deployment, "starting");
-      const handle = await driver.start(ctx, artifact);
+      const handle = await driver.start(ctx, artifact, this.#limits(service, driver));
+      this.#follow(service, driver, handle, deployment.id);
       const servesPort = plan.staticOutput !== undefined || plan.ports.length > 0;
       const outcome = await waitUntilReady({
         port: servesPort && service.port !== null ? service.port : undefined,
@@ -369,6 +503,7 @@ export class DeploymentRunner {
       });
       if (outcome === "cancelled") throw new CancelledError();
       if (outcome !== "ready") {
+        this.#unfollow(service.id);
         await driver.stop(ctx, handle, { graceMs: 2000 }).catch(() => {});
         throw new DeployError(
           outcome === "exited"
@@ -404,16 +539,18 @@ export class DeploymentRunner {
     }
   }
 
-  async #retirePrevious(service: ServiceRow, current: DeploymentRow, ctx: DriverContext) {
-    const states = await this.#o.processStates();
-    const process = states?.get(service.id);
-    if (process && process.state !== "exited" && process.state !== "crashed") {
-      ctx.log("Stopping the previous version");
-      await this.#o.driver.stop(
-        ctx,
-        { driver: "native", ref: service.id },
-        { graceMs: STOP_GRACE_MS },
-      );
+  async #retirePrevious(
+    service: ServiceRow,
+    current: DeploymentRow,
+    ctx: DriverContext,
+    driver: Driver,
+  ) {
+    const handle = driver.handle(service.id);
+    const status = await driver.status(ctx, handle).catch(() => "unknown" as const);
+    if (status !== "stopped" && status !== "crashed") {
+      if (status !== "unknown") ctx.log("Stopping the previous version");
+      this.#unfollow(service.id);
+      await driver.stop(ctx, handle, { graceMs: STOP_GRACE_MS });
     }
     const live = await this.#o.store.run((db) =>
       this.#q.deploymentsInState(db, service.workspaceId, ["running", "crashed"]),

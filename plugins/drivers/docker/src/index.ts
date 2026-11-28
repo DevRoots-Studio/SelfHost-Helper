@@ -19,4 +19,4 @@ export {
   type CliResult,
   type DockerCli,
 } from "./cli/docker-cli.js";
-export { parseLogLine, parseSize, parseState, parseStats } from "./cli/parse.js";
+export { parseLogLine, parsePsLine, parseSize, parseState, parseStats } from "./cli/parse.js";

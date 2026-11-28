@@ -8,15 +8,20 @@ import {
   type OnApplicationShutdown,
 } from "@nestjs/common";
 import { identityQueries, type Store } from "@selfhost/db";
+import { DockerDriver, createDockerCli } from "@selfhost/driver-docker";
 import { NativeDriver, definedEnv } from "@selfhost/driver-native";
 import { DAEMON_CONFIG, type DaemonConfig } from "../../core/config.js";
 import { EventBus } from "../../core/events/event-bus.js";
 import { JobQueue } from "../../core/jobs/job-queue.js";
 import { STORE } from "../../database/database.module.js";
+import { findExecutable } from "../../core/tools/find-executable.js";
 import { NodeRuntimeProvider } from "../toolchain/runtimes/node-runtime.js";
+import { ToolchainModule } from "../toolchain/toolchain.module.js";
+import { ToolchainService } from "../toolchain/toolchain.service.js";
 import { ProjectsController, ServicesController } from "./controllers/index.js";
 import { ProjectsService } from "./projects.service.js";
 import { DeploymentRunner } from "./runtime/deployment-runner.js";
+import { currentDriverProblem } from "./runtime/driver-problems.js";
 import { ServiceRemovals } from "./runtime/service-removals.js";
 import { SupervisorLink, bundledSupervisor } from "./runtime/supervisor-link.js";
 import { SecretBox } from "../../core/secrets/secret-box.js";
@@ -55,12 +60,15 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
   }
 
   async onApplicationShutdown(): Promise<void> {
-    // Apps keep running under the supervisor while the daemon is away (ADR-0013).
+    // Apps keep running under the supervisor, and containers in Docker, while the daemon is away
+    // (ADR-0013); only copying their output stops.
+    this.runner.shutdown();
     await this.link.close();
   }
 }
 
 @Module({
+  imports: [ToolchainModule],
   providers: [
     {
       provide: SupervisorLink,
@@ -89,6 +97,7 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
         NodeRuntimeProvider,
         JobQueue,
         EventBus,
+        ToolchainService,
       ],
       useFactory: (
         config: DaemonConfig,
@@ -98,15 +107,21 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
         runtimes: NodeRuntimeProvider,
         jobs: JobQueue,
         events: EventBus,
+        toolchain: ToolchainService,
       ) => {
-        const driver = new NativeDriver({
+        const native = new NativeDriver({
           supervisor: () => link.get(),
           runtimes,
           baseEnv: appBaseEnv(),
         });
+        // Also outside a reduced PATH (10-toolchain); plain "docker" when not found yet.
+        const docker = new DockerDriver({
+          cli: createDockerCli(findExecutable("docker") ?? "docker"),
+        });
         return new DeploymentRunner({
           store,
-          driver,
+          drivers: { native, docker },
+          driverProblem: (id) => currentDriverProblem(id, toolchain),
           secrets,
           jobs,
           events,

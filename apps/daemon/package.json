@@ -25,6 +25,7 @@
     "@selfhost/detector-node": "workspace:*",
     "@selfhost/detector-static": "workspace:*",
     "@selfhost/domain": "workspace:*",
+    "@selfhost/driver-docker": "workspace:*",
     "@selfhost/driver-native": "workspace:*",
     "@selfhost/plugin-sdk": "workspace:*",
     "@selfhost/supervisor": "workspace:*",

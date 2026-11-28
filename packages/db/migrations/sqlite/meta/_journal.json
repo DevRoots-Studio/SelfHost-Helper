@@ -29,6 +29,13 @@
       "when": 1795868180552,
       "tag": "0003_milky_retro_girl",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795877862907,
+      "tag": "0004_chunky_earthquake",
+      "breakpoints": true
     }
   ]
 }

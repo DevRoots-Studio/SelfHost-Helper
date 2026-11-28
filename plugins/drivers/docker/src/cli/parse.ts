@@ -72,3 +72,23 @@ export function parseLogLine(line: string, stream: "stdout" | "stderr"): LogChun
   if (Number.isNaN(ts)) return line ? { ts: Date.now(), stream, text: line } : undefined;
   return { ts, stream, text: line.slice(space + 1) };
 }
+
+/** `<service id>\t<state>\t<status>` from `docker ps --format`, e.g. `svc\texited\tExited (1) 2 minutes ago`. */
+export function parsePsLine(
+  line: string,
+): { serviceId: string; status: RuntimeStatus } | undefined {
+  const [serviceId, state, status = ""] = line.trim().split("\t");
+  if (!serviceId || !state) return undefined;
+  const exitCode = Number(/Exited \((-?\d+)\)/.exec(status)?.[1] ?? 0);
+  const unhealthy = /\(unhealthy\)/.test(status);
+  return {
+    serviceId,
+    status: parseState(
+      JSON.stringify({
+        Status: state,
+        ExitCode: exitCode,
+        ...(unhealthy && { Health: { Status: "unhealthy" } }),
+      }),
+    ),
+  };
+}

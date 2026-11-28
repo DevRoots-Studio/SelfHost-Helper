@@ -57,6 +57,9 @@ function fakeDriver() {
     async status() {
       return running ? "running" : "stopped";
     },
+    handle(serviceId: string) {
+      return { driver: "native" as const, ref: serviceId };
+    },
   } as Partial<Driver> & { prepares: number };
   return {
     driver: driver as unknown as Driver & { prepares: number },
@@ -93,6 +96,7 @@ describe("DeploymentRunner on the job queue", () => {
       source: { type: "localPath", path: dir },
       plan,
       restartPolicy: "never",
+      limits: null,
       autoStart: false,
       port: null,
       createdAt: 0,
@@ -122,12 +126,20 @@ describe("DeploymentRunner on the job queue", () => {
   });
 
   /** One "daemon": a queue and a runner sharing the test database. */
-  function daemon(driver: Driver, events?: EventBus) {
+  function daemon(
+    driver: Driver,
+    events?: EventBus,
+    extra: {
+      drivers?: Partial<Record<string, Driver>>;
+      driverProblem?: () => Promise<string | undefined>;
+    } = {},
+  ) {
     const jobs = new JobQueue({ store, pollMs: 20, ...(events && { events }) });
     queues.push(jobs);
     const runner = new DeploymentRunner({
       store,
-      driver,
+      drivers: { native: driver, ...extra.drivers },
+      ...(extra.driverProblem && { driverProblem: extra.driverProblem }),
       jobs,
       ...(events && { events }),
       secrets: new SecretBox(crypto.randomBytes(32)),
@@ -226,6 +238,92 @@ describe("DeploymentRunner on the job queue", () => {
     expect(states).toEqual(
       expect.arrayContaining(["#1:queued", "#1:building", "#1:superseded", "#2:running"]),
     );
-    expect(await runner.statuses()).toEqual(new Map());
+    expect(await runner.statuses("ws")).toEqual(new Map());
+  });
+  /** A container driver that records its limits and streams two lines of output. */
+  function fakeDocker() {
+    let running = false;
+    const started: unknown[] = [];
+    const driver = {
+      id: "docker",
+      supportsLimits: true,
+      async prepare() {
+        return { driver: "docker", ref: "img" };
+      },
+      async start(_ctx: unknown, _artifact: unknown, limits: unknown) {
+        started.push(limits);
+        running = true;
+        return { driver: "docker" as const, ref: "selfhost-svc" };
+      },
+      async stop() {
+        running = false;
+      },
+      async status() {
+        return running ? "running" : "stopped";
+      },
+      handle: () => ({ driver: "docker" as const, ref: "selfhost-svc" }),
+      async statuses() {
+        // A leftover container of another service that runs natively must not count.
+        return new Map([
+          ["svc", running ? "running" : "stopped"],
+          ["other", "running"],
+        ]);
+      },
+      async *followLogs() {
+        yield { ts: 1, stream: "stdout" as const, text: "hello from the container" };
+        yield { ts: 2, stream: "stderr" as const, text: "a warning" };
+      },
+    };
+    return { driver: driver as unknown as Driver, started };
+  }
+
+  async function useDocker(limits: ServiceRow["limits"]) {
+    await store.run((db) =>
+      projectQueries(store.t).updateService(db, "ws", "svc", { driver: "docker", limits }),
+    );
+    return { ...service, driver: "docker", limits };
+  }
+
+  const logText = () => {
+    const logs = path.join(dir, ".logs", "svc");
+    return fs
+      .readdirSync(logs)
+      .map((f) => fs.readFileSync(path.join(logs, f), "utf8"))
+      .join("");
+  };
+
+  it("runs a Docker app with its limits, copies its output and reports its status", async () => {
+    const docker = fakeDocker();
+    const { jobs, runner } = daemon(fakeDriver().driver, undefined, {
+      drivers: { docker: docker.driver },
+    });
+    await jobs.start();
+    const svc = await useDocker({ cpus: 0.5, memoryMb: 128 });
+    const d = await runner.deploy(svc, { trigger: "manual", userId: null });
+    await until(async () => (await deployment(d.id)).state === "running");
+    expect(docker.started).toEqual([{ cpus: 0.5, memoryBytes: 128 * 1024 * 1024 }]);
+    await until(async () => logText().includes("a warning"));
+    expect(logText()).toContain("hello from the container");
+    expect(logText()).toContain("Runs in Docker");
+    expect(await runner.statuses("ws")).toEqual(new Map([["svc", "running"]]));
+
+    await runner.stop(svc);
+    expect(await runner.statuses("ws")).toEqual(new Map([["svc", "stopped"]]));
+  });
+
+  it("fails a deployment in plain words when Docker can't be used", async () => {
+    const docker = fakeDocker();
+    const { jobs, runner } = daemon(fakeDriver().driver, undefined, {
+      drivers: { docker: docker.driver },
+      driverProblem: async () => "Docker isn't running. Start Docker, then deploy again.",
+    });
+    await jobs.start();
+    const svc = await useDocker(null);
+    const d = await runner.deploy(svc, { trigger: "manual", userId: null });
+    await until(async () => (await deployment(d.id)).state === "failed");
+    expect((await deployment(d.id)).error).toBe(
+      "Docker isn't running. Start Docker, then deploy again.",
+    );
+    expect(docker.started).toEqual([]);
   });
 });

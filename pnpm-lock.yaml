@@ -421,6 +421,9 @@ importers:
       '@selfhost/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@selfhost/driver-docker':
+        specifier: workspace:*
+        version: link:../../plugins/drivers/docker
       '@selfhost/driver-native':
         specifier: workspace:*
         version: link:../../plugins/drivers/native
