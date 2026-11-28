@@ -32,7 +32,7 @@ import type { EventBus } from "../../core/events/event-bus.js";
 import type { DeploymentRunner } from "./runtime/deployment-runner.js";
 import { allocatePort } from "./runtime/ports.js";
 import type { ServiceRemovals } from "./runtime/service-removals.js";
-import type { SecretBox } from "./settings/secret-box.js";
+import type { SecretBox } from "../../core/secrets/secret-box.js";
 
 const notFound = (what: string) => new ORPCError("NOT_FOUND", { message: `${what} not found` });
 const MASK = "••••••";

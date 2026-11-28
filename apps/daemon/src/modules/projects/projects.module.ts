@@ -19,7 +19,7 @@ import { ProjectsService } from "./projects.service.js";
 import { DeploymentRunner } from "./runtime/deployment-runner.js";
 import { ServiceRemovals } from "./runtime/service-removals.js";
 import { SupervisorLink, bundledSupervisor } from "./runtime/supervisor-link.js";
-import { SecretBox } from "./settings/secret-box.js";
+import { SecretBox } from "../../core/secrets/secret-box.js";
 
 /** Apps (and console commands) run with the daemon's environment minus its own settings. */
 export function appBaseEnv(): Record<string, string> {

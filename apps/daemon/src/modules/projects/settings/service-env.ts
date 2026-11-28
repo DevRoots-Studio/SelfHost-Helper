@@ -1,6 +1,6 @@
 import type { Plan } from "@selfhost/contracts";
 import type { EnvVarRow } from "@selfhost/db";
-import type { SecretBox } from "./secret-box.js";
+import type { SecretBox } from "../../../core/secrets/secret-box.js";
 
 /**
  * The environment an app starts with: plan defaults, then the user's settings (secrets
