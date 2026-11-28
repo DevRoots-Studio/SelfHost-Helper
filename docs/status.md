@@ -1,7 +1,7 @@
 # V1 status and roadmap
 
 Where the V1 rebuild stands, what's left, and what to do next. **Living document:** update it in
-the same PR as the work it describes. Last updated 2026-11-28, after PR #42.
+the same PR as the work it describes. Last updated 2026-11-28, after PR #43.
 
 The design itself is in the [architecture docs](architecture/) and [ADRs](adr/README.md). This
 page only tracks progress against them.
@@ -55,7 +55,9 @@ scripts drive the real app; on a machine without Docker they use a stand-in `doc
   stacked PRs.
 - **PRs:** a detailed description, plus screenshots for anything visible. Wait for green CI on
   Windows, macOS and Ubuntu, then merge with a merge commit (`gh pr merge N --merge`). PRs are
-  how we document changes.
+  how we document changes. `v1` has no branch protection, so **read the check results before
+  merging**: a red PR merges just as easily. Some failures only show on one OS; for example
+  `kill()` sends SIGTERM on Unix, but terminates the process at once on Windows.
 - **Screenshots:** stored on the orphan `pr-assets` branch, under `<topic>/<file>.png`, and linked
   as `https://raw.githubusercontent.com/DevRoots-Studio/SelfHost-Helper/pr-assets/<topic>/<file>.png`.
   To add some without checking that branch out, use git plumbing: a temporary
@@ -157,7 +159,8 @@ not only through the API or CLI.
   MessagePort.
 - Several workspaces with a switcher.
 - **Live updates:** the broker relays each connection's event stream and reconnects on its own.
-  Pages reload what an event touches, with polling as a fallback.
+  Pages reload what an event touches, with polling as a fallback. The daemon closes open
+  connections on shutdown, so connected apps never block SIGTERM.
 - UI kit on Base UI. Atom state layer that only publishes on change. React Compiler. Theme engine
   (presets, custom themes, contrast, fonts). Searchable settings.
 
