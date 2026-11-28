@@ -28,3 +28,25 @@ were present.
 
 - The UI never shows a dead button; it shows why and how to fix.
 - Capability declarations are tested: a feature using a tool it did not declare fails tests.
+
+## Implementation notes (2026-11-28)
+
+- **Finding tools.** `findExecutable` (daemon `core/tools`) searches PATH and then each OS's usual install folders
+  (Homebrew, `/snap/bin`, `Program Files\Git\cmd`, WinGet links, `~/.bun/bin`, …), because a daemon started at login
+  often has a reduced PATH. A copy the daemon downloaded itself (`<dataDir>/tools/…`, e.g. cloudflared) wins over the
+  system's.
+- **Running tools.** `runTool` is the one wrapper: argument arrays, no shell, a timeout, `AbortSignal` cancellation,
+  1 MiB output caps and a non-interactive environment (`GIT_TERMINAL_PROMPT=0`, `GH_PROMPT_DISABLED=1`, …). Windows
+  `.cmd`/`.bat` shims (npm, pnpm) need cmd.exe, so they run through it only when no argument contains a cmd.exe
+  metacharacter. A non-zero exit is a result; only "couldn't run / timed out / cancelled" are errors.
+- **The map.** All tools are probed in parallel (well under a second on a typical machine), then deep checks run for the
+  ones found: `gh auth status`, `docker info`, `kubectl config current-context`, `tailscale status --json`. The map is
+  built in the background at startup, rebuilt every 10 minutes and on `toolchain.refresh`; concurrent checks share one
+  run. Windows' Microsoft Store `python.exe` shortcut is reported as missing, not broken.
+- **Features.** Each feature declares `requires` and `optional` capabilities, plus `autoInstalls` for what it downloads
+  itself on first use (Node runtimes, cloudflared), so those never show as blocked. A feature is `ready`, `degraded`
+  (an optional capability is missing) or `unavailable`, with the fixes of what's missing.
+- **Access.** `toolchain.get`/`refresh` need `VIEW_WORKSPACE`, or no sign-in at all over the local pipe
+  (`allowLocal`), which only the daemon's OS user can open. That is what `selfhost tools` uses.
+- **Not yet:** managed downloads beyond Node and cloudflared, re-probing when PATH changes, kube cluster reachability,
+  and the test that fails when a feature uses a tool it didn't declare.

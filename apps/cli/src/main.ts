@@ -2,7 +2,7 @@
 import { createRequire } from "node:module";
 import { parseArgs } from "node:util";
 import { createLocalDaemonClient } from "@selfhost/client-sdk/node";
-import { HELP, pairCommand, statusCommand, type Output } from "./commands/index.js";
+import { HELP, pairCommand, statusCommand, toolsCommand, type Output } from "./commands/index.js";
 
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json") as { version: string };
@@ -17,6 +17,7 @@ async function main(argv: string[]): Promise<number> {
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
       pipe: { type: "string" },
+      refresh: { type: "boolean" },
     },
   });
 
@@ -35,6 +36,10 @@ async function main(argv: string[]): Promise<number> {
       return statusCommand(createLocalDaemonClient(values.pipe), out);
     case "pair":
       return pairCommand(createLocalDaemonClient(values.pipe), out);
+    case "tools":
+      return toolsCommand(createLocalDaemonClient(values.pipe), out, {
+        refresh: values.refresh ?? false,
+      });
     default:
       out.error(`Unknown command "${command}". Run "selfhost --help".`);
       return 1;
