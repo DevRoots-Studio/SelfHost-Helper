@@ -190,6 +190,15 @@ export class NativeDriver implements Driver {
     return Promise.reject(new Error("Running commands inside apps isn't supported yet"));
   }
 
+  handle(serviceId: string): RunHandle {
+    return { driver: "native", ref: serviceId };
+  }
+
+  async statuses(): Promise<Map<string, RuntimeStatus>> {
+    const supervisor = await this.#opts.supervisor();
+    return new Map((await supervisor.list()).map((p) => [p.id, STATUS[p.state]]));
+  }
+
   async reconcile(): Promise<RunHandle[]> {
     const supervisor = await this.#opts.supervisor();
     return (await supervisor.list())
