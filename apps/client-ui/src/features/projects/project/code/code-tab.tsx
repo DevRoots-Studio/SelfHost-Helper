@@ -242,7 +242,7 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
   }, [ws]);
 
   return (
-    <div className="flex h-full min-h-0 border-t border-border">
+    <div className="flex h-full min-h-0">
       {snapshot.treeVisible && (
         <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-sidebar/60">
           <div className="flex h-9 shrink-0 items-center justify-between ps-4 pe-1.5">
