@@ -2,6 +2,7 @@ import type { PermissionName, Project, Service } from "@selfhost/contracts";
 import { Link, Outlet } from "@tanstack/react-router";
 import {
   CloudIcon,
+  ContainerIcon,
   Code2Icon,
   ExternalLinkIcon,
   HistoryIcon,
@@ -14,7 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Suspense, type ReactNode } from "react";
-import { Button, Empty, Skeleton, Tooltip } from "../../../components/ui";
+import { Badge, Button, Empty, Skeleton, Tooltip } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
@@ -122,6 +123,14 @@ function ProjectHeader({ connectionId, project }: { connectionId: string; projec
               {project.name}
             </h1>
             <StatusPill service={service} />
+            {service?.driver === "docker" && (
+              <Tooltip content="Runs in a Docker container">
+                <Badge variant="outline">
+                  <ContainerIcon />
+                  Docker
+                </Badge>
+              </Tooltip>
+            )}
           </div>
           {live ? (
             <a

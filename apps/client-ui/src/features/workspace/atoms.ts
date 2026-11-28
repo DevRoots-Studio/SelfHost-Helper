@@ -28,6 +28,14 @@ export const devicesAtom = Atom.family((key: `${string}:${"all" | "mine"}`) => {
   });
 });
 
+/** Tools and features on the daemon's computer (10-toolchain): what can run there, and fixes. */
+export const toolchainAtom = Atom.family((connectionId: string) =>
+  remote(async () => (await daemon(connectionId)).toolchain.get(), {
+    label: `toolchain:${connectionId}`,
+    refreshMs: 60_000,
+  }),
+);
+
 export const auditAtom = Atom.family((connectionId: string) =>
   remote(async () => (await daemon(connectionId)).audit.list({ limit: 100 }), {
     label: `audit:${connectionId}`,

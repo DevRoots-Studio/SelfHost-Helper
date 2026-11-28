@@ -1,7 +1,7 @@
 import type { EnvVar, Project, Service } from "@selfhost/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { CopyIcon, LockIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import {
   Alert,
   Button,
@@ -24,6 +24,7 @@ import { colorValue } from "../../../lib/palette";
 import { APP_ICONS, AppIcon } from "../app-icon";
 import { envAtom, projectsAtom } from "../atoms";
 import { closeAppSettings } from "./app-settings-state";
+import { RuntimeRows } from "./runtime-rows";
 
 /** Name, color and icon: how the app shows in the sidebar and around the app. */
 export function GeneralSection({
@@ -313,6 +314,9 @@ export function RunningSection({
           />
         }
       />
+      <Suspense fallback={null}>
+        <RuntimeRows connectionId={connectionId} service={service} editable={editable} />
+      </Suspense>
       <SettingsRow
         data-setting="folder"
         title="Folder"
