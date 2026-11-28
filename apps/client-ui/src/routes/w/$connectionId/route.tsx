@@ -1,54 +1,32 @@
 import { Link, Outlet, createFileRoute } from "@tanstack/react-router";
-import { Notice } from "../../../components/ui";
-import { useConnection } from "../../../lib/broker/hooks";
+import { Suspense } from "react";
+import { Alert, buttonVariants } from "../../../components/ui";
+import { AppShell } from "../../../features/shell/app-shell";
+import { useConnection } from "../../../lib/broker/atoms";
 
 export const Route = createFileRoute("/w/$connectionId")({
   component: WorkspaceLayout,
 });
 
-const tabs = [
-  { to: "/w/$connectionId", label: "Apps", exact: true },
-  { to: "/w/$connectionId/members", label: "Members" },
-  { to: "/w/$connectionId/roles", label: "Roles" },
-  { to: "/w/$connectionId/devices", label: "Devices" },
-  { to: "/w/$connectionId/audit", label: "Activity" },
-] as const;
-
+/** The shell stays mounted while moving between pages of a workspace; only the outlet changes. */
 function WorkspaceLayout() {
   const { connectionId } = Route.useParams();
   const connection = useConnection(connectionId);
-
-  return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6">
-      <header className="flex flex-col gap-3">
-        <Link to="/" className="text-sm text-neutral-500 hover:text-indigo-600">
-          ← All workspaces
+  if (!connection) {
+    return (
+      <div className="mx-auto flex max-w-md flex-col gap-3 p-10">
+        <Alert tone="error" title="This workspace isn't paired on this device" />
+        <Link to="/" search={{ choose: true }} className={buttonVariants({ variant: "outline" })}>
+          Choose a workspace
         </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {connection?.label ?? "Workspace"}
-        </h1>
-        <nav className="flex gap-1 border-b border-neutral-200 dark:border-neutral-800">
-          {tabs.map((tab) => (
-            <Link
-              key={tab.to}
-              to={tab.to}
-              params={{ connectionId }}
-              activeOptions={{ exact: "exact" in tab }}
-              className="-mb-px border-b-2 border-transparent px-3 py-2 text-sm text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
-              activeProps={{
-                className: "border-indigo-600! text-neutral-900! dark:text-neutral-100!",
-              }}
-            >
-              {tab.label}
-            </Link>
-          ))}
-        </nav>
-      </header>
-      {connection ? (
+      </div>
+    );
+  }
+  return (
+    <AppShell connectionId={connectionId}>
+      <Suspense fallback={null}>
         <Outlet />
-      ) : (
-        <Notice tone="error">This workspace is not paired on this device.</Notice>
-      )}
-    </div>
+      </Suspense>
+    </AppShell>
   );
 }

@@ -1,8 +1,11 @@
 /// <reference types="vite/client" />
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RegistryContext } from "@effect/atom-react";
 import { ClientOnly, HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
-import { Suspense, useState, type ReactNode } from "react";
-import appCss from "../styles.css?url";
+import { Suspense, type ReactNode } from "react";
+import { TooltipProvider } from "../components/ui";
+import { appRegistry } from "../lib/state/registry";
+import { THEME_BOOT_SCRIPT, ThemeController } from "../lib/theme/theme";
+import appCss from "../styles/app.css?url";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -19,11 +22,13 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Before first paint, so the window never flashes the wrong theme (hashed into the CSP). */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
         <HeadContent />
       </head>
-      <body className="bg-neutral-50 font-sans text-neutral-900 antialiased dark:bg-neutral-950 dark:text-neutral-100">
+      <body>
         {children}
         <Scripts />
       </body>
@@ -32,21 +37,18 @@ function RootDocument({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
-  // One cache per window for now; per-daemon namespaces arrive with the connection broker (04-client).
-  // ClientOnly: the prerendered SPA shell contains only the root layout, so routes must not take part
-  // in hydration — otherwise React reports a mismatch (ADR-0022).
-  const [queryClient] = useState(() => new QueryClient());
+  // ClientOnly: the prerendered SPA shell contains only the root layout, so routes must not take
+  // part in hydration — otherwise React reports a mismatch (ADR-0022).
   return (
-    <QueryClientProvider client={queryClient}>
-      <ClientOnly fallback={null}>
-        <Suspense fallback={<Loading />}>
-          <Outlet />
-        </Suspense>
-      </ClientOnly>
-    </QueryClientProvider>
+    <RegistryContext value={appRegistry}>
+      <TooltipProvider delay={400}>
+        <ClientOnly fallback={null}>
+          <ThemeController />
+          <Suspense fallback={null}>
+            <Outlet />
+          </Suspense>
+        </ClientOnly>
+      </TooltipProvider>
+    </RegistryContext>
   );
-}
-
-function Loading() {
-  return <div className="p-8 text-sm text-neutral-500">Loading…</div>;
 }

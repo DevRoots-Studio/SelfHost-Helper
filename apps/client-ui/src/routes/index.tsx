@@ -1,30 +1,24 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { Notice } from "../components/ui";
+import { Navigate, createFileRoute } from "@tanstack/react-router";
+import { Welcome } from "../features/setup/welcome";
+import { useConnections } from "../lib/broker/atoms";
 import { insideClient } from "../lib/broker/connect";
-import { ClaimLocalDaemon } from "../features/setup/claim-local-daemon";
-import { ConnectionList } from "../features/setup/connection-list";
 
 export const Route = createFileRoute("/")({
-  component: Home,
+  validateSearch: (search: Record<string, unknown>): { choose?: boolean } =>
+    search.choose === true || search.choose === "true" ? { choose: true } : {},
+  component: Start,
 });
 
-function Home() {
-  return (
-    <main className="mx-auto flex max-w-xl flex-col gap-4 p-8">
-      <header className="mb-2">
-        <h1 className="text-2xl font-semibold tracking-tight">SelfHost Helper</h1>
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">
-          Run your apps on your own computer or server.
-        </p>
-      </header>
-      {insideClient() ? (
-        <>
-          <ConnectionList />
-          <ClaimLocalDaemon />
-        </>
-      ) : (
-        <Notice tone="error">Open SelfHost Helper from the desktop app.</Notice>
-      )}
-    </main>
-  );
+/** Opens the first paired workspace straight away; otherwise (or when asked) shows the picker. */
+function Start() {
+  const { choose } = Route.useSearch();
+  if (!insideClient() || choose) return <Welcome />;
+  return <OpenFirst />;
+}
+
+function OpenFirst() {
+  const connections = useConnections();
+  const first = connections.find((c) => c.state === "connected") ?? connections[0];
+  if (!first) return <Welcome />;
+  return <Navigate to="/w/$connectionId" params={{ connectionId: first.id }} replace />;
 }
