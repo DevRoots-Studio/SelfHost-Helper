@@ -1,6 +1,6 @@
 import type { EnvVar, Project, Service } from "@selfhost/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { LockIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CopyIcon, LockIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useState } from "react";
 import {
   Alert,
@@ -9,6 +9,7 @@ import {
   ConfirmDialog,
   IconPicker,
   Input,
+  Select,
   SettingsRow,
   SettingsSection,
   Switch,
@@ -21,38 +22,17 @@ import { useAction } from "../../../lib/state/use-action";
 import { useMe } from "../../workspace/use-me";
 import { colorValue } from "../../../lib/palette";
 import { APP_ICONS, AppIcon } from "../app-icon";
-import { envAtom, projectAtom, projectsAtom } from "../atoms";
-import { TabPage } from "./project-layout";
-
-/** The app's settings (environment variables) and removing the app. */
-export function SettingsTab({
-  connectionId,
-  projectId,
-}: {
-  connectionId: string;
-  projectId: string;
-}) {
-  const project = useRemote(projectAtom(`${connectionId}:${projectId}`));
-  const { can } = useMe(connectionId);
-  const service = project?.services[0];
-  if (!project) return null;
-  return (
-    <TabPage>
-      <div className="flex max-w-3xl flex-col gap-8">
-        {can("PROJECT_EDIT") && (
-          <LookSection key={project.id} connectionId={connectionId} project={project} />
-        )}
-        {service && can("ENV_VIEW") && <EnvSection connectionId={connectionId} service={service} />}
-        {can("PROJECT_DELETE") && (
-          <RemoveSection connectionId={connectionId} projectId={project.id} name={project.name} />
-        )}
-      </div>
-    </TabPage>
-  );
-}
+import { envAtom, projectsAtom } from "../atoms";
+import { closeAppSettings } from "./app-settings-state";
 
 /** Name, color and icon: how the app shows in the sidebar and around the app. */
-function LookSection({ connectionId, project }: { connectionId: string; project: Project }) {
+export function GeneralSection({
+  connectionId,
+  project,
+}: {
+  connectionId: string;
+  project: Project;
+}) {
   const [name, setName] = useState(project.name);
   const save = useAction(
     async (patch: { name?: string; color?: string | null; icon?: string | null }) => {
@@ -64,11 +44,9 @@ function LookSection({ connectionId, project }: { connectionId: string; project:
     if (name.trim() && name.trim() !== project.name) void save.run({ name: name.trim() });
   };
   return (
-    <SettingsSection
-      title="Appearance"
-      description="How this app looks in the sidebar and on its page."
-    >
+    <SettingsSection>
       <SettingsRow
+        data-setting="name"
         title="Name"
         control={
           <Input
@@ -83,10 +61,14 @@ function LookSection({ connectionId, project }: { connectionId: string; project:
           />
         }
       />
-      <SettingsRow title="Color">
+      <SettingsRow
+        data-setting="color"
+        title="Color"
+        description="Shown on its icon in the sidebar."
+      >
         <ColorPicker value={project.color} onChange={(color) => void save.run({ color })} />
       </SettingsRow>
-      <SettingsRow title="Icon">
+      <SettingsRow data-setting="icon" title="Icon">
         <IconPicker
           icons={APP_ICONS}
           value={project.icon}
@@ -95,7 +77,7 @@ function LookSection({ connectionId, project }: { connectionId: string; project:
         />
       </SettingsRow>
       {save.error && (
-        <div className="px-4 py-3">
+        <div className="py-3">
           <Alert tone="error">{save.error}</Alert>
         </div>
       )}
@@ -121,7 +103,7 @@ const toRows = (vars: readonly EnvVar[]): Row[] =>
 
 const KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-function EnvSection({ connectionId, service }: { connectionId: string; service: Service }) {
+export function EnvSection({ connectionId, service }: { connectionId: string; service: Service }) {
   const atom = envAtom(`${connectionId}:${service.id}`);
   const saved = useRemote(atom);
   const { can } = useMe(connectionId);
@@ -153,11 +135,8 @@ function EnvSection({ connectionId, service }: { connectionId: string; service: 
   const invalid = rows.some((r) => r.key.trim() && !KEY.test(r.key.trim()));
 
   return (
-    <SettingsSection
-      title="Environment"
-      description="Values your app reads from its environment. Changes apply the next time it starts. PORT is set for you."
-    >
-      <div className="flex flex-col gap-2 p-3">
+    <SettingsSection>
+      <div className="flex flex-col gap-2 py-3">
         {rows.length === 0 && (
           <p className="px-1 py-2 text-sm text-muted-foreground">No settings yet.</p>
         )}
@@ -239,7 +218,7 @@ function EnvSection({ connectionId, service }: { connectionId: string; service: 
   );
 }
 
-function RemoveSection({
+export function RemoveSection({
   connectionId,
   projectId,
   name,
@@ -253,10 +232,11 @@ function RemoveSection({
   const remove = useAction(async () => {
     await (await daemon(connectionId)).projects.delete({ id: projectId });
     refresh(projectsAtom(connectionId));
+    closeAppSettings();
     await navigate({ to: "/w/$connectionId", params: { connectionId } });
   });
   return (
-    <SettingsSection title="Danger zone">
+    <SettingsSection>
       <SettingsRow
         title="Remove this app"
         description="Stops it and forgets its settings and history. Your folder and its files are not touched."
@@ -277,6 +257,94 @@ function RemoveSection({
         error={remove.error}
         onConfirm={() => void remove.run()}
       />
+    </SettingsSection>
+  );
+}
+
+const RESTART_OPTIONS = [
+  { value: "on-failure", label: "When it crashes" },
+  { value: "always", label: "Always" },
+  { value: "never", label: "Never" },
+] as const;
+
+/** How the app runs: restarts, starting with the computer, and where it lives. */
+export function RunningSection({
+  connectionId,
+  service,
+}: {
+  connectionId: string;
+  service: Service;
+}) {
+  const { can } = useMe(connectionId);
+  const editable = can("PROJECT_EDIT");
+  const [copied, setCopied] = useState(false);
+  const save = useAction(
+    async (patch: { restartPolicy?: Service["restartPolicy"]; autoStart?: boolean }) => {
+      await (await daemon(connectionId)).services.update({ id: service.id, ...patch });
+      refresh(projectsAtom(connectionId));
+    },
+  );
+  return (
+    <SettingsSection>
+      <SettingsRow
+        data-setting="restarts"
+        title="Restart"
+        description="What happens when the app stops by itself. Applies the next time it starts."
+        control={
+          <Select<Service["restartPolicy"]>
+            aria-label="Restart"
+            value={service.restartPolicy}
+            disabled={!editable || save.pending}
+            onValueChange={(restartPolicy) => void save.run({ restartPolicy })}
+            options={RESTART_OPTIONS}
+          />
+        }
+      />
+      <SettingsRow
+        data-setting="autostart"
+        title="Start with the computer"
+        description="Starts the app whenever SelfHost Helper's engine starts."
+        control={
+          <Switch
+            aria-label="Start with the computer"
+            checked={service.autoStart}
+            disabled={!editable || save.pending}
+            onCheckedChange={(autoStart) => void save.run({ autoStart })}
+          />
+        }
+      />
+      <SettingsRow
+        data-setting="folder"
+        title="Folder"
+        description={<span className="font-mono break-all">{service.source.path}</span>}
+        control={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              void navigator.clipboard.writeText(service.source.path);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            }}
+          >
+            <CopyIcon />
+            {copied ? "Copied" : "Copy path"}
+          </Button>
+        }
+      />
+      {service.port !== null && (
+        <SettingsRow
+          data-setting="port"
+          title="Port"
+          description="Given to the app as PORT. Fixed for as long as the app exists."
+          control={<span className="font-mono text-sm">{service.port}</span>}
+        />
+      )}
+      {save.error && (
+        <div className="py-3">
+          <Alert tone="error">{save.error}</Alert>
+        </div>
+      )}
     </SettingsSection>
   );
 }

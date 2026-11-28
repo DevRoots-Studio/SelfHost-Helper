@@ -17,7 +17,6 @@ import { Route as WConnectionIdPProjectIdIndexRouteImport } from './routes/w/$co
 import { Route as WConnectionIdPProjectIdCodeRouteImport } from './routes/w/$connectionId/p/$projectId/code'
 import { Route as WConnectionIdPProjectIdConsoleRouteImport } from './routes/w/$connectionId/p/$projectId/console'
 import { Route as WConnectionIdPProjectIdDeploymentsRouteImport } from './routes/w/$connectionId/p/$projectId/deployments'
-import { Route as WConnectionIdPProjectIdSettingsRouteImport } from './routes/w/$connectionId/p/$projectId/settings'
 import { Route as WConnectionIdPProjectIdTunnelRouteImport } from './routes/w/$connectionId/p/$projectId/tunnel'
 
 const IndexRoute = IndexRouteImport.update({
@@ -65,12 +64,6 @@ const WConnectionIdPProjectIdDeploymentsRoute =
     path: '/deployments',
     getParentRoute: () => WConnectionIdPProjectIdRouteRoute,
   } as any)
-const WConnectionIdPProjectIdSettingsRoute =
-  WConnectionIdPProjectIdSettingsRouteImport.update({
-    id: '/settings',
-    path: '/settings',
-    getParentRoute: () => WConnectionIdPProjectIdRouteRoute,
-  } as any)
 const WConnectionIdPProjectIdTunnelRoute =
   WConnectionIdPProjectIdTunnelRouteImport.update({
     id: '/tunnel',
@@ -86,7 +79,6 @@ export interface FileRoutesByFullPath {
   '/w/$connectionId/p/$projectId/code': typeof WConnectionIdPProjectIdCodeRoute
   '/w/$connectionId/p/$projectId/console': typeof WConnectionIdPProjectIdConsoleRoute
   '/w/$connectionId/p/$projectId/deployments': typeof WConnectionIdPProjectIdDeploymentsRoute
-  '/w/$connectionId/p/$projectId/settings': typeof WConnectionIdPProjectIdSettingsRoute
   '/w/$connectionId/p/$projectId/tunnel': typeof WConnectionIdPProjectIdTunnelRoute
   '/w/$connectionId/p/$projectId/': typeof WConnectionIdPProjectIdIndexRoute
 }
@@ -96,7 +88,6 @@ export interface FileRoutesByTo {
   '/w/$connectionId/p/$projectId/code': typeof WConnectionIdPProjectIdCodeRoute
   '/w/$connectionId/p/$projectId/console': typeof WConnectionIdPProjectIdConsoleRoute
   '/w/$connectionId/p/$projectId/deployments': typeof WConnectionIdPProjectIdDeploymentsRoute
-  '/w/$connectionId/p/$projectId/settings': typeof WConnectionIdPProjectIdSettingsRoute
   '/w/$connectionId/p/$projectId/tunnel': typeof WConnectionIdPProjectIdTunnelRoute
   '/w/$connectionId/p/$projectId': typeof WConnectionIdPProjectIdIndexRoute
 }
@@ -109,7 +100,6 @@ export interface FileRoutesById {
   '/w/$connectionId/p/$projectId/code': typeof WConnectionIdPProjectIdCodeRoute
   '/w/$connectionId/p/$projectId/console': typeof WConnectionIdPProjectIdConsoleRoute
   '/w/$connectionId/p/$projectId/deployments': typeof WConnectionIdPProjectIdDeploymentsRoute
-  '/w/$connectionId/p/$projectId/settings': typeof WConnectionIdPProjectIdSettingsRoute
   '/w/$connectionId/p/$projectId/tunnel': typeof WConnectionIdPProjectIdTunnelRoute
   '/w/$connectionId/p/$projectId/': typeof WConnectionIdPProjectIdIndexRoute
 }
@@ -123,7 +113,6 @@ export interface FileRouteTypes {
     | '/w/$connectionId/p/$projectId/code'
     | '/w/$connectionId/p/$projectId/console'
     | '/w/$connectionId/p/$projectId/deployments'
-    | '/w/$connectionId/p/$projectId/settings'
     | '/w/$connectionId/p/$projectId/tunnel'
     | '/w/$connectionId/p/$projectId/'
   fileRoutesByTo: FileRoutesByTo
@@ -133,7 +122,6 @@ export interface FileRouteTypes {
     | '/w/$connectionId/p/$projectId/code'
     | '/w/$connectionId/p/$projectId/console'
     | '/w/$connectionId/p/$projectId/deployments'
-    | '/w/$connectionId/p/$projectId/settings'
     | '/w/$connectionId/p/$projectId/tunnel'
     | '/w/$connectionId/p/$projectId'
   id:
@@ -145,7 +133,6 @@ export interface FileRouteTypes {
     | '/w/$connectionId/p/$projectId/code'
     | '/w/$connectionId/p/$projectId/console'
     | '/w/$connectionId/p/$projectId/deployments'
-    | '/w/$connectionId/p/$projectId/settings'
     | '/w/$connectionId/p/$projectId/tunnel'
     | '/w/$connectionId/p/$projectId/'
   fileRoutesById: FileRoutesById
@@ -213,13 +200,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WConnectionIdPProjectIdDeploymentsRouteImport
       parentRoute: typeof WConnectionIdPProjectIdRouteRoute
     }
-    '/w/$connectionId/p/$projectId/settings': {
-      id: '/w/$connectionId/p/$projectId/settings'
-      path: '/settings'
-      fullPath: '/w/$connectionId/p/$projectId/settings'
-      preLoaderRoute: typeof WConnectionIdPProjectIdSettingsRouteImport
-      parentRoute: typeof WConnectionIdPProjectIdRouteRoute
-    }
     '/w/$connectionId/p/$projectId/tunnel': {
       id: '/w/$connectionId/p/$projectId/tunnel'
       path: '/tunnel'
@@ -234,7 +214,6 @@ interface WConnectionIdPProjectIdRouteRouteChildren {
   WConnectionIdPProjectIdCodeRoute: typeof WConnectionIdPProjectIdCodeRoute
   WConnectionIdPProjectIdConsoleRoute: typeof WConnectionIdPProjectIdConsoleRoute
   WConnectionIdPProjectIdDeploymentsRoute: typeof WConnectionIdPProjectIdDeploymentsRoute
-  WConnectionIdPProjectIdSettingsRoute: typeof WConnectionIdPProjectIdSettingsRoute
   WConnectionIdPProjectIdTunnelRoute: typeof WConnectionIdPProjectIdTunnelRoute
   WConnectionIdPProjectIdIndexRoute: typeof WConnectionIdPProjectIdIndexRoute
 }
@@ -245,7 +224,6 @@ const WConnectionIdPProjectIdRouteRouteChildren: WConnectionIdPProjectIdRouteRou
     WConnectionIdPProjectIdConsoleRoute: WConnectionIdPProjectIdConsoleRoute,
     WConnectionIdPProjectIdDeploymentsRoute:
       WConnectionIdPProjectIdDeploymentsRoute,
-    WConnectionIdPProjectIdSettingsRoute: WConnectionIdPProjectIdSettingsRoute,
     WConnectionIdPProjectIdTunnelRoute: WConnectionIdPProjectIdTunnelRoute,
     WConnectionIdPProjectIdIndexRoute: WConnectionIdPProjectIdIndexRoute,
   }
