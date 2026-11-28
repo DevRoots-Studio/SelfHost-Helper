@@ -18,7 +18,7 @@ export interface DomainEvents {
   };
   "job.updated": {
     jobId: string;
-    type: string;
+    jobType: string;
     key: string | null;
     state: "queued" | "running" | "succeeded" | "failed" | "cancelled";
     progress: Record<string, unknown> | null;
