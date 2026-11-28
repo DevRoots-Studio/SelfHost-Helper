@@ -1,0 +1,28 @@
+{
+  "name": "@selfhost/driver-docker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Driver plugin: runs apps as Docker containers, with CPU and memory limits (ADR-0012, ADR-0030)",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@selfhost/domain": "workspace:*",
+    "@selfhost/plugin-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@selfhost/config": "workspace:*"
+  }
+}
