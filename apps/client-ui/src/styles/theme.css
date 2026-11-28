@@ -133,6 +133,56 @@
   --scrollbar-thumb-hover: rgb(255 255 255 / 20%);
 }
 
+/* Accent colors (Settings → Appearance); indigo is the default above. */
+:root[data-accent="blue"] {
+  --primary: oklch(0.546 0.245 262.881);
+}
+:root.dark[data-accent="blue"] {
+  --primary: oklch(0.623 0.214 259.815);
+}
+:root[data-accent="sky"] {
+  --primary: oklch(0.588 0.158 241.966);
+}
+:root.dark[data-accent="sky"] {
+  --primary: oklch(0.685 0.169 237.323);
+}
+:root[data-accent="teal"] {
+  --primary: oklch(0.6 0.118 184.704);
+}
+:root.dark[data-accent="teal"] {
+  --primary: oklch(0.704 0.14 182.503);
+}
+:root[data-accent="emerald"] {
+  --primary: oklch(0.596 0.145 163.225);
+}
+:root.dark[data-accent="emerald"] {
+  --primary: oklch(0.696 0.17 162.48);
+}
+:root[data-accent="violet"] {
+  --primary: oklch(0.541 0.281 293.009);
+}
+:root.dark[data-accent="violet"] {
+  --primary: oklch(0.606 0.25 292.717);
+}
+:root[data-accent="pink"] {
+  --primary: oklch(0.592 0.249 0.584);
+}
+:root.dark[data-accent="pink"] {
+  --primary: oklch(0.656 0.241 354.308);
+}
+:root[data-accent="rose"] {
+  --primary: oklch(0.586 0.253 17.585);
+}
+:root.dark[data-accent="rose"] {
+  --primary: oklch(0.645 0.246 16.439);
+}
+:root[data-accent="orange"] {
+  --primary: oklch(0.646 0.222 41.116);
+}
+:root.dark[data-accent="orange"] {
+  --primary: oklch(0.705 0.213 47.604);
+}
+
 @layer base {
   *,
   ::after,
@@ -198,4 +248,65 @@
 @utility app-no-drag {
   -webkit-app-region: no-drag;
   app-region: no-drag;
+}
+
+/* Code editor token colors (features/projects/project/code/editor-setup.ts). */
+.cm-t-keyword {
+  color: oklch(0.5 0.2 300);
+}
+.cm-t-string {
+  color: oklch(0.5 0.13 150);
+}
+.cm-t-number {
+  color: oklch(0.55 0.16 50);
+}
+.cm-t-comment {
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+.cm-t-function {
+  color: oklch(0.5 0.17 255);
+}
+.cm-t-type {
+  color: oklch(0.52 0.12 200);
+}
+.cm-t-property {
+  color: oklch(0.48 0.1 230);
+}
+.cm-t-tag {
+  color: oklch(0.52 0.19 20);
+}
+.cm-t-variable {
+  color: var(--foreground);
+}
+.cm-t-punct {
+  color: color-mix(in srgb, var(--foreground) 65%, transparent);
+}
+.cm-t-link {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.cm-t-invalid {
+  color: var(--destructive-foreground);
+}
+.dark .cm-t-keyword {
+  color: oklch(0.75 0.15 305);
+}
+.dark .cm-t-string {
+  color: oklch(0.78 0.13 150);
+}
+.dark .cm-t-number {
+  color: oklch(0.8 0.13 60);
+}
+.dark .cm-t-function {
+  color: oklch(0.78 0.12 250);
+}
+.dark .cm-t-type {
+  color: oklch(0.8 0.1 195);
+}
+.dark .cm-t-property {
+  color: oklch(0.8 0.08 230);
+}
+.dark .cm-t-tag {
+  color: oklch(0.75 0.15 20);
 }
