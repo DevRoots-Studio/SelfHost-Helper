@@ -10,6 +10,7 @@ import { AppSettingsDialog } from "../projects/app-settings/app-settings-dialog"
 import { openAddApp } from "../projects/add-app/add-app-state";
 import { SettingsDialog } from "../settings/settings-dialog";
 import { openSettings } from "../settings/settings-state";
+import { useLiveEvents } from "../workspace/live-events";
 import { useMe } from "../workspace/use-me";
 import { SidebarApps } from "./sidebar-apps";
 import { sidebarOpenAtom, toggleSidebar } from "./sidebar-state";
@@ -41,6 +42,7 @@ export function AppShell({
 }) {
   const open = useAtomValue(sidebarOpenAtom);
   const mac = isMac();
+  useLiveEvents(connectionId);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
