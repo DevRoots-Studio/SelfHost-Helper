@@ -1,0 +1,155 @@
+import { useAtomValue } from "@effect/atom-react";
+import { Link } from "@tanstack/react-router";
+import { HouseIcon, PanelLeftIcon, PlusIcon, SettingsIcon } from "lucide-react";
+import { Suspense, useEffect, type CSSProperties, type ReactNode } from "react";
+import { Button, Skeleton, Tooltip } from "../../components/ui";
+import { cn } from "../../lib/cn";
+import { isMac, TRAFFIC_LIGHTS_INSET } from "../../lib/platform";
+import { useMe } from "../workspace/use-me";
+import { SidebarApps } from "./sidebar-apps";
+import { sidebarOpenAtom, toggleSidebar } from "./sidebar-state";
+import { WorkspaceSwitcher } from "./workspace-switcher";
+
+/** Space the OS window controls take on the right (Windows/Linux overlay). */
+const controlsInset: CSSProperties = {
+  paddingRight:
+    "calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 0.5rem)",
+};
+
+const nav =
+  "flex h-7 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:text-sidebar-muted-foreground";
+const navActive = {
+  className: "bg-sidebar-row-active font-medium shadow-xs/5 hover:bg-sidebar-row-active",
+};
+
+/**
+ * The workspace window (V0 layout, T3 Code look): a sidebar with the workspace switcher, Home and
+ * the apps; a main column with the title bar and the page. Both stay mounted while navigating;
+ * only `children` (the route outlet) changes.
+ */
+export function AppShell({
+  connectionId,
+  children,
+}: {
+  connectionId: string;
+  children: ReactNode;
+}) {
+  const open = useAtomValue(sidebarOpenAtom);
+  const mac = isMac();
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "b") {
+        event.preventDefault();
+        toggleSidebar();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-background">
+      <aside
+        aria-label="Sidebar"
+        className={cn(
+          "flex w-(--sidebar-width) shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[margin] duration-200 ease-drawer",
+          !open && "-ml-(--sidebar-width)",
+        )}
+        inert={!open}
+      >
+        <div
+          className="app-drag flex h-(--titlebar-height) shrink-0 items-center gap-1 px-2"
+          style={mac ? { paddingLeft: TRAFFIC_LIGHTS_INSET } : undefined}
+        >
+          <Suspense fallback={<Skeleton className="h-6 flex-1" />}>
+            <WorkspaceSwitcher connectionId={connectionId} />
+          </Suspense>
+        </div>
+        <nav className="flex flex-col gap-0.5 px-2 pt-1 pb-3">
+          <Link
+            to="/w/$connectionId"
+            params={{ connectionId }}
+            activeOptions={{ exact: true }}
+            className={nav}
+            activeProps={navActive}
+          >
+            <HouseIcon />
+            Home
+          </Link>
+          <Suspense fallback={null}>
+            <NewAppLink connectionId={connectionId} />
+          </Suspense>
+        </nav>
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+          <Suspense fallback={<SidebarSkeleton />}>
+            <SidebarApps connectionId={connectionId} />
+          </Suspense>
+        </div>
+        <div className="border-t border-sidebar-border p-2">
+          <Link
+            to="/w/$connectionId/settings"
+            params={{ connectionId }}
+            className={nav}
+            activeProps={navActive}
+          >
+            <SettingsIcon />
+            Settings
+          </Link>
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header
+          className="app-drag flex h-(--titlebar-height) shrink-0 items-center gap-2 px-2"
+          style={{
+            ...controlsInset,
+            ...(mac && !open ? { paddingLeft: TRAFFIC_LIGHTS_INSET } : {}),
+          }}
+        >
+          <Tooltip
+            content={`${open ? "Hide" : "Show"} sidebar (${mac ? "⌘" : "Ctrl+"}B)`}
+            side="bottom"
+          >
+            <Button
+              variant="ghost-muted"
+              size="icon-sm"
+              className="app-no-drag"
+              onClick={toggleSidebar}
+              aria-label="Toggle sidebar"
+            >
+              <PanelLeftIcon />
+            </Button>
+          </Tooltip>
+        </header>
+        <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
+      </div>
+    </div>
+  );
+}
+
+function NewAppLink({ connectionId }: { connectionId: string }) {
+  const { can } = useMe(connectionId);
+  if (!can("PROJECT_CREATE")) return null;
+  return (
+    <Link
+      to="/w/$connectionId/new"
+      params={{ connectionId }}
+      className={nav}
+      activeProps={navActive}
+    >
+      <PlusIcon />
+      New app
+    </Link>
+  );
+}
+
+function SidebarSkeleton() {
+  return (
+    <div className="flex flex-col gap-2 px-2 pt-2">
+      <Skeleton className="h-3 w-12" />
+      <Skeleton className="h-5" />
+      <Skeleton className="h-5 w-4/5" />
+    </div>
+  );
+}
