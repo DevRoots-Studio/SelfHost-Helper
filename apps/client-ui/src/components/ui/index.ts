@@ -1,6 +1,12 @@
 export { Alert } from "./alert";
 export { Badge } from "./badge";
 export { Button, buttonVariants, type ButtonProps } from "./button";
+export {
+  ColorField,
+  ColorHueSlider,
+  ColorPickerPanel,
+  ColorSaturationValuePlane,
+} from "./color-field";
 export { ColorPicker, IconPicker } from "./color-picker";
 export { CommandDialog, ConfirmDialog, Dialog, Modal, ModalClose, ModalTitle } from "./dialog";
 export { Kbd } from "./kbd";
