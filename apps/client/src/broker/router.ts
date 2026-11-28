@@ -15,6 +15,9 @@ export function createBrokerRouter(broker: Broker) {
       status: os.local.status.handler(() => broker.localStatus()),
       claim: os.local.claim.handler(({ input }) => broker.claimLocal(input)),
     },
+    events: os.events.handler(({ input, signal }) =>
+      broker.events(input.connectionId, signal ?? new AbortController().signal),
+    ),
     call: os.call.handler(({ input }) => broker.call(input.connectionId, input.path, input.input)),
   });
 }
