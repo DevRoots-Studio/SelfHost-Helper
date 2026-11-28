@@ -2,8 +2,8 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "../../lib/cn";
 
 /**
- * Settings sections and rows (design: T3 Code): a titled group of rows, each with its title
- * and description on the left and its control on the right.
+ * Settings sections and rows: a titled group of rows separated by hairlines (no boxes), each
+ * with its title and description on the left and its control on the right.
  */
 export function SettingsSection({
   title,
@@ -16,14 +16,14 @@ export function SettingsSection({
   description?: ReactNode;
 }) {
   return (
-    <section className={cn("flex flex-col gap-2 rounded-xl", className)} {...props}>
+    <section className={cn("flex flex-col", className)} {...props}>
       {(title || description) && (
-        <div className="flex flex-col gap-0.5 px-1">
+        <div className="flex flex-col gap-0.5 pb-3">
           {title && <h2 className="text-sm font-semibold">{title}</h2>}
           {description && <p className="text-xs text-muted-foreground">{description}</p>}
         </div>
       )}
-      <div className="rounded-xl border border-border/60 bg-card/40 shadow-xs/5 *:not-first:border-t *:not-first:border-border/50 dark:bg-card">
+      <div className="border-t border-border *:border-b *:border-border/60 *:last:border-b-0">
         {children}
       </div>
     </section>
@@ -43,7 +43,7 @@ export function SettingsRow({
   control?: ReactNode;
 }) {
   return (
-    <div className={cn("@container/row flex flex-col gap-3 px-4 py-3.5", className)} {...props}>
+    <div className={cn("@container/row flex flex-col gap-3 py-3.5", className)} {...props}>
       <div className="flex flex-col gap-3 @min-[32rem]/row:flex-row @min-[32rem]/row:items-center @min-[32rem]/row:justify-between">
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="text-sm font-medium">{title}</div>
