@@ -32,55 +32,68 @@ export function HomePage({ connectionId }: { connectionId: string }) {
         actions={projects.length > 0 && addButton}
       />
       {projects.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border">
-          <Empty icon={<BoxesIcon />} title="Run your first app" action={addButton}>
-            Pick a folder with a website or app and we'll work out how to run it.
-          </Empty>
-        </div>
+        <Empty icon={<BoxesIcon />} title="Run your first app" action={addButton} className="py-20">
+          Pick a folder with a website or app and we'll work out how to run it.
+        </Empty>
       ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3">
-          {projects.map((project) => (
-            <AppCard key={project.id} connectionId={connectionId} project={project} />
-          ))}
-        </ul>
+        <div className="flex flex-col">
+          <div className="grid grid-cols-[minmax(0,1.4fr)_7rem_minmax(0,1fr)_2rem] gap-4 border-b border-border px-3 pb-2 text-xs font-medium text-muted-foreground">
+            <span>App</span>
+            <span>Status</span>
+            <span>Folder</span>
+            <span />
+          </div>
+          <ul className="flex flex-col">
+            {projects.map((project) => (
+              <AppRow key={project.id} connectionId={connectionId} project={project} />
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );
 }
 
-function AppCard({ connectionId, project }: { connectionId: string; project: Project }) {
+function AppRow({ connectionId, project }: { connectionId: string; project: Project }) {
   const service = project.services[0];
   const live = service?.url && service.status === "running";
   return (
-    <li className="group relative flex flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-xs/5 transition-colors hover:border-input">
-      <div className="flex items-start justify-between gap-2">
-        <Link
-          to="/w/$connectionId/p/$projectId"
-          params={{ connectionId, projectId: project.id }}
-          className="min-w-0 text-sm font-semibold outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
-        >
-          <span className="flex items-center gap-2">
-            <AppIcon project={project} className="size-4.5" />
-            <span className="truncate">{project.name}</span>
-          </span>
-        </Link>
-        {live && (
-          <a
-            href={service.url!}
-            target="_blank"
-            rel="noreferrer"
-            className="relative z-10 -m-1 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-            aria-label={`Open ${project.name} in the browser`}
-          >
-            <ExternalLinkIcon className="size-3.5" />
-          </a>
-        )}
-      </div>
+    <li className="group relative grid grid-cols-[minmax(0,1.4fr)_7rem_minmax(0,1fr)_2rem] items-center gap-4 border-b border-border/60 px-3 py-3 transition-colors hover:bg-accent/60">
+      <Link
+        to="/w/$connectionId/p/$projectId"
+        params={{ connectionId, projectId: project.id }}
+        className="flex min-w-0 items-center gap-3 outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+      >
+        <AppIcon project={project} className="size-5" />
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate text-sm font-medium">{project.name}</span>
+          {live && (
+            <span className="truncate font-mono text-xs text-muted-foreground">
+              {service.url!.replace(/^https?:\/\//, "")}
+            </span>
+          )}
+        </span>
+      </Link>
       <ServiceStatus service={service} />
-      <div className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <FolderIcon className="size-3.5 shrink-0" />
-        <span className="truncate">{service?.source.path ?? "—"}</span>
-      </div>
+        <span className="truncate" title={service?.source.path}>
+          {service?.source.path ?? "—"}
+        </span>
+      </span>
+      {live ? (
+        <a
+          href={service.url!}
+          target="_blank"
+          rel="noreferrer"
+          className="relative z-10 flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100"
+          aria-label={`Open ${project.name} in the browser`}
+        >
+          <ExternalLinkIcon className="size-3.5" />
+        </a>
+      ) : (
+        <span />
+      )}
     </li>
   );
 }
