@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import {
   ChevronRightIcon,
   ExternalLinkIcon,
+  FolderIcon,
   FolderInputIcon,
   FolderPlusIcon,
   PencilIcon,
@@ -13,6 +14,7 @@ import {
 import { useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
+  ColorPicker,
   ContextMenu,
   ContextMenuItem,
   ContextMenuSeparator,
@@ -26,7 +28,10 @@ import {
   Tooltip,
 } from "../../components/ui";
 import { cn } from "../../lib/cn";
+import { colorValue } from "../../lib/palette";
 import { useRemote } from "../../lib/state/remote";
+import { openAddApp } from "../projects/add-app/add-app-state";
+import { AppIcon } from "../projects/app-icon";
 import { projectsAtom } from "../projects/atoms";
 import { StatusDot, serviceStatus } from "../projects/status";
 import { useMe } from "../workspace/use-me";
@@ -65,7 +70,7 @@ export function SidebarApps({ connectionId }: { connectionId: string }) {
           </Tooltip>
           <MenuPopup align="end">
             {can("PROJECT_CREATE") && (
-              <MenuItem render={<Link to="/w/$connectionId/new" params={{ connectionId }} />}>
+              <MenuItem onClick={openAddApp}>
                 <PlusIcon />
                 New app
               </MenuItem>
@@ -101,9 +106,10 @@ export function SidebarApps({ connectionId }: { connectionId: string }) {
       <GroupNameDialog
         dialog={dialog}
         onClose={() => setDialog(null)}
-        onSubmit={(name) => {
-          if (dialog?.mode === "rename") groupActions.rename(connectionId, dialog.group.id, name);
-          else groupActions.create(connectionId, name, dialog?.projectId);
+        onSubmit={(name, color) => {
+          if (dialog?.mode === "rename")
+            groupActions.rename(connectionId, dialog.group.id, name, color);
+          else groupActions.create(connectionId, name, color, dialog?.projectId);
           setDialog(null);
         }}
       />
@@ -152,6 +158,10 @@ function SidebarGroup({
               "size-3.5 shrink-0 transition-transform",
               !group.collapsed && "rotate-90",
             )}
+          />
+          <FolderIcon
+            className="size-3.5 shrink-0"
+            style={{ color: colorValue(group.color, "currentColor") }}
           />
           <span className="min-w-0 flex-1 truncate text-start text-xs font-medium">
             {group.name}
@@ -222,8 +232,9 @@ function AppRow({
         }}
         title={`${project.name} — ${status.text}`}
       >
-        <StatusDot tone={status.tone} className="size-1.5" />
+        <AppIcon project={project} />
         <span className="min-w-0 flex-1 truncate">{project.name}</span>
+        {status.tone !== "gray" && <StatusDot tone={status.tone} className="size-1.5" />}
       </Link>
     </ContextMenu>
   );
@@ -236,18 +247,20 @@ function GroupNameDialog({
 }: {
   dialog: GroupDialog | null;
   onClose(): void;
-  onSubmit(name: string): void;
+  onSubmit(name: string, color: string | null): void;
 }) {
   const [name, setName] = useState("");
+  const [color, setColor] = useState<string | null>(null);
   const [lastDialog, setLastDialog] = useState(dialog);
-  // Reset the field whenever a new dialog opens (render-time sync, no effect needed).
+  // Reset the fields whenever a new dialog opens (render-time sync, no effect needed).
   if (dialog !== lastDialog) {
     setLastDialog(dialog);
     setName(dialog?.mode === "rename" ? dialog.group.name : "");
+    setColor(dialog?.mode === "rename" ? (dialog.group.color ?? null) : null);
   }
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (name.trim()) onSubmit(name.trim());
+    if (name.trim()) onSubmit(name.trim(), color);
   };
   return (
     <Dialog
@@ -265,6 +278,9 @@ function GroupNameDialog({
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Websites"
           />
+        </Field>
+        <Field label="Color">
+          <ColorPicker value={color} onChange={setColor} />
         </Field>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>

@@ -5,6 +5,10 @@ import { Suspense, useEffect, type CSSProperties, type ReactNode } from "react";
 import { Button, Skeleton, Tooltip } from "../../components/ui";
 import { cn } from "../../lib/cn";
 import { isMac, TRAFFIC_LIGHTS_INSET } from "../../lib/platform";
+import { AddAppDialog } from "../projects/add-app/add-app-dialog";
+import { openAddApp } from "../projects/add-app/add-app-state";
+import { SettingsDialog } from "../settings/settings-dialog";
+import { openSettings } from "../settings/settings-state";
 import { useMe } from "../workspace/use-me";
 import { SidebarApps } from "./sidebar-apps";
 import { sidebarOpenAtom, toggleSidebar } from "./sidebar-state";
@@ -39,9 +43,14 @@ export function AppShell({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "b") {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "b") {
         event.preventDefault();
         toggleSidebar();
+      } else if (key === "n") {
+        event.preventDefault();
+        openAddApp();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -87,15 +96,13 @@ export function AppShell({
           </Suspense>
         </div>
         <div className="border-t border-sidebar-border p-2">
-          <Link
-            to="/w/$connectionId/settings"
-            params={{ connectionId }}
-            className={nav}
-            activeProps={navActive}
-          >
+          <button type="button" className={cn(nav, "w-full")} onClick={() => openSettings()}>
             <SettingsIcon />
-            Settings
-          </Link>
+            <span className="flex-1 text-start">Settings</span>
+            <kbd className="font-sans text-2xs text-sidebar-muted-foreground">
+              {mac ? "⌘," : "Ctrl+,"}
+            </kbd>
+          </button>
         </div>
       </aside>
 
@@ -124,6 +131,10 @@ export function AppShell({
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
       </div>
+      <Suspense fallback={null}>
+        <SettingsDialog connectionId={connectionId} />
+        <AddAppDialog connectionId={connectionId} />
+      </Suspense>
     </div>
   );
 }
@@ -132,15 +143,10 @@ function NewAppLink({ connectionId }: { connectionId: string }) {
   const { can } = useMe(connectionId);
   if (!can("PROJECT_CREATE")) return null;
   return (
-    <Link
-      to="/w/$connectionId/new"
-      params={{ connectionId }}
-      className={nav}
-      activeProps={navActive}
-    >
+    <button type="button" className={cn(nav, "w-full")} onClick={openAddApp}>
       <PlusIcon />
       New app
-    </Link>
+    </button>
   );
 }
 
