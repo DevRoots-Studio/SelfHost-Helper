@@ -1,12 +1,16 @@
 import type { EditorState } from "@codemirror/state";
 import { useSyncExternalStore } from "react";
 
+export type LineBreak = "\n" | "\r\n";
+
 export interface OpenFile {
   path: string;
   /** null until loaded (or when it can't be edited). */
   state: EditorState | null;
-  /** Content as last loaded or saved, to know if there are unsaved changes. */
+  /** Content as last loaded or saved (with \n line breaks), to know if there are unsaved changes. */
   saved: string;
+  /** The file's line break on disk; restored when saving. */
+  eol: LineBreak;
   modifiedAt: number;
   readOnly: boolean;
   dirty: boolean;
@@ -14,6 +18,20 @@ export interface OpenFile {
   /** Why it can't be shown, or a save problem. */
   note: string | null;
   conflict: boolean;
+}
+
+/**
+ * File text as the editor holds it. CodeMirror always uses \n internally, so a file with \r\n
+ * line breaks would otherwise look changed the moment it opens.
+ */
+export function fromDisk(content: string): { text: string; eol: LineBreak } {
+  const eol: LineBreak = content.includes("\r\n") ? "\r\n" : "\n";
+  return { text: content.replace(/\r\n?/g, "\n"), eol };
+}
+
+/** Editor text back to what goes on disk, with the file's own line breaks. */
+export function toDisk(text: string, eol: LineBreak): string {
+  return eol === "\n" ? text : text.replace(/\n/g, eol);
 }
 
 /**
@@ -25,6 +43,9 @@ export class CodeWorkspace {
   files: OpenFile[] = [];
   active: string | null = null;
   expanded = new Set<string>([""]);
+  treeVisible = true;
+  /** Recently closed files, newest last, for reopening (Ctrl/⌘+Shift+T). */
+  #closed: string[] = [];
   #version = 0;
   readonly #listeners = new Set<() => void>();
 
@@ -51,6 +72,7 @@ export class CodeWorkspace {
         path,
         state: null,
         saved: "",
+        eol: "\n",
         modifiedAt: 0,
         readOnly: true,
         dirty: false,
@@ -85,9 +107,27 @@ export class CodeWorkspace {
     const index = this.files.findIndex((f) => f.path === path);
     if (index === -1) return;
     this.files = this.files.filter((f) => f.path !== path);
+    this.#closed = [...this.#closed.filter((p) => p !== path), path].slice(-20);
     if (this.active === path)
       this.active = (this.files[index] ?? this.files[index - 1])?.path ?? null;
     this.#emit();
+  }
+
+  /** The most recently closed file that isn't open again, taken off the list. */
+  takeClosed(): string | null {
+    while (this.#closed.length) {
+      const path = this.#closed.pop()!;
+      if (!this.file(path)) return path;
+    }
+    return null;
+  }
+
+  /** Select the next (1) or previous (-1) tab, wrapping around. */
+  cycle(delta: number) {
+    if (this.files.length < 2) return;
+    const index = this.files.findIndex((f) => f.path === this.active);
+    const next = (index + delta + this.files.length) % this.files.length;
+    this.select(this.files[next]!.path);
   }
 
   select(path: string) {
@@ -95,10 +135,24 @@ export class CodeWorkspace {
     this.#emit();
   }
 
+  toggleTree() {
+    this.treeVisible = !this.treeVisible;
+    this.#emit();
+  }
+
   toggle(folder: string) {
     const next = new Set(this.expanded);
     if (next.has(folder)) next.delete(folder);
     else next.add(folder);
+    this.expanded = next;
+    this.#emit();
+  }
+
+  /** Expand every folder on the way to a file (e.g. after quick open). */
+  reveal(path: string) {
+    const next = new Set(this.expanded);
+    const parts = path.split("/");
+    for (let i = 1; i < parts.length; i++) next.add(parts.slice(0, i).join("/"));
     this.expanded = next;
     this.#emit();
   }
@@ -138,6 +192,7 @@ export interface CodeWorkspaceSnapshot {
   files: readonly OpenFile[];
   active: string | null;
   expanded: ReadonlySet<string>;
+  treeVisible: boolean;
 }
 
 /**
@@ -146,5 +201,10 @@ export interface CodeWorkspaceSnapshot {
  */
 export function useCodeWorkspace(ws: CodeWorkspace): CodeWorkspaceSnapshot {
   useSyncExternalStore(ws.subscribe, ws.version);
-  return { files: ws.files, active: ws.active, expanded: ws.expanded };
+  return {
+    files: ws.files,
+    active: ws.active,
+    expanded: ws.expanded,
+    treeVisible: ws.treeVisible,
+  };
 }
