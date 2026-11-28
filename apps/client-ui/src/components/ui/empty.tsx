@@ -18,13 +18,13 @@ export function Empty({
   return (
     <div className={cn("flex flex-col items-center gap-3 px-6 py-12 text-center", className)}>
       {icon && (
-        <div className="flex size-10 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-xs/5 [&_svg]:size-5">
+        <div className="flex items-center justify-center text-muted-foreground/70 [&_svg]:size-7 [&_svg]:stroke-[1.5]">
           {icon}
         </div>
       )}
       <div className="flex max-w-sm flex-col gap-1">
         <h3 className="text-sm font-semibold">{title}</h3>
-        {children && <p className="text-sm text-muted-foreground">{children}</p>}
+        {children && <div className="text-sm text-muted-foreground">{children}</div>}
       </div>
       {action}
     </div>

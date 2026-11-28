@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "../../lib/cn";
 
-/** A raised surface with an optional header (title, description, actions). */
+/** A titled section separated by hairlines (no box), with optional description and actions. */
 export function Panel({
   title,
   description,
@@ -17,15 +17,9 @@ export function Panel({
   bodyClassName?: string;
 }) {
   return (
-    <section
-      className={cn(
-        "overflow-hidden rounded-xl border border-border bg-card shadow-xs/5",
-        className,
-      )}
-      {...props}
-    >
+    <section className={cn("flex min-w-0 flex-col", className)} {...props}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <header className="flex min-h-9 items-end justify-between gap-3 border-b border-border pb-2.5">
           <div className="flex min-w-0 flex-col gap-0.5">
             {title && <h2 className="truncate text-sm font-semibold">{title}</h2>}
             {description && <p className="text-xs text-muted-foreground">{description}</p>}
@@ -33,7 +27,7 @@ export function Panel({
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </header>
       )}
-      <div className={cn("p-4", bodyClassName)}>{children}</div>
+      <div className={cn("py-3", bodyClassName)}>{children}</div>
     </section>
   );
 }
@@ -51,7 +45,7 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="truncate text-xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="truncate font-heading text-3xl leading-tight tracking-tight">{title}</h1>
         {description && <p className="text-sm text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}
