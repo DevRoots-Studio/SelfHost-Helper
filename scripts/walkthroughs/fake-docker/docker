@@ -1,0 +1,3 @@
+#!/bin/sh
+# macOS/Linux: put this folder first on PATH to use the stand-in as `docker`.
+exec node "$(dirname "$0")/fake-docker.mjs" "$@"
