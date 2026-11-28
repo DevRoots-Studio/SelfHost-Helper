@@ -39,7 +39,9 @@ describe("StatsService", () => {
     let now = 1_000;
     let cpu = 0;
     const stats = new StatsService({
-      ctx: { service: async () => ({}) } as unknown as AppContext,
+      ctx: {
+        service: async () => ({ driver: "native", workspaceId: "ws" }),
+      } as unknown as AppContext,
       processStates: async () =>
         new Map([
           [
@@ -77,7 +79,9 @@ describe("StatsService", () => {
   it("doesn't read the process table while no watched app runs", async () => {
     let reads = 0;
     const stats = new StatsService({
-      ctx: { service: async () => ({}) } as unknown as AppContext,
+      ctx: {
+        service: async () => ({ driver: "native", workspaceId: "ws" }),
+      } as unknown as AppContext,
       processStates: async () => new Map(),
       readTable: async () => {
         reads++;
@@ -89,6 +93,65 @@ describe("StatsService", () => {
     expect(result).toMatchObject({ running: false, cpu: null, memory: null, processes: 0 });
     expect(result.history).toHaveLength(1);
     expect(reads).toBe(0);
+    stats.shutdown();
+  });
+
+  it("reads Docker apps from their container, never reporting unknown as zero", async () => {
+    let now = 1_000;
+    let sample: Record<string, unknown> | undefined = {
+      status: "running",
+      startedAt: 500,
+      restarts: 2,
+      cpuPercent: 12.34,
+      memoryBytes: 4096,
+      processCount: 3,
+      ts: 0,
+    };
+    let tableReads = 0;
+    const stats = new StatsService({
+      ctx: {
+        service: async () => ({ driver: "docker", workspaceId: "ws" }),
+      } as unknown as AppContext,
+      processStates: async () => new Map(),
+      readTable: async () => {
+        tableReads++;
+        return new Map();
+      },
+      containers: async (ws) => {
+        expect(ws).toBe("ws");
+        if (!sample) throw new Error("Docker isn't running");
+        return new Map([["svc", sample as never]]);
+      },
+      now: () => now,
+      intervalMs: 60_000,
+    });
+    const caller = {} as never;
+    expect(await stats.get(caller, "svc")).toMatchObject({
+      running: true,
+      pid: null,
+      startedAt: 500,
+      restarts: 2,
+      processes: 3,
+      cpu: 12.3,
+      memory: 4096,
+    });
+
+    now += 1000;
+    sample = { status: "running", restarts: 2, ts: 0 }; // stats missing this round
+    await stats.sample();
+    expect(await stats.get(caller, "svc")).toMatchObject({
+      running: true,
+      cpu: null,
+      memory: null,
+    });
+
+    now += 1000;
+    sample = undefined; // Docker went away
+    await stats.sample();
+    const gone = await stats.get(caller, "svc");
+    expect(gone.cpu).toBeNull();
+    expect(gone.history).toHaveLength(1);
+    expect(tableReads).toBe(0);
     stats.shutdown();
   });
 });

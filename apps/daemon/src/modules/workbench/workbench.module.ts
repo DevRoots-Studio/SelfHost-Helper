@@ -6,6 +6,7 @@ import {
   type OnApplicationShutdown,
 } from "@nestjs/common";
 import { identityQueries, type Store } from "@selfhost/db";
+import { DockerDriver } from "@selfhost/driver-docker";
 import { DAEMON_CONFIG, type DaemonConfig } from "../../core/config.js";
 import { STORE } from "../../database/database.module.js";
 import { ProjectsModule, appBaseEnv } from "../projects/projects.module.js";
@@ -91,10 +92,12 @@ class WorkbenchLifecycle implements OnApplicationBootstrap, OnApplicationShutdow
     },
     {
       provide: StatsService,
-      inject: [AppContext, SupervisorLink],
-      useFactory: (ctx: AppContext, link: SupervisorLink) =>
+      inject: [AppContext, SupervisorLink, DockerDriver],
+      useFactory: (ctx: AppContext, link: SupervisorLink, docker: DockerDriver) =>
         new StatsService({
           ctx,
+          containers: (workspaceId) =>
+            docker.sampleAll({ workspaceId, signal: AbortSignal.timeout(10_000) }),
           processStates: async () => {
             try {
               const processes = await (await link.get()).list();
