@@ -7,6 +7,7 @@ import {
   Badge,
   Button,
   ConfirmDialog,
+  Input,
   Menu,
   MenuItem,
   MenuLabel,
@@ -21,6 +22,7 @@ import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
 import { auditAtom, membersAtom, rolesAtom } from "../../workspace/atoms";
 import { useMe } from "../../workspace/use-me";
+import { openSettings } from "../settings-state";
 import { SettingsPage } from "../settings-dialog";
 import { RoleIcon } from "./roles";
 
@@ -159,15 +161,23 @@ function MemberRoles({
 
 function InviteSection({ connectionId }: { connectionId: string }) {
   const roles = useRemote(rolesAtom(connectionId));
-  const [roleIds, setRoleIds] = useState<string[]>([]);
-  const [code, setCode] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const { can } = useMe(connectionId);
+  // The lowest role to start with: an invite without any role lets someone in to see nothing.
+  const [roleIds, setRoleIds] = useState<string[]>(() => {
+    const lowest = [...roles].sort((x, y) => x.position - y.position)[0];
+    return lowest ? [lowest.id] : [];
+  });
+  const [address, setAddress] = useState("");
+  const [invite, setInvite] = useState<{ code: string; link: string | null } | null>(null);
   const create = useAction(async () => {
-    const invite = await (
+    const created = await (
       await daemon(connectionId)
-    ).invites.create({ roleIds, expiresInHours: 72 });
-    setCode(invite.code);
-    setCopied(false);
+    ).invites.create({
+      roleIds,
+      expiresInHours: 72,
+      ...(address.trim() && { address: address.trim() }),
+    });
+    setInvite({ code: created.code, link: created.link });
     refresh(auditAtom(connectionId));
   });
 
@@ -175,7 +185,7 @@ function InviteSection({ connectionId }: { connectionId: string }) {
     <SettingsSection
       data-setting="invite"
       title="Invite someone"
-      description="They enter the code in their SelfHost Helper app. It works once and expires in 3 days."
+      description="Send them the link: it opens this workspace in their SelfHost Helper app. It works once and expires in 3 days."
     >
       <SettingsRow title="Roles they get" description="You can change these later.">
         <div className="flex flex-wrap gap-2">
@@ -204,28 +214,55 @@ function InviteSection({ connectionId }: { connectionId: string }) {
           })}
         </div>
       </SettingsRow>
+      <SettingsRow
+        data-setting="invite-address"
+        title="Address they connect to"
+        description="Optional. Leave empty to use this computer's name and the remote access port. Use an IP or a name like a Tailscale address if they can't reach it by name."
+        control={
+          <Input
+            aria-label="Address they connect to"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="e.g. 192.168.1.20:7443"
+            className="w-56 font-mono"
+            spellCheck={false}
+          />
+        }
+      />
       <div className="flex flex-col gap-3 px-4 py-3.5">
         {create.error && <Alert tone="error">{create.error}</Alert>}
-        {code && (
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-success/24 bg-success/6 px-3 py-2.5">
-            <div className="flex flex-col gap-0.5">
-              <code className="font-mono text-base font-semibold tracking-wider">{code}</code>
-              <span className="text-xs text-muted-foreground">
-                Share it privately. It won't be shown again.
-              </span>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                void navigator.clipboard.writeText(code);
-                setCopied(true);
-              }}
+        {invite?.link && (
+          <Secret
+            label="Invite link"
+            value={invite.link}
+            hint="Share it privately: anyone with the link can join. It won't be shown again."
+          />
+        )}
+        {invite && !invite.link && (
+          <>
+            <Secret
+              label="Invite code"
+              value={invite.code}
+              hint="Works only on this computer (e.g. with the selfhost command). It won't be shown again."
+            />
+            <Alert
+              tone="info"
+              action={
+                can("MANAGE_WORKSPACE") ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openSettings("remote-access", "remote-access")}
+                  >
+                    Remote access
+                  </Button>
+                ) : undefined
+              }
             >
-              {copied ? <CheckIcon /> : <CopyIcon />}
-              {copied ? "Copied" : "Copy"}
-            </Button>
-          </div>
+              To invite someone on another computer, turn on remote access first. Then their invite
+              comes as a link.
+            </Alert>
+          </>
         )}
         <Button
           className="self-start"
@@ -233,9 +270,35 @@ function InviteSection({ connectionId }: { connectionId: string }) {
           onClick={() => void create.run()}
           disabled={create.pending}
         >
-          {create.pending ? "Creating…" : "Create invite code"}
+          {create.pending ? "Creating…" : invite ? "Create another invite" : "Create invite"}
         </Button>
       </div>
     </SettingsSection>
+  );
+}
+
+/** A one-time value to copy and pass on (an invite link or code). */
+function Secret({ label, value, hint }: { label: string; value: string; hint: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-success/24 bg-success/6 px-3 py-2.5">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-xs font-medium text-muted-foreground">{label}</span>
+        <code className="font-mono text-sm font-semibold break-all">{value}</code>
+        <span className="text-xs text-muted-foreground">{hint}</span>
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        className="shrink-0"
+        onClick={() => {
+          void navigator.clipboard.writeText(value);
+          setCopied(true);
+        }}
+      >
+        {copied ? <CheckIcon /> : <CopyIcon />}
+        {copied ? "Copied" : "Copy"}
+      </Button>
+    </div>
   );
 }
