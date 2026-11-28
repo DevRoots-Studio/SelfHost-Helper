@@ -14,4 +14,9 @@ export default defineConfig({
     viteReact(),
     babel({ presets: [reactCompilerPreset()] }),
   ],
+  build: {
+    // Fonts stay files: the renderer's CSP allows fonts from 'self' only, so a small font inlined
+    // as a data: URL would be blocked (and silently fall back to another font).
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/i.test(file) ? false : undefined),
+  },
 });
