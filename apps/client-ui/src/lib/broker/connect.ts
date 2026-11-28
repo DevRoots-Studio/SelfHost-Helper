@@ -11,6 +11,8 @@ interface SelfhostBridge {
   requestBrokerPort(): void;
   /** Native folder picker (local daemon only); null if cancelled. */
   pickFolder(): Promise<string | null>;
+  /** Mirror the theme choice to native chrome (window controls, scrollbars). */
+  setTheme(preference: "light" | "dark" | "system"): void;
 }
 
 declare global {
