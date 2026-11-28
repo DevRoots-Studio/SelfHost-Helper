@@ -2,6 +2,9 @@ node_modules
 dist
 .turbo
 pnpm-lock.yaml
+# Rewritten by pnpm itself on every add/update.
+pnpm-workspace.yaml
+**/.tanstack
 LICENSE.md
 docs/adr/*.md
 docs/architecture/*.md
