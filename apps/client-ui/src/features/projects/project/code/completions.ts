@@ -43,6 +43,98 @@ const NODE_GLOBALS: Completion[] = [
   { label: "process.env.PORT", type: "property", detail: "the port SelfHost Helper gives the app" },
 ];
 
+/**
+ * Globals an app can use: the language built-ins and the runtime APIs Node.js and browsers share.
+ * Taken by name from this window so member completion (`JSON.`, `console.`) works, without
+ * offering this app's own globals.
+ */
+const STANDARD_GLOBALS = [
+  "Array",
+  "ArrayBuffer",
+  "AbortController",
+  "AbortSignal",
+  "Atomics",
+  "BigInt",
+  "Blob",
+  "Boolean",
+  "DataView",
+  "Date",
+  "Error",
+  "EvalError",
+  "FormData",
+  "Function",
+  "Headers",
+  "Infinity",
+  "Intl",
+  "JSON",
+  "Map",
+  "Math",
+  "NaN",
+  "Number",
+  "Object",
+  "Promise",
+  "Proxy",
+  "RangeError",
+  "ReferenceError",
+  "Reflect",
+  "RegExp",
+  "Request",
+  "Response",
+  "Set",
+  "SharedArrayBuffer",
+  "String",
+  "Symbol",
+  "SyntaxError",
+  "TextDecoder",
+  "TextEncoder",
+  "TypeError",
+  "URIError",
+  "URL",
+  "URLSearchParams",
+  "WeakMap",
+  "WeakRef",
+  "WeakSet",
+  "atob",
+  "btoa",
+  "clearInterval",
+  "clearTimeout",
+  "console",
+  "crypto",
+  "decodeURI",
+  "decodeURIComponent",
+  "encodeURI",
+  "encodeURIComponent",
+  "fetch",
+  "globalThis",
+  "isFinite",
+  "isNaN",
+  "parseFloat",
+  "parseInt",
+  "performance",
+  "queueMicrotask",
+  "setInterval",
+  "setTimeout",
+  "structuredClone",
+  "Float32Array",
+  "Float64Array",
+  "Int8Array",
+  "Int16Array",
+  "Int32Array",
+  "Uint8Array",
+  "Uint16Array",
+  "Uint32Array",
+  "Uint8ClampedArray",
+  "BigInt64Array",
+  "BigUint64Array",
+];
+
+const standardScope = (): Record<string, unknown> => {
+  const scope: Record<string, unknown> = {};
+  const all = globalThis as unknown as Record<string, unknown>;
+  for (const name of STANDARD_GLOBALS) if (name in all) scope[name] = all[name];
+  return scope;
+};
+
 /** Package names inside `from "…"`, `import("…")` and `require("…")`. */
 function importSource(packages: readonly string[]): CompletionSource {
   const options: Completion[] = [
@@ -77,7 +169,7 @@ const JS = /\.(m?[jt]sx?|c[jt]s)$/i;
 export function completionExtensions(path: string, packages: readonly string[]): Extension[] {
   const extra: CompletionSource[] = [completeAnyWord];
   if (JS.test(path)) {
-    extra.push(importSource(packages), scopeCompletionSource(globalThis), (context) => {
+    extra.push(importSource(packages), scopeCompletionSource(standardScope()), (context) => {
       const word = context.matchBefore(/[\w$.]+/);
       if (!word || (word.from === word.to && !context.explicit)) return null;
       return { from: word.from, options: NODE_GLOBALS, validFor: /^[\w$.]*$/ };
