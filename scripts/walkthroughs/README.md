@@ -1,0 +1,36 @@
+# UI walkthroughs
+
+Scripts that drive the real desktop app (Electron, over the Chrome DevTools protocol) against a
+throwaway daemon. They check each step and take the screenshots used in pull requests. They are
+dev tooling, not tests: CI doesn't run them.
+
+Build first: `pnpm run build`.
+
+| Script       | What it does                                                                                                                                                         |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `join.mjs`   | Two app profiles and one daemon: A becomes the owner, opens Tools, turns on remote access, invites. B joins with the link. Set `NO_ROLE=1` to invite without a role. |
+| `docker.mjs` | Adds an app, switches it to Docker with limits, and checks the overview and console.                                                                                 |
+
+```sh
+node scripts/walkthroughs/join.mjs   <repo root> <screenshots dir> <fake-docker dir>
+node scripts/walkthroughs/docker.mjs <repo root> <screenshots dir> <fake-docker dir>
+```
+
+Each run uses its own temp data folder and pipe names, and only stops processes it started.
+Screenshots mask the Windows user folder (`C:\Users\<name>` becomes `C:\Users\you`) before capture.
+
+## The stand-in `docker`
+
+`fake-docker/` stands in for the Docker CLI on a machine without Docker. It understands the
+commands the Docker driver sends. A "container" is a local process started from the
+Dockerfile's `CMD`, so ports, health checks and logs behave for real. State lives in
+`FAKE_DOCKER_DIR`.
+
+- **Windows:** the driver needs a real `docker.exe`. Compile the wrapper once with the .NET
+  Framework compiler that ships with Windows, then pass the folder:
+  ```
+  C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /out:scripts\walkthroughs\fake-docker\docker.exe scripts\walkthroughs\fake-docker\docker.cs
+  ```
+  The `.exe` is git-ignored.
+- **macOS/Linux:** `fake-docker/docker` is a shell shim; the folder can be used as is. Only
+  tested on Windows so far.

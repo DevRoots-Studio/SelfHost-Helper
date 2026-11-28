@@ -36,3 +36,6 @@ pnpm-debug.log*
 
 # TanStack Router/Start build cache
 .tanstack/
+
+# Built locally from scripts/walkthroughs/fake-docker/docker.cs
+scripts/walkthroughs/fake-docker/docker.exe
