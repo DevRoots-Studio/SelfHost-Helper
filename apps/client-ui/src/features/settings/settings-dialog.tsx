@@ -65,7 +65,7 @@ export function SettingsDialog({ connectionId }: { connectionId: string }) {
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="flex shrink-0 items-start justify-between gap-4 px-8 pt-6 pb-4">
             <div className="flex flex-col gap-1">
-              <ModalTitle className="text-lg font-semibold tracking-tight">{meta.label}</ModalTitle>
+              <ModalTitle className="font-heading text-2xl leading-tight">{meta.label}</ModalTitle>
               <p className="text-sm text-muted-foreground">{meta.description}</p>
             </div>
             <ModalClose className="-mt-1 -mr-3" />

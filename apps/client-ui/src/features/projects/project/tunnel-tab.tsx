@@ -65,12 +65,12 @@ function Tunnel({ connectionId, service }: { connectionId: string; service: Serv
         <TunnelSettings connectionId={connectionId} service={service} tunnel={tunnel} />
       )}
       {tunnel.logs.length > 0 && (
-        <details className="group rounded-xl border border-border bg-card shadow-xs/5">
-          <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium select-none">
+        <details className="group border-t border-border">
+          <summary className="flex cursor-pointer list-none items-center gap-2 py-3 text-sm font-medium select-none">
             <TerminalIcon className="size-4 text-muted-foreground" />
             cloudflared output
           </summary>
-          <pre className="max-h-72 overflow-auto border-t border-border bg-neutral-950 p-3 font-mono text-xs leading-5 text-neutral-300">
+          <pre className="max-h-72 overflow-auto rounded-md bg-neutral-950 p-3 font-mono text-xs leading-5 text-neutral-300">
             {tunnel.logs.join("\n")}
           </pre>
         </details>
@@ -108,18 +108,7 @@ function StatusCard({
   const busy = tunnel.state === "installing" || tunnel.state === "starting";
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-border bg-card p-6 shadow-xs/5">
-      <div
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute -top-24 -right-24 size-64 rounded-full opacity-60 blur-3xl transition-colors",
-          tunnel.state === "online"
-            ? "bg-success/16"
-            : tunnel.state === "failed"
-              ? "bg-destructive/12"
-              : "bg-primary/8",
-        )}
-      />
+    <div className="relative border-b border-border pb-6">
       <div className="relative flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-3">
           <span className="flex items-center gap-2 text-sm font-medium">
@@ -271,10 +260,7 @@ function StartForm({
   };
 
   return (
-    <form
-      onSubmit={submit}
-      className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-5 shadow-xs/5"
-    >
+    <form onSubmit={submit} className="flex flex-col gap-5">
       <div
         role="radiogroup"
         aria-label="Kind of address"
