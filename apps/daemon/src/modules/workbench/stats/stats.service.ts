@@ -86,12 +86,17 @@ export class StatsService {
         if (now - track.lastAsked > IDLE_MS) this.#tracks.delete(id);
       }
       if (this.#tracks.size === 0) return;
-      const [states, table] = await Promise.all([this.#o.processStates(), this.#o.readTable()]);
+      const states = await this.#o.processStates();
+      const livePid = (id: string) => {
+        const state = states?.get(id);
+        return state && state.state !== "exited" && state.state !== "crashed" ? state.pid : null;
+      };
+      // Reading the process table is slow on Windows (PowerShell): skip it when nothing runs.
+      const anyLive = [...this.#tracks.keys()].some((id) => livePid(id));
+      const table: ProcessTable = anyLive ? await this.#o.readTable() : new Map();
       const at = this.#o.now();
       for (const [id, track] of this.#tracks) {
-        const state = states?.get(id);
-        const pid =
-          state && state.state !== "exited" && state.state !== "crashed" ? state.pid : null;
+        const pid = livePid(id);
         const tree = pid ? processTree(table, pid) : [];
         let memory = 0;
         let cpuDelta = 0;
