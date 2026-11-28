@@ -1,7 +1,11 @@
 import os from "node:os";
 import path from "node:path";
 import { RPCHandler } from "@orpc/server/message-port";
-import { createLocalDaemonClient, defaultLocalPipePath } from "@selfhost/client-sdk/node";
+import {
+  createLocalDaemonClient,
+  createRemoteDaemonClient,
+  defaultLocalPipePath,
+} from "@selfhost/client-sdk/node";
 import { app, safeStorage } from "electron";
 import { Broker } from "./broker.js";
 import { createBrokerRouter } from "./router.js";
@@ -30,13 +34,13 @@ export function createAppBroker() {
     ),
     localEndpoint: process.env.SELFHOST_LOCAL_PIPE ?? defaultLocalPipePath(),
     createClient: (target, accessToken) => {
-      if (target.kind !== "local") {
-        throw new Error("Remote daemons arrive with TLS pinning (ADR-0010)");
-      }
-      return createLocalDaemonClient(
-        target.endpoint,
-        accessToken ? { headers: () => ({ authorization: `Bearer ${accessToken}` }) } : {},
-      );
+      const auth = accessToken
+        ? { headers: () => ({ authorization: `Bearer ${accessToken}` }) }
+        : {};
+      if (target.kind === "local") return createLocalDaemonClient(target.endpoint, auth);
+      // Remote daemons: HTTPS that only talks to the key pinned when joining (ADR-0010).
+      if (!target.fingerprint) throw new Error("This connection has no pinned key: join again");
+      return createRemoteDaemonClient(target.endpoint, target.fingerprint, auth);
     },
     deviceInfo: { name: os.hostname(), platform: process.platform },
   });

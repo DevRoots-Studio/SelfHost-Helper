@@ -44,6 +44,20 @@ export const brokerContract = {
     list: oc.output(z.array(ConnectionSchema)),
     /** Forget a connection on this device (its refresh token is deleted). */
     remove: oc.input(z.object({ id: Id })).output(z.object({ id: z.string() })),
+    /**
+     * Join a workspace on another computer with an invite link (`selfhost://join?…`): the broker
+     * connects over HTTPS pinned to the key in the link, redeems the invite and keeps the
+     * connection (ADR-0008, ADR-0010).
+     */
+    join: oc
+      .input(
+        z.object({
+          link: z.string().trim().min(1).max(2000),
+          displayName: z.string().trim().min(1).max(100),
+          label: z.string().trim().min(1).max(60).optional(),
+        }),
+      )
+      .output(ConnectionSchema),
   },
   local: {
     status: oc.output(LocalDaemonStatusSchema),
