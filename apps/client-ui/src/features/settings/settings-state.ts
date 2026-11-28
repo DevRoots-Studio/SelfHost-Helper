@@ -97,15 +97,33 @@ export const SETTINGS_SEARCH: readonly {
 }[] = [
   {
     id: "theme",
-    title: "Theme",
+    title: "Color scheme",
     section: "appearance",
-    terms: ["dark", "light", "mode", "system"],
+    terms: ["dark", "light", "mode", "system", "theme"],
   },
   {
     id: "accent",
-    title: "Accent color",
+    title: "Theme",
     section: "appearance",
-    terms: ["color", "colour", "primary", "brand"],
+    terms: ["color", "colour", "accent", "palette", "background", "custom theme", "primary"],
+  },
+  {
+    id: "contrast",
+    title: "Contrast",
+    section: "appearance",
+    terms: ["borders", "readability", "accessibility"],
+  },
+  {
+    id: "fonts",
+    title: "Fonts",
+    section: "appearance",
+    terms: ["font", "typography", "typeface", "code font", "monospace", "heading"],
+  },
+  {
+    id: "text-size",
+    title: "Text size",
+    section: "appearance",
+    terms: ["font size", "zoom", "scale", "bigger", "smaller"],
   },
   {
     id: "shortcuts",
