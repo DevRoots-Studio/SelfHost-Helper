@@ -10,6 +10,7 @@ import {
   PencilIcon,
   PlusIcon,
   Trash2Icon,
+  Settings2Icon,
 } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import {
@@ -31,6 +32,7 @@ import { cn } from "../../lib/cn";
 import { colorValue } from "../../lib/palette";
 import { useRemote } from "../../lib/state/remote";
 import { openAddApp } from "../projects/add-app/add-app-state";
+import { openAppSettings } from "../projects/app-settings/app-settings-state";
 import { AppIcon } from "../projects/app-icon";
 import { projectsAtom } from "../projects/atoms";
 import { StatusDot, serviceStatus } from "../projects/status";
@@ -187,6 +189,7 @@ function AppRow({
 }) {
   const service = project.services[0];
   const status = serviceStatus(service);
+  const { can } = useMe(connectionId);
   const current = groups.find((g) => g.projectIds.includes(project.id));
   return (
     <ContextMenu
@@ -220,6 +223,20 @@ function AppRow({
             <FolderPlusIcon />
             New group with this app
           </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem onClick={() => openAppSettings(project.id)}>
+            <Settings2Icon />
+            Settings…
+          </ContextMenuItem>
+          {can("PROJECT_DELETE") && (
+            <ContextMenuItem
+              variant="destructive"
+              onClick={() => openAppSettings(project.id, "danger")}
+            >
+              <Trash2Icon />
+              Remove…
+            </ContextMenuItem>
+          )}
         </>
       }
     >

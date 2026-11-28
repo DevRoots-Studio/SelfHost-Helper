@@ -20,6 +20,7 @@ import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
 import { useMe } from "../../workspace/use-me";
+import { openAppSettings } from "../app-settings/app-settings-state";
 import { AppIcon } from "../app-icon";
 import { deploymentsAtom, isDeploying, projectAtom, projectsAtom } from "../atoms";
 import { StatusPill } from "../status";
@@ -46,7 +47,6 @@ const TABS: readonly {
     needs: "EXPOSURE_VIEW",
   },
   { to: "/w/$connectionId/p/$projectId/deployments", label: "Deployments", icon: HistoryIcon },
-  { to: "/w/$connectionId/p/$projectId/settings", label: "Settings", icon: Settings2Icon },
 ];
 
 /**
@@ -70,10 +70,10 @@ export function ProjectLayout({
   }
   return (
     <div className="flex h-full flex-col">
-      <div className="shrink-0 px-6 pt-1">
+      <div className="shrink-0 px-6 pt-2">
         <ProjectHeader connectionId={connectionId} project={project} />
-        <ProjectTabs connectionId={connectionId} projectId={projectId} />
       </div>
+      <ProjectTabs connectionId={connectionId} projectId={projectId} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Suspense fallback={<TabSkeleton />}>
           <Outlet />
@@ -88,7 +88,7 @@ function ProjectTabs({ connectionId, projectId }: { connectionId: string; projec
   return (
     <nav
       aria-label="App sections"
-      className="mt-4 mb-3 inline-flex max-w-full gap-0.5 overflow-x-auto rounded-xl border border-border/60 bg-muted/60 p-0.5"
+      className="mt-3 flex shrink-0 gap-1 overflow-x-auto border-b border-border px-4"
     >
       {TABS.filter((t) => !t.needs || can(t.needs)).map(({ to, label, icon: Icon, exact }) => (
         <Link
@@ -96,10 +96,9 @@ function ProjectTabs({ connectionId, projectId }: { connectionId: string; projec
           to={to}
           params={{ connectionId, projectId }}
           activeOptions={{ exact: !!exact }}
-          className="flex h-7.5 shrink-0 items-center gap-1.5 rounded-[0.6rem] px-3 text-sm text-muted-foreground outline-none transition-[color,background-color,box-shadow] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5"
+          className="relative -mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-2.5 text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground [&_svg]:size-3.5"
           activeProps={{
-            className:
-              "bg-background font-medium text-foreground! shadow-xs ring-1 ring-border/70 dark:bg-accent [&_svg]:text-primary",
+            className: "border-primary! font-medium text-foreground! [&_svg]:text-primary",
           }}
         >
           <Icon />
@@ -119,7 +118,9 @@ function ProjectHeader({ connectionId, project }: { connectionId: string; projec
         <AppIcon project={project} className="size-6" />
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <h1 className="truncate text-lg font-semibold tracking-tight">{project.name}</h1>
+            <h1 className="truncate font-heading text-2xl leading-tight tracking-tight">
+              {project.name}
+            </h1>
             <StatusPill service={service} />
           </div>
           {live ? (
@@ -138,7 +139,19 @@ function ProjectHeader({ connectionId, project }: { connectionId: string; projec
           )}
         </div>
       </div>
-      {service && <ServiceActions connectionId={connectionId} service={service} />}
+      <div className="flex items-center gap-2">
+        {service && <ServiceActions connectionId={connectionId} service={service} />}
+        <Tooltip content="App settings">
+          <Button
+            variant="ghost-muted"
+            size="icon"
+            aria-label="App settings"
+            onClick={() => openAppSettings(project.id)}
+          >
+            <Settings2Icon />
+          </Button>
+        </Tooltip>
+      </div>
     </div>
   );
 }
@@ -205,5 +218,5 @@ function TabSkeleton() {
 
 /** Padding and width for tabs that scroll (Overview, Deployments, Settings, Tunnel). */
 export function TabPage({ children }: { children: ReactNode }) {
-  return <div className="w-full px-6 pt-2 pb-10">{children}</div>;
+  return <div className="w-full px-6 pt-5 pb-10">{children}</div>;
 }

@@ -6,6 +6,7 @@ import { Button, Skeleton, Tooltip } from "../../components/ui";
 import { cn } from "../../lib/cn";
 import { isMac, TRAFFIC_LIGHTS_INSET } from "../../lib/platform";
 import { AddAppDialog } from "../projects/add-app/add-app-dialog";
+import { AppSettingsDialog } from "../projects/app-settings/app-settings-dialog";
 import { openAddApp } from "../projects/add-app/add-app-state";
 import { SettingsDialog } from "../settings/settings-dialog";
 import { openSettings } from "../settings/settings-state";
@@ -134,6 +135,7 @@ export function AppShell({
       <Suspense fallback={null}>
         <SettingsDialog connectionId={connectionId} />
         <AddAppDialog connectionId={connectionId} />
+        <AppSettingsDialog connectionId={connectionId} />
       </Suspense>
     </div>
   );
