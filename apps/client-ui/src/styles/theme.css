@@ -7,10 +7,12 @@
 @custom-variant dark (&:is(.dark, .dark *));
 
 @theme {
+  /* Overridden at runtime by Settings → Appearance (lib/theme/typography.ts). */
   --font-sans:
-    "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --font-mono:
-    ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace;
+    "Geist Mono Variable", ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --font-heading: "Instrument Serif", Georgia, serif;
   --color-zinc-25: oklch(99.2% 0 0);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -63,6 +65,7 @@
   --control-radius: 0.5rem;
   --titlebar-height: 40px;
   --sidebar-width: 15.5rem;
+  --code-font-size: 13px;
 
   --background: var(--color-zinc-25);
   --foreground: var(--color-zinc-900);
@@ -133,56 +136,6 @@
   --scrollbar-thumb-hover: rgb(255 255 255 / 20%);
 }
 
-/* Accent colors (Settings → Appearance); indigo is the default above. */
-:root[data-accent="blue"] {
-  --primary: oklch(0.546 0.245 262.881);
-}
-:root.dark[data-accent="blue"] {
-  --primary: oklch(0.623 0.214 259.815);
-}
-:root[data-accent="sky"] {
-  --primary: oklch(0.588 0.158 241.966);
-}
-:root.dark[data-accent="sky"] {
-  --primary: oklch(0.685 0.169 237.323);
-}
-:root[data-accent="teal"] {
-  --primary: oklch(0.6 0.118 184.704);
-}
-:root.dark[data-accent="teal"] {
-  --primary: oklch(0.704 0.14 182.503);
-}
-:root[data-accent="emerald"] {
-  --primary: oklch(0.596 0.145 163.225);
-}
-:root.dark[data-accent="emerald"] {
-  --primary: oklch(0.696 0.17 162.48);
-}
-:root[data-accent="violet"] {
-  --primary: oklch(0.541 0.281 293.009);
-}
-:root.dark[data-accent="violet"] {
-  --primary: oklch(0.606 0.25 292.717);
-}
-:root[data-accent="pink"] {
-  --primary: oklch(0.592 0.249 0.584);
-}
-:root.dark[data-accent="pink"] {
-  --primary: oklch(0.656 0.241 354.308);
-}
-:root[data-accent="rose"] {
-  --primary: oklch(0.586 0.253 17.585);
-}
-:root.dark[data-accent="rose"] {
-  --primary: oklch(0.645 0.246 16.439);
-}
-:root[data-accent="orange"] {
-  --primary: oklch(0.646 0.222 41.116);
-}
-:root.dark[data-accent="orange"] {
-  --primary: oklch(0.705 0.213 47.604);
-}
-
 @layer base {
   *,
   ::after,
@@ -200,7 +153,7 @@
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
-    font-feature-settings: "cv11", "ss01";
+    font-feature-settings: "ss01";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;

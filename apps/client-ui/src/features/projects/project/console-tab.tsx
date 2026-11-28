@@ -186,7 +186,7 @@ function FollowBox({
           const el = e.currentTarget;
           setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 32);
         }}
-        className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-[12.5px] leading-5"
+        className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-(length:--code-font-size) leading-5"
       >
         {empty ? <p className="text-neutral-500">Nothing here yet.</p> : children}
       </div>
@@ -329,7 +329,7 @@ function Prompt({
   return (
     <div className="border-t border-white/8">
       {error && <div className="px-4 pt-2 text-xs text-red-400">{error}</div>}
-      <label className="flex items-center gap-2 px-4 py-2.5 font-mono text-[12.5px]">
+      <label className="flex items-center gap-2 px-4 py-2.5 font-mono text-(length:--code-font-size)">
         <ChevronRightIcon
           className={cn("size-4 shrink-0", active ? "text-amber-400" : "text-sky-400")}
         />
