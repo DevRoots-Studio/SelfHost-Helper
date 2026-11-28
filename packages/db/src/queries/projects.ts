@@ -283,7 +283,11 @@ export function projectQueries(t: Tables) {
     },
 
     // ---- tunnels -----------------------------------------------------------------------------
-    async getTunnel(db: Db, workspaceId: string, serviceId: string): Promise<TunnelRow | undefined> {
+    async getTunnel(
+      db: Db,
+      workspaceId: string,
+      serviceId: string,
+    ): Promise<TunnelRow | undefined> {
       const [row] = await db
         .select()
         .from(t.tunnels)

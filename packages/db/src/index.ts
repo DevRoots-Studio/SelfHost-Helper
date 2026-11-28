@@ -11,3 +11,4 @@ export * from "./core/ids.js";
 export * from "./queries/identity.js";
 export * from "./queries/team.js";
 export * from "./queries/projects.js";
+export * from "./queries/jobs.js";
