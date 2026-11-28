@@ -7,7 +7,7 @@ import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
 import { auditAtom, devicesAtom } from "../../workspace/atoms";
 import { useMe } from "../../workspace/use-me";
-import { SettingsPage } from "../settings-layout";
+import { SettingsPage } from "../settings-dialog";
 
 const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString() : "never");
 
@@ -24,11 +24,8 @@ export function DevicesSettings({ connectionId }: { connectionId: string }) {
   });
 
   return (
-    <SettingsPage
-      title={all ? "Paired devices" : "Your devices"}
-      description="Computers that can open this workspace. Signing one out takes effect right away."
-    >
-      <SettingsSection>
+    <SettingsPage>
+      <SettingsSection data-setting="devices">
         {devices.map((d) => (
           <SettingsRow
             key={d.id}
