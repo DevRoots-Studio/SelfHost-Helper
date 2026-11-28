@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import type { Store } from "@selfhost/db";
 import { AuthModule } from "../auth/auth.module.js";
 import { AuthService } from "../auth/auth.service.js";
+import { RemoteAccessModule } from "../remote-access/remote-access.module.js";
 import { STORE } from "../../database/database.module.js";
 import {
   AuditController,
@@ -13,7 +14,7 @@ import {
 import { TeamService } from "./team.service.js";
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, RemoteAccessModule],
   providers: [
     {
       provide: TeamService,

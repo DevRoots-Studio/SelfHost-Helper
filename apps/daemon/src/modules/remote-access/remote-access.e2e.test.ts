@@ -1,6 +1,6 @@
 import net from "node:net";
 import { ORPCError } from "@orpc/server";
-import type { SessionOutput } from "@selfhost/contracts";
+import { inviteLinkUrl, parseInviteLink, type SessionOutput } from "@selfhost/contracts";
 import { PinMismatchError, createRemoteDaemonClient } from "@selfhost/client-sdk/node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startTestDaemon, type TestDaemon } from "../../testing/test-daemon.js";
@@ -73,9 +73,34 @@ describe("remote access (end to end)", () => {
     );
     expect(await codeOf(wrong.remoteAccess.get())).toBe("PIN_MISMATCH");
 
+    // An invite link carries everything a new member needs to join from another machine.
+    const roles = await local.roles.list();
+    const invite = await local.invites.create({
+      roleIds: [roles.find((r) => r.name === "Developer")!.id],
+      address: `127.0.0.1:${port}`,
+    });
+    const link = parseInviteLink(invite.link!)!;
+    expect(link).toEqual({
+      code: invite.code,
+      address: `127.0.0.1:${port}`,
+      fingerprint: on.fingerprint,
+    });
+    const joining = createRemoteDaemonClient(inviteLinkUrl(link), link.fingerprint);
+    const member = await joining.invites.redeem({
+      code: link.code,
+      displayName: "Remote Dev",
+      device,
+    });
+    const asMember = createRemoteDaemonClient(inviteLinkUrl(link), link.fingerprint, {
+      headers: () => ({ authorization: `Bearer ${member.accessToken}` }),
+    });
+    expect((await asMember.members.list()).map((m) => m.displayName)).toContain("Remote Dev");
+
     const off = await local.remoteAccess.update({ enabled: false });
     expect(off).toMatchObject({ enabled: false, listening: false });
     expect(off.fingerprint).toBe(on.fingerprint);
+    // Without remote access there is nowhere to connect to: no link.
+    expect((await local.invites.create({ roleIds: [] })).link).toBeNull();
   });
 
   it("explains a port that's taken", async () => {
