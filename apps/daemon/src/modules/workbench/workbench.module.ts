@@ -11,7 +11,7 @@ import { STORE } from "../../database/database.module.js";
 import { ProjectsModule, appBaseEnv } from "../projects/projects.module.js";
 import { ServiceRemovals } from "../projects/runtime/service-removals.js";
 import { SupervisorLink } from "../projects/runtime/supervisor-link.js";
-import { SecretBox } from "../projects/settings/secret-box.js";
+import { SecretBox } from "../../core/secrets/secret-box.js";
 import { NodeRuntimeProvider } from "../toolchain/runtimes/node-runtime.js";
 import { AppContext } from "./app-context.js";
 import {

@@ -15,7 +15,7 @@ import type { Driver } from "@selfhost/plugin-sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EventBus } from "../../../core/events/event-bus.js";
 import { JobQueue } from "../../../core/jobs/job-queue.js";
-import { SecretBox } from "../settings/secret-box.js";
+import { SecretBox } from "../../../core/secrets/secret-box.js";
 import { DeploymentRunner } from "./deployment-runner.js";
 
 const plan: Plan = {

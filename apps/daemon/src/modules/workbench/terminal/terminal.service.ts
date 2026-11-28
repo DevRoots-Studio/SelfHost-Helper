@@ -6,7 +6,7 @@ import { withPath } from "@selfhost/driver-native";
 import type { RuntimeProvider } from "@selfhost/plugin-sdk";
 import type { Caller } from "../../../gateway/access.js";
 import { buildServiceEnv } from "../../projects/settings/service-env.js";
-import type { SecretBox } from "../../projects/settings/secret-box.js";
+import type { SecretBox } from "../../../core/secrets/secret-box.js";
 import type { AppContext } from "../app-context.js";
 
 const MAX_RUNNING_PER_SERVICE = 3;

@@ -14,7 +14,7 @@ import { LogWriter, type ProcessState } from "@selfhost/supervisor-protocol";
 import type { EventBus } from "../../../core/events/event-bus.js";
 import { JobInterruptedError, type JobQueue } from "../../../core/jobs/job-queue.js";
 import { buildServiceEnv } from "../settings/service-env.js";
-import type { SecretBox } from "../settings/secret-box.js";
+import type { SecretBox } from "../../../core/secrets/secret-box.js";
 import { waitUntilReady } from "./health.js";
 
 /** Deployments that are still in progress. */

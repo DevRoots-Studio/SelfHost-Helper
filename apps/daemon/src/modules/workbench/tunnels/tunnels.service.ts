@@ -4,7 +4,7 @@ import { ORPCError } from "@orpc/server";
 import type { TunnelStatus } from "@selfhost/contracts";
 import { projectQueries, uuidv7, type ServiceRow, type TunnelRow } from "@selfhost/db";
 import type { Caller } from "../../../gateway/access.js";
-import type { SecretBox } from "../../projects/settings/secret-box.js";
+import type { SecretBox } from "../../../core/secrets/secret-box.js";
 import type { AppContext } from "../app-context.js";
 import type { Cloudflared } from "./cloudflared.js";
 
