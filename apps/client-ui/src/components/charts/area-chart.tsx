@@ -24,6 +24,13 @@ export function niceMax(value: number): number {
   return step * exp;
 }
 
+/** Like `niceMax`, but in 1024 steps so byte axes read 256 MB, 512 MB, 1 GB. */
+export function niceBytesMax(bytes: number): number {
+  let unit = 1;
+  while (bytes / unit >= 1024) unit *= 1024;
+  return niceMax(bytes / unit) * unit;
+}
+
 /**
  * One series over time: a 2px line over a faint fill, a recessive grid with three ticks on a
  * single y-axis, and a crosshair with a tooltip on hover (dataviz skill: line/area anatomy).
@@ -34,18 +41,21 @@ export function AreaChart({
   label,
   format,
   minMax = 1,
+  bytes = false,
 }: {
   points: readonly Point[];
   label: string;
   format(value: number): string;
   /** The y-axis never tops out below this (so a quiet app doesn't look busy). */
   minMax?: number;
+  /** Round the axis top in binary units. */
+  bytes?: boolean;
 }) {
   const gradient = useId();
   const svg = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
 
-  const max = niceMax(Math.max(minMax, ...points.map((p) => p.value)));
+  const max = (bytes ? niceBytesMax : niceMax)(Math.max(minMax, ...points.map((p) => p.value)));
   const t0 = points[0]?.t ?? 0;
   const t1 = points.at(-1)?.t ?? 1;
   const span = Math.max(t1 - t0, 1);
