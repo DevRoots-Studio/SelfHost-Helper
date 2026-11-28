@@ -92,6 +92,21 @@ describe("workbench: files, console, tunnels (end to end)", () => {
     );
   });
 
+  it("streams live events to members", async () => {
+    const project = (await as(owner).projects.list())[0]!;
+    const stream = await as(developer).events.stream();
+    const next = stream.next();
+    await new Promise((r) => setTimeout(r, 200)); // let the subscription reach the daemon
+    await as(owner).projects.update({ id: project.id, name: "Streamed" });
+    const { value } = await next;
+    expect(value).toMatchObject({
+      type: "project.changed",
+      projectId: project.id,
+      change: "updated",
+    });
+    await stream.return?.();
+  });
+
   it("changes how an app runs", async () => {
     const updated = await as(developer).services.update({
       id: serviceId,
