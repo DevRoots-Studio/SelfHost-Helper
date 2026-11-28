@@ -6,6 +6,7 @@ import { createAppBroker } from "./broker/setup.js";
 import { serveBrokerPorts } from "./ipc/broker-port.js";
 import { serveFolderPicker } from "./ipc/folder-picker.js";
 import { TITLEBAR_HEIGHT, serveTheme, titleBarOverlay } from "./ipc/theme.js";
+import { installAppMenu } from "./window/app-menu.js";
 import { APP_ORIGIN, registerAppScheme, serveClientUi } from "./window/app-protocol.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -53,6 +54,7 @@ async function start(): Promise<void> {
   serveBrokerPorts(handler, isOurWindow);
   serveFolderPicker(isOurWindow);
   serveTheme(isOurWindow);
+  installAppMenu();
 
   mainWindow = new BrowserWindow({
     width: 1280,
