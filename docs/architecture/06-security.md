@@ -20,7 +20,7 @@
 | Renderer XSS → token theft | Tokens only in Electron main; sandboxed renderer; strict CSP |
 | Path traversal via file APIs | Every path resolved and checked against the project root (realpath, symlink-aware), as v0's hardened IPC did |
 | Command injection via tool wrappers | `spawn` with argument arrays only; never shell-interpolate user input; plan commands are executed as the user intended but are visible/confirmable |
-| Secrets at rest | AES-256-GCM with a per-daemon key; key wrapped by OS keychain (desktop) or supplied by file/env (server) |
+| Secrets at rest | AES-256-GCM with a per-daemon key, never in the database. The key comes from `SELFHOST_SECRET_KEY` (servers), else the OS keychain (one entry per data dir; an old key file is moved in and deleted only once read back), else an owner-only `<dataDir>/secret.key` where there is no keychain |
 | Secrets in logs/telemetry | Secret values masked in logs streamed to clients; telemetry catalogue forbids user content (ADR-0016) |
 | Supply chain | Lockfile, Renovate with review, CodeQL, `pnpm audit`, SBOM + provenance on releases |
 | Tampered downloads of managed tools/runtimes | Download only from official sources over HTTPS; verify published checksums/signatures |

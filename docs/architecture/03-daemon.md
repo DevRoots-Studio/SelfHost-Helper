@@ -75,7 +75,8 @@ daemon stops".
 <dataDir>/
   daemon.json          config
   db.sqlite            (if SQLite)
-  secrets/             key material (desktop: wrapped by OS keychain)
+  secret.key           secrets key, only where there is no OS keychain (otherwise it lives in the keychain)
+  tls/                 remote-access key and self-signed certificate (ADR-0010)
   logs/<serviceId>/    log segments (written by supervisor or driver log collectors)
   metrics/             (if not stored in DB)
   backups/
