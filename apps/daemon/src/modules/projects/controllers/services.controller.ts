@@ -15,6 +15,13 @@ export class ServicesController {
     );
   }
 
+  @Implement(contract.services.update)
+  update() {
+    return implement(contract.services.update).handler(({ context, input }) =>
+      this.projects.updateService(requireCaller(context), input),
+    );
+  }
+
   @Implement(contract.services.stop)
   stop() {
     return implement(contract.services.stop).handler(({ context, input }) =>

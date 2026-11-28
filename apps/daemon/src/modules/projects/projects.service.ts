@@ -272,6 +272,26 @@ export class ProjectsService {
     return toDeployment(deployment);
   }
 
+  /** Takes effect the next time the app starts. */
+  async updateService(
+    caller: Caller,
+    input: { id: string; restartPolicy?: Service["restartPolicy"]; autoStart?: boolean },
+  ): Promise<Service> {
+    const service = await this.#service(caller, input.id);
+    const patch = {
+      ...(input.restartPolicy !== undefined && { restartPolicy: input.restartPolicy }),
+      ...(input.autoStart !== undefined && { autoStart: input.autoStart }),
+    };
+    await this.store.tx(async (db) => {
+      await this.#q.updateService(db, caller.workspaceId, service.id, {
+        ...patch,
+        updatedAt: this.now(),
+      });
+      await this.#audit(db, caller, "service.updated", service.id, patch);
+    });
+    return this.#toService(await this.#service(caller, service.id), await this.#statuses());
+  }
+
   async stop(caller: Caller, serviceId: string): Promise<Service> {
     const service = await this.#service(caller, serviceId);
     await this.runner.stop(service);
