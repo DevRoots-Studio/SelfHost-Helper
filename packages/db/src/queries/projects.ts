@@ -1,4 +1,4 @@
-import type { Plan, ServiceSource } from "@selfhost/contracts";
+import type { Plan, ServiceLimits, ServiceSource } from "@selfhost/contracts";
 import { and, asc, desc, eq, inArray, isNotNull, max } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Db, Tables } from "../core/store.js";
@@ -27,6 +27,8 @@ export interface ServiceRow {
   plan: Plan | null;
   restartPolicy: string;
   autoStart: boolean;
+  /** CPU and memory caps for container drivers; null = none. */
+  limits: ServiceLimits | null;
   port: number | null;
   createdAt: number;
   updatedAt: number;
@@ -182,7 +184,15 @@ export function projectQueries(t: Tables) {
       patch: Partial<
         Pick<
           ServiceRow,
-          "name" | "kind" | "plan" | "restartPolicy" | "autoStart" | "port" | "updatedAt"
+          | "name"
+          | "kind"
+          | "driver"
+          | "plan"
+          | "restartPolicy"
+          | "autoStart"
+          | "limits"
+          | "port"
+          | "updatedAt"
         >
       >,
     ) {

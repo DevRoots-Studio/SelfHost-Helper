@@ -13,7 +13,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import type { Plan, ServiceSource } from "@selfhost/contracts";
+import type { Plan, ServiceLimits, ServiceSource } from "@selfhost/contracts";
 
 const ts = (name: string) => integer(name, { mode: "number" });
 
@@ -172,6 +172,8 @@ export const services = sqliteTable(
     plan: text("plan", { mode: "json" }).$type<Plan>(),
     restartPolicy: text("restart_policy").notNull(),
     autoStart: integer("auto_start", { mode: "boolean" }).notNull(),
+    /** CPU and memory caps for container drivers (ADR-0030); null = none. */
+    limits: text("limits", { mode: "json" }).$type<ServiceLimits>(),
     /** Host port allocated for the "web" port, stable across deployments. */
     port: integer("port"),
     createdAt: ts("created_at").notNull(),

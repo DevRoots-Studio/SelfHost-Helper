@@ -13,7 +13,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { Plan, ServiceSource } from "@selfhost/contracts";
+import type { Plan, ServiceLimits, ServiceSource } from "@selfhost/contracts";
 
 const ts = (name: string) => bigint(name, { mode: "number" });
 
@@ -158,6 +158,7 @@ export const services = pgTable(
     plan: jsonb("plan").$type<Plan>(),
     restartPolicy: text("restart_policy").notNull(),
     autoStart: boolean("auto_start").notNull(),
+    limits: jsonb("limits").$type<ServiceLimits>(),
     port: integer("port"),
     createdAt: ts("created_at").notNull(),
     updatedAt: ts("updated_at").notNull(),
