@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatBytes, formatDuration } from "../../features/projects/project/overview-tab";
-import { niceMax } from "./area-chart";
+import { niceBytesMax, niceMax } from "./area-chart";
 
 describe("chart helpers", () => {
   it("rounds axis tops to tidy numbers", () => {
@@ -9,6 +9,8 @@ describe("chart helpers", () => {
     expect(niceMax(1.7)).toBe(2);
     expect(niceMax(230)).toBe(250);
     expect(niceMax(420)).toBe(500);
+    expect(niceBytesMax(133 * 1024 ** 2)).toBe(200 * 1024 ** 2);
+    expect(niceBytesMax(1.5 * 1024 ** 3)).toBe(2 * 1024 ** 3);
   });
 
   it("formats bytes and durations", () => {

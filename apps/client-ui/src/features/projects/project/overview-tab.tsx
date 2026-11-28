@@ -155,6 +155,7 @@ function Usage({ connectionId, service }: { connectionId: string; service: Servi
           pick={(s) => s.memory}
           format={(v) => formatBytes(v)}
           minMax={64 * 1024 * 1024}
+          bytes
         />
       </div>
     </div>
@@ -196,12 +197,14 @@ function UsageChart({
   pick,
   format,
   minMax,
+  bytes,
 }: {
   title: string;
   stats: ServiceStats;
   pick(sample: { cpu: number; memory: number }): number | null;
   format(value: number): string;
   minMax: number;
+  bytes?: boolean;
 }) {
   const points = stats.history.map((s) => ({ t: s.t, value: pick(s) ?? 0 }));
   return (
@@ -210,7 +213,7 @@ function UsageChart({
       description={`Last ${Math.max(1, Math.round((stats.history.length * stats.intervalMs) / 60000))} min, while this page is open`}
       bodyClassName="pt-4"
     >
-      <AreaChart points={points} label={title} format={format} minMax={minMax} />
+      <AreaChart points={points} label={title} format={format} minMax={minMax} bytes={bytes} />
     </Panel>
   );
 }
