@@ -1,5 +1,6 @@
 import type { PlanEnvVar } from "@selfhost/contracts";
-import { Field } from "../../../components/ui";
+import { LockIcon } from "lucide-react";
+import { Field, Input } from "../../../components/ui";
 
 export type SettingValues = Record<string, string>;
 
@@ -23,22 +24,36 @@ export function SettingsFields({
   onChange(values: SettingValues): void;
 }) {
   if (vars.length === 0) {
-    return <p className="text-sm text-neutral-500">This app doesn't ask for any settings.</p>;
+    return <p className="text-sm text-muted-foreground">This app doesn't ask for any settings.</p>;
   }
   return (
     <>
       {vars.map((v) => (
         <Field
           key={v.key}
-          label={`${v.key}${v.required ? "" : " (optional)"}`}
-          type={v.secret ? "password" : "text"}
-          autoComplete="off"
-          value={values[v.key] ?? ""}
-          onChange={(e) => onChange({ ...values, [v.key]: e.target.value })}
-          hint={[v.description, v.secret ? "Kept secret: stored encrypted, hidden in logs." : ""]
+          label={
+            <span className="font-mono text-xs">
+              {v.key}
+              {!v.required && (
+                <span className="ms-1.5 font-sans text-muted-foreground">optional</span>
+              )}
+            </span>
+          }
+          description={[
+            v.description,
+            v.secret ? "Kept secret: stored encrypted, hidden in logs." : "",
+          ]
             .filter(Boolean)
             .join(" ")}
-        />
+        >
+          <Input
+            type={v.secret ? "password" : "text"}
+            autoComplete="off"
+            value={values[v.key] ?? ""}
+            onChange={(e) => onChange({ ...values, [v.key]: e.target.value })}
+            start={v.secret ? <LockIcon /> : undefined}
+          />
+        </Field>
       ))}
     </>
   );
