@@ -46,7 +46,7 @@ export function ConsoleTab({
   const [view, setView] = useState<View>("output");
   if (!service) return null;
   return (
-    <div className="flex h-full flex-col gap-3 px-6 pt-1 pb-6">
+    <div className="flex h-full flex-col">
       <ConsoleBody
         connectionId={connectionId}
         serviceId={service.id}
@@ -107,7 +107,7 @@ function ConsoleBody({
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex shrink-0 items-center justify-between gap-3 px-6 py-2.5">
         <SegmentedControl<View>
           aria-label="Console view"
           value={view}
@@ -141,7 +141,7 @@ function ConsoleBody({
           </div>
         )}
       </div>
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-neutral-950 shadow-xs/5 dark:border-white/8">
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden border-t border-border bg-neutral-950 dark:border-white/8">
         {view === "output" ? (
           <OutputLines connectionId={connectionId} serviceId={serviceId} />
         ) : (
