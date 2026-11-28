@@ -4,7 +4,15 @@ import {
   closeBracketsKeymap,
   completionKeymap,
 } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import {
+  copyLineDown,
+  defaultKeymap,
+  deleteLine,
+  history,
+  historyKeymap,
+  indentWithTab,
+  toggleComment,
+} from "@codemirror/commands";
 import { css } from "@codemirror/lang-css";
 import { html } from "@codemirror/lang-html";
 import { javascript } from "@codemirror/lang-javascript";
@@ -20,7 +28,12 @@ import {
   indentOnInput,
   syntaxHighlighting,
 } from "@codemirror/language";
-import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import {
+  gotoLine,
+  highlightSelectionMatches,
+  openSearchPanel,
+  searchKeymap,
+} from "@codemirror/search";
 import { EditorState, type Extension } from "@codemirror/state";
 import {
   EditorView,
@@ -35,6 +48,7 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
+import { completionExtensions } from "./completions";
 
 /** The language support for a file, by its extension. */
 export function languageFor(path: string): Extension | null {
@@ -163,6 +177,8 @@ const theme = EditorView.theme({
 export function editorExtensions(opts: {
   path: string;
   readOnly: boolean;
+  /** The app's dependency names, offered inside imports. */
+  packages?: readonly string[];
   onSave(): void;
   onChange(state: EditorState, docChanged: boolean): void;
 }): Extension[] {
@@ -180,7 +196,8 @@ export function editorExtensions(opts: {
     syntaxHighlighting(highlight),
     bracketMatching(),
     closeBrackets(),
-    autocompletion(),
+    autocompletion({ activateOnTypingDelay: 60, maxRenderedOptions: 80 }),
+    ...completionExtensions(opts.path, opts.packages ?? []),
     rectangularSelection(),
     crosshairCursor(),
     highlightActiveLine(),
@@ -194,6 +211,12 @@ export function editorExtensions(opts: {
           return true;
         },
       },
+      // VS Code bindings that CodeMirror's default keymaps don't have (or bind differently).
+      { key: "Mod-g", preventDefault: true, run: gotoLine },
+      { key: "Mod-h", preventDefault: true, run: openSearchPanel },
+      { key: "Mod-/", preventDefault: true, run: toggleComment },
+      { key: "Mod-Shift-k", preventDefault: true, run: deleteLine },
+      { key: "Mod-Shift-d", preventDefault: true, run: copyLineDown },
       ...closeBracketsKeymap,
       ...defaultKeymap,
       ...searchKeymap,
