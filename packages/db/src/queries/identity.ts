@@ -17,6 +17,11 @@ export function identityQueries(t: Tables) {
       await db.insert(t.workspaces).values(ws);
     },
 
+    /** Replace the workspace settings (callers merge: read, change, write in one transaction). */
+    async setWorkspaceSettings(db: Db, workspaceId: string, settings: Record<string, unknown>) {
+      await db.update(t.workspaces).set({ settings }).where(eq(t.workspaces.id, workspaceId));
+    },
+
     async setSetupCodeHash(db: Db, workspaceId: string, hash: string | null) {
       await db
         .update(t.workspaces)

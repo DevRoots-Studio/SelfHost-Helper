@@ -41,6 +41,13 @@ describe.each(TEST_DIALECTS)("identity queries (%s)", (_name, open) => {
     return { userId, deviceId };
   }
 
+  it("stores workspace settings as JSON", async () => {
+    await store.run((db) => q.setWorkspaceSettings(db, ws.id, { remoteAccess: { port: 7443 } }));
+    expect((await store.run((db) => q.getWorkspace(db)))?.settings).toEqual({
+      remoteAccess: { port: 7443 },
+    });
+  });
+
   it("lets exactly one redemption claim the setup code", async () => {
     await store.run((db) => q.setSetupCodeHash(db, ws.id, "code"));
     const results = await Promise.all([
