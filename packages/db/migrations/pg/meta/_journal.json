@@ -15,6 +15,13 @@
       "when": 1795811805688,
       "tag": "0001_clammy_garia",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795859096257,
+      "tag": "0002_salty_maggott",
+      "breakpoints": true
     }
   ]
 }
