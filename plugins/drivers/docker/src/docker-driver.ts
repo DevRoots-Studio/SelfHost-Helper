@@ -15,7 +15,7 @@ import type {
 } from "@selfhost/plugin-sdk";
 import { DEFAULT_DOCKERIGNORE, generateDockerfile } from "./image/dockerfile.js";
 import { createDockerCli, type DockerCli } from "./cli/docker-cli.js";
-import { parseLogLine, parseState, parseStats } from "./cli/parse.js";
+import { parseLogLine, parsePsLine, parseState, parseStats } from "./cli/parse.js";
 
 export interface DockerDriverOptions {
   /** Defaults to the `docker` command on PATH. */
@@ -299,6 +299,74 @@ export class DockerDriver implements Driver {
         child.kill();
       },
     };
+  }
+
+  handle(serviceId: string): RunHandle {
+    return { driver: "docker", ref: containerName(serviceId) };
+  }
+
+  async statuses(
+    ctx: Pick<DriverContext, "workspaceId" | "signal">,
+  ): Promise<Map<string, RuntimeStatus>> {
+    const result = await this.#cli.run(
+      [
+        "ps",
+        "--all",
+        "--filter",
+        `label=${LABEL}.workspace=${ctx.workspaceId}`,
+        "--format",
+        `{{.Label "${LABEL}.service"}}\t{{.State}}\t{{.Status}}`,
+      ],
+      { signal: ctx.signal },
+    );
+    if (result.exitCode !== 0) {
+      throw new Error(`Docker couldn't list the apps: ${firstLine(result.stderr)}`);
+    }
+    const map = new Map<string, RuntimeStatus>();
+    for (const line of result.stdout.split(/\r?\n/)) {
+      const parsed = parsePsLine(line);
+      if (parsed) map.set(parsed.serviceId, parsed.status);
+    }
+    return map;
+  }
+
+  followLogs(ctx: DriverContext, handle: RunHandle, sinceMs: number): AsyncIterable<LogChunk> {
+    const cli = this.#cli;
+    return (async function* () {
+      const queue: LogChunk[] = [];
+      let wake: (() => void) | undefined;
+      let done = false;
+      const finished = cli
+        .stream(
+          [
+            "logs",
+            "--follow",
+            "--timestamps",
+            "--since",
+            new Date(sinceMs).toISOString(),
+            handle.ref,
+          ],
+          (line, stream) => {
+            const chunk = parseLogLine(line, stream);
+            if (!chunk) return;
+            queue.push(chunk);
+            wake?.();
+          },
+          // Follows for as long as the container runs.
+          { signal: ctx.signal, timeoutMs: 2_147_483_647 },
+        )
+        .catch(() => -1)
+        .finally(() => {
+          done = true;
+          wake?.();
+        });
+      while (!done || queue.length > 0) {
+        if (queue.length === 0 && !done) await new Promise<void>((r) => (wake = r));
+        wake = undefined;
+        while (queue.length > 0) yield queue.shift()!;
+      }
+      await finished;
+    })();
   }
 
   async reconcile(ctx: Pick<DriverContext, "workspaceId" | "signal">): Promise<RunHandle[]> {
