@@ -7,8 +7,10 @@ import {
   FolderPlusIcon,
   ListCollapseIcon,
   Loader2Icon,
+  PanelLeftIcon,
   RefreshCwIcon,
   SaveIcon,
+  SearchIcon,
   XIcon,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
@@ -20,6 +22,7 @@ import {
   Empty,
   Field,
   Input,
+  Kbd,
   Tooltip,
 } from "../../../../components/ui";
 import { daemon } from "../../../../lib/broker/atoms";
@@ -31,14 +34,45 @@ import { useRemote } from "../../../../lib/state/remote";
 import { useAction } from "../../../../lib/state/use-action";
 import { useMe } from "../../../workspace/use-me";
 import { folderAtom, projectAtom } from "../../atoms";
-import { codeWorkspace, useCodeWorkspace, type CodeWorkspace } from "./code-workspace";
+import {
+  codeWorkspace,
+  fromDisk,
+  toDisk,
+  useCodeWorkspace,
+  type CodeWorkspace,
+} from "./code-workspace";
+import { packageNames } from "./completions";
 import { editorExtensions } from "./editor-setup";
 import { FileTree, type TreeAction } from "./file-tree";
+import { QuickOpen, forgetFileIndex } from "./quick-open";
 
 const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 const nameOf = (path: string) => path.split("/").pop() ?? path;
+const MOD = isMac() ? "⌘" : "Ctrl";
 
-/** A small code editor for the app's folder (16-v0-feature-parity "Monaco editor", "File tree"). */
+/** Editor shortcuts, shown when no file is open (and in Settings → Shortcuts). */
+export const EDITOR_SHORTCUTS: readonly { keys: string[]; label: string }[] = [
+  { keys: [MOD, "P"], label: "Go to file" },
+  { keys: [MOD, "S"], label: "Save" },
+  { keys: [MOD, "K", "S"], label: "Save all" },
+  { keys: [MOD, "W"], label: "Close tab" },
+  { keys: [MOD, "Shift", "T"], label: "Reopen closed tab" },
+  { keys: ["Ctrl", "Tab"], label: "Next tab" },
+  { keys: ["Alt", "1–9"], label: "Go to tab" },
+  { keys: [MOD, "B"], label: "Show or hide files" },
+  { keys: [MOD, "N"], label: "New file" },
+  { keys: [MOD, "F"], label: "Find" },
+  { keys: [MOD, "H"], label: "Replace" },
+  { keys: [MOD, "G"], label: "Go to line" },
+  { keys: [MOD, "D"], label: "Select next match" },
+  { keys: [MOD, "/"], label: "Toggle comment" },
+  { keys: ["Alt", "↑ ↓"], label: "Move line" },
+  { keys: ["Shift", "Alt", "↑ ↓"], label: "Copy line" },
+  { keys: [MOD, "Shift", "K"], label: "Delete line" },
+  { keys: [MOD, "Space"], label: "Suggestions" },
+];
+
+/** A small code editor for the app's folder (ADR-0036). */
 export function CodeTab({ connectionId, projectId }: { connectionId: string; projectId: string }) {
   const project = useRemote(projectAtom(`${connectionId}:${projectId}`));
   const service = project?.services[0];
@@ -52,7 +86,20 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
   const { can } = useMe(connectionId);
   const canWrite = can("FILES_WRITE");
   const [action, setAction] = useState<TreeAction | null>(null);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [packages, setPackages] = useState<string[]>([]);
   const folderKey = (path: string) => folderAtom(`${connectionId}:${serviceId}:${path}`);
+
+  useEffect(() => {
+    let cancelled = false;
+    void daemon(connectionId)
+      .then((client) => client.files.read({ id: serviceId, path: "package.json" }))
+      .then((file) => !cancelled && setPackages(packageNames(file.content)))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [connectionId, serviceId]);
 
   const load = async (path: string) => {
     ws.open(path);
@@ -65,13 +112,16 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
         : file.tooLarge
           ? "This file is too large to edit here."
           : null;
+      const { text, eol } = fromDisk(file.content ?? "");
       ws.update(path, {
         loading: false,
-        saved: file.content ?? "",
+        saved: text,
+        eol,
         modifiedAt: file.modifiedAt,
         readOnly: !canWrite || file.content === null,
         note,
         state: null,
+        dirty: false,
       });
     } catch (error) {
       ws.update(path, { loading: false, note: errorMessage(error), readOnly: true });
@@ -81,23 +131,24 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
   const save = async (path: string, force = false) => {
     const file = ws.file(path);
     if (!file?.state || file.readOnly) return;
-    const content = file.state.doc.toString();
+    const text = file.state.doc.toString();
     try {
       const result = await (
         await daemon(connectionId)
       ).files.write({
         id: serviceId,
         path,
-        content,
+        content: toDisk(text, file.eol),
         ...(!force && { expectedModifiedAt: file.modifiedAt }),
       });
       ws.update(path, {
-        saved: content,
+        saved: text,
         modifiedAt: result.modifiedAt,
         note: null,
         conflict: false,
       });
       ws.edited(path, ws.file(path)!.state!);
+      if (path === "package.json") setPackages(packageNames(text));
     } catch (error) {
       const conflict = (error as { code?: unknown } | null)?.code === "CONFLICT";
       ws.update(path, {
@@ -114,20 +165,101 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
     ).files
       .read({ id: serviceId, path })
       .catch(() => null);
-    ws.update(path, {
-      loading: false,
-      saved: file?.content ?? "",
-      modifiedAt: file?.modifiedAt ?? 0,
-    });
+    const { text, eol } = fromDisk(file?.content ?? "");
+    ws.update(path, { loading: false, saved: text, eol, modifiedAt: file?.modifiedAt ?? 0 });
   };
 
+  const close = (path: string) => {
+    const file = ws.file(path);
+    if (!file) return;
+    if (!file.dirty || window.confirm(`Close ${nameOf(path)} without saving?`)) ws.close(path);
+  };
+
+  // VS Code-style shortcuts while the Code tab is open (capture phase, before the app's own).
+  const handlers = useRef({ load, save, close, setQuickOpen, setAction, canWrite });
+  useLayoutEffect(() => {
+    handlers.current = { load, save, close, setQuickOpen, setAction, canWrite };
+  });
+  useEffect(() => {
+    let chord = false;
+    const onKey = (event: KeyboardEvent) => {
+      const h = handlers.current;
+      const mod = isMac() ? event.metaKey : event.ctrlKey;
+      const key = event.key.toLowerCase();
+      const stop = () => {
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      if (chord) {
+        chord = false;
+        if (mod && key === "s") {
+          stop();
+          for (const f of ws.files) if (f.dirty) void h.save(f.path);
+          return;
+        }
+      }
+      if (event.ctrlKey && key === "tab") {
+        stop();
+        ws.cycle(event.shiftKey ? -1 : 1);
+      } else if (event.ctrlKey && (key === "pagedown" || key === "pageup")) {
+        stop();
+        ws.cycle(key === "pagedown" ? 1 : -1);
+      } else if (event.altKey && !mod && /^[1-9]$/.test(event.key)) {
+        const target = ws.files[Number(event.key) - 1];
+        if (target) {
+          stop();
+          ws.select(target.path);
+        }
+      } else if (mod && !event.altKey) {
+        if (key === "w" && !event.shiftKey) {
+          stop();
+          if (ws.active) h.close(ws.active);
+        } else if (key === "t" && event.shiftKey) {
+          stop();
+          const path = ws.takeClosed();
+          if (path) void h.load(path);
+        } else if (key === "p" && !event.shiftKey) {
+          stop();
+          h.setQuickOpen(true);
+        } else if (key === "b" && !event.shiftKey) {
+          stop();
+          ws.toggleTree();
+        } else if (key === "n" && !event.shiftKey && h.canWrite) {
+          stop();
+          h.setAction({ kind: "new-file", folder: ws.active ? parentOf(ws.active) : "" });
+        } else if (key === "k" && !event.shiftKey) {
+          stop();
+          chord = true;
+        } else if (key === "s" && !event.shiftKey && ws.active) {
+          // The editor handles this when focused; this covers focus in the file tree.
+          stop();
+          void h.save(ws.active);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [ws]);
+
   return (
-    <div className="flex h-full px-6 pt-1 pb-6">
-      <div className="flex min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-card shadow-xs/5">
-        <aside className="flex w-64 shrink-0 flex-col border-r border-border">
-          <div className="flex h-9 shrink-0 items-center justify-between border-b border-border ps-3 pe-1">
-            <span className="text-xs font-medium text-muted-foreground">Files</span>
+    <div className="flex h-full min-h-0 border-t border-border">
+      {snapshot.treeVisible && (
+        <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-sidebar/60">
+          <div className="flex h-9 shrink-0 items-center justify-between ps-4 pe-1.5">
+            <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+              Files
+            </span>
             <div className="flex items-center">
+              <Tooltip content={`Go to file (${MOD}+P)`}>
+                <Button
+                  variant="ghost-muted"
+                  size="icon-xs"
+                  aria-label="Go to file"
+                  onClick={() => setQuickOpen(true)}
+                >
+                  <SearchIcon />
+                </Button>
+              </Tooltip>
               {canWrite && (
                 <>
                   <Tooltip content="New file">
@@ -157,7 +289,10 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
                   variant="ghost-muted"
                   size="icon-xs"
                   aria-label="Refresh"
-                  onClick={() => refresh(...[...snapshot.expanded].map(folderKey))}
+                  onClick={() => {
+                    forgetFileIndex(serviceId);
+                    refresh(...[...snapshot.expanded].map(folderKey));
+                  }}
                 >
                   <RefreshCwIcon />
                 </Button>
@@ -186,22 +321,36 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
             />
           </div>
         </aside>
-        <EditorPane
-          ws={ws}
-          onSave={(p) => void save(p)}
-          onOverwrite={(p) => void save(p, true)}
-          onReload={(p) => void reload(p)}
-        />
-      </div>
+      )}
+      <EditorPane
+        ws={ws}
+        packages={packages}
+        onClose={close}
+        onSave={(p) => void save(p)}
+        onOverwrite={(p) => void save(p, true)}
+        onReload={(p) => void reload(p)}
+      />
+      <QuickOpen
+        connectionId={connectionId}
+        serviceId={serviceId}
+        open={quickOpen}
+        onOpenChange={setQuickOpen}
+        onPick={(path) => {
+          setQuickOpen(false);
+          ws.reveal(path);
+          void load(path);
+        }}
+      />
       <FileActionDialog
         connectionId={connectionId}
         serviceId={serviceId}
         action={action}
         onClose={() => setAction(null)}
         onDone={(done) => {
+          forgetFileIndex(serviceId);
           refresh(folderKey(done.refresh));
           if (done.open) {
-            if (!ws.expanded.has(done.refresh)) ws.toggle(done.refresh);
+            ws.reveal(done.open);
             void load(done.open);
           }
           if (done.moved) ws.moved(done.moved.from, done.moved.to);
@@ -214,22 +363,28 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
 
 function EditorPane({
   ws,
+  packages,
+  onClose,
   onSave,
   onOverwrite,
   onReload,
 }: {
   ws: CodeWorkspace;
+  packages: readonly string[];
+  onClose(path: string): void;
   onSave(path: string): void;
   onOverwrite(path: string): void;
   onReload(path: string): void;
 }) {
-  const { files, active } = useCodeWorkspace(ws);
+  const { files, active, treeVisible } = useCodeWorkspace(ws);
   const file = files.find((f) => f.path === active);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const saveRef = useRef(onSave);
+  const packagesRef = useRef(packages);
   useLayoutEffect(() => {
     saveRef.current = onSave;
+    packagesRef.current = packages;
   });
 
   // One editor; each file keeps its own state (undo history, selection) when switching.
@@ -259,6 +414,7 @@ function EditorPane({
         extensions: editorExtensions({
           path,
           readOnly,
+          packages: packagesRef.current,
           onSave: () => saveRef.current(path),
           onChange: (next) => ws.edited(path, next),
         }),
@@ -269,42 +425,53 @@ function EditorPane({
     v.focus();
   }, [ws, path, readOnly, loading, hasContent]);
 
-  const mod = isMac() ? "⌘" : "Ctrl+";
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-stretch overflow-x-auto border-b border-border bg-muted/40">
-        {files.map((f) => (
-          <div
-            key={f.path}
-            className={cn(
-              "group flex shrink-0 items-center gap-1.5 border-r border-border ps-3 pe-1.5 text-[13px]",
-              f.path === active
-                ? "bg-card text-foreground shadow-[inset_0_-2px_0_var(--primary)]"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
+      <div className="flex h-9 shrink-0 items-stretch border-b border-border">
+        {!treeVisible && (
+          <Tooltip content={`Show files (${MOD}+B)`}>
             <button
               type="button"
-              className="max-w-48 truncate outline-none"
-              title={f.path}
-              onClick={() => ws.select(f.path)}
+              aria-label="Show files"
+              onClick={() => ws.toggleTree()}
+              className="flex w-9 shrink-0 items-center justify-center border-r border-border text-muted-foreground hover:text-foreground"
             >
-              {nameOf(f.path)}
+              <PanelLeftIcon className="size-4" />
             </button>
-            <button
-              type="button"
-              aria-label={`Close ${nameOf(f.path)}`}
-              onClick={() => {
-                if (!f.dirty || window.confirm(`Close ${nameOf(f.path)} without saving?`))
-                  ws.close(f.path);
-              }}
-              className="flex size-5 items-center justify-center rounded hover:bg-accent"
+          </Tooltip>
+        )}
+        <div className="flex min-w-0 flex-1 items-stretch overflow-x-auto">
+          {files.map((f) => (
+            <div
+              key={f.path}
+              onAuxClick={(e) => e.button === 1 && onClose(f.path)}
+              className={cn(
+                "group relative flex shrink-0 items-center gap-1.5 border-r border-border ps-3 pe-1.5 text-[13px]",
+                f.path === active
+                  ? "text-foreground after:absolute after:inset-x-0 after:top-0 after:h-px after:bg-primary"
+                  : "bg-muted/30 text-muted-foreground hover:text-foreground",
+              )}
             >
-              {f.dirty ? <CircleIcon className="size-2 fill-current group-hover:hidden" /> : null}
-              <XIcon className={cn("size-3.5", f.dirty && "hidden group-hover:block")} />
-            </button>
-          </div>
-        ))}
+              <button
+                type="button"
+                className="max-w-48 truncate outline-none"
+                title={f.path}
+                onClick={() => ws.select(f.path)}
+              >
+                {nameOf(f.path)}
+              </button>
+              <button
+                type="button"
+                aria-label={`Close ${nameOf(f.path)}`}
+                onClick={() => onClose(f.path)}
+                className="flex size-5 items-center justify-center rounded hover:bg-accent"
+              >
+                {f.dirty ? <CircleIcon className="size-2 fill-current group-hover:hidden" /> : null}
+                <XIcon className={cn("size-3.5", f.dirty && "hidden group-hover:block")} />
+              </button>
+            </div>
+          ))}
+        </div>
       </div>
 
       {file?.note && (
@@ -332,9 +499,22 @@ function EditorPane({
       <div className="relative min-h-0 flex-1">
         <div ref={host} className={cn("absolute inset-0", !hasContent && "invisible")} />
         {!file && (
-          <Empty icon={<Code2Icon />} title="Open a file" className="absolute inset-0">
-            Pick a file on the left. {mod}S saves, {mod}F finds.
-          </Empty>
+          <div className="absolute inset-0 overflow-auto">
+            <Empty icon={<Code2Icon />} title="Open a file">
+              <div className="mt-3 grid grid-cols-[auto_auto] gap-x-6 gap-y-1.5 text-start text-xs">
+                {EDITOR_SHORTCUTS.slice(0, 8).map((s) => (
+                  <div key={s.label} className="contents">
+                    <span className="text-muted-foreground">{s.label}</span>
+                    <span className="flex gap-1">
+                      {s.keys.map((k) => (
+                        <Kbd key={k}>{k}</Kbd>
+                      ))}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </Empty>
+          </div>
         )}
         {file?.loading && (
           <div className="absolute inset-0 flex items-center justify-center">
@@ -347,6 +527,7 @@ function EditorPane({
         <div className="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-border px-3 text-xs text-muted-foreground">
           <span className="truncate font-mono">{file.path}</span>
           <span className="flex shrink-0 items-center gap-3">
+            <span>{file.eol === "\r\n" ? "CRLF" : "LF"}</span>
             {file.readOnly ? (
               <span>Read-only</span>
             ) : file.dirty ? (
@@ -362,7 +543,7 @@ function EditorPane({
                 className="flex items-center gap-1 hover:text-foreground disabled:opacity-50"
               >
                 <SaveIcon className="size-3" />
-                Save ({mod}S)
+                Save
               </button>
             )}
           </span>
