@@ -11,6 +11,8 @@ export interface DaemonConfig {
   listen: ListenAddress;
   /** Pipe/socket of selfhost-supervisor, which owns native app processes (ADR-0013). */
   supervisorPipe: string;
+  /** Remote access forced on at this address (headless servers); otherwise the owner decides. */
+  remoteListen?: { host: string; port: number };
 }
 
 /** Nest injection token for the resolved {@link DaemonConfig}. */
@@ -22,6 +24,7 @@ export const DAEMON_CONFIG = Symbol("DAEMON_CONFIG");
  * - `SELFHOST_DATABASE_URL` — `postgres://…` to use Postgres; SQLite in the data dir otherwise (ADR-0007)
  * - `SELFHOST_LISTEN` — see {@link resolveListenAddress}
  * - `SELFHOST_SUPERVISOR_PIPE` — supervisor pipe/socket (default: per user)
+ * - `SELFHOST_REMOTE_LISTEN` — `port` or `host:port` to always serve remote access (HTTPS, ADR-0010)
  */
 export function loadDaemonConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
   const dataDir = path.resolve(
@@ -31,7 +34,9 @@ export function loadDaemonConfig(env: NodeJS.ProcessEnv = process.env): DaemonCo
   if (url && !/^postgres(ql)?:\/\//.test(url)) {
     throw new Error("SELFHOST_DATABASE_URL must be a postgres:// URL (SQLite is the default)");
   }
+  const remoteListen = parseRemoteListen(env.SELFHOST_REMOTE_LISTEN);
   return {
+    ...(remoteListen && { remoteListen }),
     dataDir,
     database: url
       ? { dialect: "pg", url }
@@ -45,4 +50,17 @@ export function loadDaemonConfig(env: NodeJS.ProcessEnv = process.env): DaemonCo
         runtimeDir: env.XDG_RUNTIME_DIR ?? os.tmpdir(),
       }),
   };
+}
+
+/** `7443`, `0.0.0.0:7443` or `[::]:7443`; undefined when unset. */
+export function parseRemoteListen(
+  value: string | undefined,
+): { host: string; port: number } | undefined {
+  if (!value) return undefined;
+  const match = /^(?:\[?([^\]]*?)\]?:)?(\d{1,5})$/.exec(value.trim());
+  const port = Number(match?.[2]);
+  if (!match || port < 1 || port > 65535) {
+    throw new Error("SELFHOST_REMOTE_LISTEN must be a port or host:port, e.g. 0.0.0.0:7443");
+  }
+  return { host: match[1] || "0.0.0.0", port };
 }
