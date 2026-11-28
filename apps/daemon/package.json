@@ -18,6 +18,7 @@
     "@nestjs/platform-fastify": "12.6.3",
     "@orpc/nest": "1.16.6",
     "@orpc/server": "1.16.6",
+    "@peculiar/x509": "2.1.0",
     "@selfhost/contracts": "workspace:*",
     "@selfhost/db": "workspace:*",
     "@selfhost/detector-node": "workspace:*",
