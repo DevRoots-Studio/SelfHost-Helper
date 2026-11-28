@@ -265,9 +265,7 @@ export class Broker {
         throw new ORPCError("NOT_FOUND", { message: "Unknown connection" });
       }
       try {
-        const stream = await session.call((client) =>
-          client.events.stream(undefined, { signal }),
-        );
+        const stream = await session.call((client) => client.events.stream(undefined, { signal }));
         this.#states.set(connectionId, "connected");
         delay = 1000;
         yield { type: "stream.connected", at: Date.now() };
