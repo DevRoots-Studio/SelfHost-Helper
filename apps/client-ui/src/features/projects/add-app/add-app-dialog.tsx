@@ -1,0 +1,590 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { DetectionResult, Project } from "@selfhost/contracts";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckIcon,
+  FolderOpenIcon,
+  Loader2Icon,
+  RocketIcon,
+  TerminalIcon,
+  XCircleIcon,
+} from "lucide-react";
+import { Suspense, useState, type FormEvent, type ReactNode } from "react";
+import {
+  Alert,
+  Button,
+  ColorPicker,
+  Field,
+  IconPicker,
+  Input,
+  Modal,
+  ModalClose,
+  ModalTitle,
+} from "../../../components/ui";
+import { daemon, useConnection } from "../../../lib/broker/atoms";
+import { cn } from "../../../lib/cn";
+import { colorValue } from "../../../lib/palette";
+import { refresh } from "../../../lib/state/registry";
+import { useRemote } from "../../../lib/state/remote";
+import { useAction } from "../../../lib/state/use-action";
+import { APP_ICONS, AppIcon } from "../app-icon";
+import { isDeploying, projectAtom, projectsAtom } from "../atoms";
+import { deploymentLabel } from "../status";
+import { addAppOpenAtom, closeAddApp } from "./add-app-state";
+import { SettingsFields, initialSettings, toEnvInput, type SettingValues } from "./settings-fields";
+
+const STEPS = [
+  { id: "folder", title: "Choose a folder", hint: "Where your app lives" },
+  { id: "review", title: "Check what we found", hint: "How it will run" },
+  { id: "personalize", title: "Make it yours", hint: "Name, look and settings" },
+  { id: "launch", title: "Launch", hint: "Install and start" },
+] as const;
+
+type Step = (typeof STEPS)[number]["id"];
+
+interface Draft {
+  path: string;
+  result: DetectionResult;
+  name: string;
+  color: string | null;
+  icon: string | null;
+  settings: SettingValues;
+}
+
+/** Add an app as a guided, multi-step pop-up (09-detection-pipeline, 15-onboarding-ux). */
+export function AddAppDialog({ connectionId }: { connectionId: string }) {
+  const open = useAtomValue(addAppOpenAtom);
+  return (
+    <Modal
+      open={open}
+      onOpenChange={(next) => !next && closeAddApp()}
+      label="Add an app"
+      className="h-[min(38rem,calc(100vh-5rem))] max-w-4xl"
+    >
+      {/* Remount on every open so each run starts fresh. */}
+      {open && <Wizard connectionId={connectionId} />}
+    </Modal>
+  );
+}
+
+function Wizard({ connectionId }: { connectionId: string }) {
+  const [step, setStep] = useState<Step>("folder");
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const index = STEPS.findIndex((s) => s.id === step);
+
+  return (
+    <div className="flex min-h-0 flex-1">
+      <aside className="flex w-64 shrink-0 flex-col gap-6 border-r border-border bg-sidebar px-5 py-6">
+        <div className="flex flex-col gap-1">
+          <ModalTitle className="text-base font-semibold tracking-tight">Add an app</ModalTitle>
+          <p className="text-xs text-muted-foreground">Nothing runs until you launch it.</p>
+        </div>
+        <ol className="relative flex flex-col gap-1">
+          {STEPS.map((s, i) => {
+            const done =
+              i < index || (s.id === "launch" && projectId !== null && step === "launch");
+            const current = i === index;
+            return (
+              <li key={s.id} className="relative flex gap-3 pb-5 last:pb-0">
+                {i < STEPS.length - 1 && (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "absolute top-7 bottom-0 left-3.25 w-px",
+                      i < index ? "bg-primary/50" : "bg-border",
+                    )}
+                  />
+                )}
+                <span
+                  className={cn(
+                    "relative z-10 flex size-6.5 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-colors",
+                    done && "border-primary bg-primary text-primary-foreground",
+                    current && !done && "border-primary text-primary ring-4 ring-primary/12",
+                    !done && !current && "border-border text-muted-foreground",
+                  )}
+                >
+                  {done ? <CheckIcon className="size-3.5" /> : i + 1}
+                </span>
+                <span className="flex flex-col pt-0.5">
+                  <span
+                    className={cn(
+                      "text-sm font-medium",
+                      !current && !done && "text-muted-foreground",
+                    )}
+                  >
+                    {s.title}
+                  </span>
+                  <span className="text-xs text-muted-foreground">{s.hint}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex justify-end px-4 pt-3">
+          <ModalClose />
+        </div>
+        {step === "folder" && (
+          <FolderStep
+            connectionId={connectionId}
+            onFound={(path, result) => {
+              setDraft({
+                path,
+                result,
+                name: result.suggestedName,
+                color: null,
+                icon: null,
+                settings: initialSettings(result.plan?.env ?? []),
+              });
+              setStep("review");
+            }}
+          />
+        )}
+        {step === "review" && draft && (
+          <ReviewStep
+            draft={draft}
+            onBack={() => setStep("folder")}
+            onNext={() => setStep("personalize")}
+          />
+        )}
+        {step === "personalize" && draft && (
+          <PersonalizeStep
+            connectionId={connectionId}
+            draft={draft}
+            onChange={setDraft}
+            onBack={() => setStep("review")}
+            onCreated={(id) => {
+              setProjectId(id);
+              setStep("launch");
+            }}
+          />
+        )}
+        {step === "launch" && projectId && (
+          <Suspense
+            fallback={
+              <Centered>
+                <Loader2Icon className="size-6 animate-spin text-muted-foreground" />
+              </Centered>
+            }
+          >
+            <LaunchStep connectionId={connectionId} projectId={projectId} />
+          </Suspense>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function StepBody({
+  title,
+  description,
+  children,
+  footer,
+}: {
+  title: string;
+  description: ReactNode;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  return (
+    <>
+      <div className="min-h-0 flex-1 overflow-y-auto px-10 pb-6">
+        <div className="mx-auto flex max-w-xl flex-col gap-6">
+          <div className="flex flex-col gap-1.5">
+            <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+            <p className="text-sm text-muted-foreground">{description}</p>
+          </div>
+          {children}
+        </div>
+      </div>
+      {footer && (
+        <div className="flex items-center justify-between gap-2 border-t border-border px-6 py-3.5">
+          {footer}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Centered({ children }: { children: ReactNode }) {
+  return <div className="flex flex-1 items-center justify-center">{children}</div>;
+}
+
+function FolderStep({
+  connectionId,
+  onFound,
+}: {
+  connectionId: string;
+  onFound(path: string, result: DetectionResult): void;
+}) {
+  const [path, setPath] = useState("");
+  const isLocal = useConnection(connectionId)?.kind === "local" && !!window.selfhost;
+  const detect = useAction(async (folder: string) => {
+    const result = await (await daemon(connectionId)).projects.detect({ path: folder });
+    onFound(folder, result);
+  });
+  const choose = async () => {
+    const picked = await window.selfhost?.pickFolder();
+    if (picked) {
+      setPath(picked);
+      void detect.run(picked);
+    }
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (path.trim()) void detect.run(path.trim());
+  };
+
+  return (
+    <StepBody
+      title="Where's your app?"
+      description="Pick the folder with your website or app. We'll look at it and work out how to run it."
+    >
+      {isLocal && (
+        <button
+          type="button"
+          onClick={() => void choose()}
+          disabled={detect.pending}
+          className="group flex flex-col items-center gap-3 rounded-2xl border border-dashed border-input px-6 py-10 text-center outline-none transition-colors hover:border-primary/60 hover:bg-primary/4 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+        >
+          {detect.pending ? (
+            <Loader2Icon className="size-7 animate-spin text-primary" />
+          ) : (
+            <FolderOpenIcon className="size-7 text-primary transition-transform group-hover:-translate-y-0.5" />
+          )}
+          <span className="flex flex-col gap-1">
+            <span className="text-sm font-medium">
+              {detect.pending ? "Looking at your folder…" : "Choose a folder"}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              Node.js apps and plain websites (HTML files) work today
+            </span>
+          </span>
+        </button>
+      )}
+      <form className="flex flex-col gap-3" onSubmit={submit}>
+        <Field label={isLocal ? "Or type its path" : "Folder on the server"}>
+          <div className="flex gap-2">
+            <Input
+              value={path}
+              onChange={(e) => setPath(e.target.value)}
+              placeholder={isLocal ? "C:\\Users\\you\\my-app" : "/home/you/my-app"}
+              className="flex-1 font-mono"
+            />
+            <Button type="submit" variant="outline" disabled={!path.trim() || detect.pending}>
+              Look
+            </Button>
+          </div>
+        </Field>
+        {detect.error && <Alert tone="error">{detect.error}</Alert>}
+      </form>
+    </StepBody>
+  );
+}
+
+function ReviewStep({ draft, onBack, onNext }: { draft: Draft; onBack(): void; onNext(): void }) {
+  const { result } = draft;
+  const plan = result.plan;
+  const back = (
+    <Button variant="ghost" onClick={onBack}>
+      <ArrowLeftIcon />
+      Back
+    </Button>
+  );
+
+  if (!plan) {
+    return (
+      <StepBody
+        title="We couldn't tell what this is"
+        description={<span className="font-mono text-xs">{draft.path}</span>}
+        footer={back}
+      >
+        <Alert tone="warning">
+          Right now we can run Node.js apps and plain websites (HTML files). More kinds of apps are
+          on the way.
+        </Alert>
+        {result.warnings.map((w) => (
+          <Alert key={w}>{w}</Alert>
+        ))}
+      </StepBody>
+    );
+  }
+
+  const steps = [
+    ...plan.install.map((s) => ["Install", s] as const),
+    ...plan.build.map((s) => ["Build", s] as const),
+    ...(plan.start ? [["Start", plan.start] as const] : []),
+  ];
+  return (
+    <StepBody
+      title="Here's what we found"
+      description={<span className="font-mono text-xs">{draft.path}</span>}
+      footer={
+        <>
+          {back}
+          <Button onClick={onNext}>
+            Looks right
+            <ArrowRightIcon />
+          </Button>
+        </>
+      }
+    >
+      <ul className="flex flex-col gap-2.5">
+        {result.explanation.map((line) => (
+          <li key={line} className="flex gap-3 text-sm">
+            <CheckIcon className="mt-0.5 size-4 shrink-0 text-success-foreground" />
+            {line}
+          </li>
+        ))}
+      </ul>
+      {result.warnings.map((w) => (
+        <Alert key={w} tone="warning">
+          {w}
+        </Alert>
+      ))}
+      <div className="overflow-hidden rounded-xl border border-border">
+        <div className="flex items-center gap-2 border-b border-border bg-muted px-3.5 py-2 text-xs font-medium text-muted-foreground">
+          <TerminalIcon className="size-3.5" />
+          The exact commands
+        </div>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 px-3.5 py-3 font-mono text-xs">
+          {steps.map(([label, step], i) => (
+            <div key={i} className="contents">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="break-all">{[step.command, ...step.args].join(" ")}</dd>
+            </div>
+          ))}
+          {plan.staticOutput !== undefined && (
+            <div className="contents">
+              <dt className="text-muted-foreground">Serve</dt>
+              <dd>{plan.staticOutput === "." ? "the folder itself" : plan.staticOutput}</dd>
+            </div>
+          )}
+        </dl>
+      </div>
+    </StepBody>
+  );
+}
+
+function PersonalizeStep({
+  connectionId,
+  draft,
+  onChange,
+  onBack,
+  onCreated,
+}: {
+  connectionId: string;
+  draft: Draft;
+  onChange(draft: Draft): void;
+  onBack(): void;
+  onCreated(projectId: string): void;
+}) {
+  const plan = draft.result.plan!;
+  const create = useAction(async () => {
+    const client = await daemon(connectionId);
+    const project = await client.projects.create({
+      name: draft.name.trim(),
+      path: draft.path,
+      plan,
+      env: toEnvInput(plan.env, draft.settings),
+    });
+    if (draft.color || draft.icon) {
+      await client.projects
+        .update({ id: project.id, color: draft.color, icon: draft.icon })
+        .catch(() => {});
+    }
+    refresh(projectsAtom(connectionId));
+    onCreated(project.id);
+  });
+  const missing = plan.env.filter((v) => v.required && !draft.settings[v.key]?.trim());
+  const preview: Pick<Project, "icon" | "color" | "services"> = {
+    icon: draft.icon,
+    color: draft.color,
+    services: [
+      { kind: plan.staticOutput !== undefined ? "static" : "web" } as Project["services"][number],
+    ],
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void create.run();
+  };
+
+  return (
+    <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
+      <StepBody
+        title="Make it yours"
+        description="Give it a name and a look so you can spot it in the sidebar."
+        footer={
+          <>
+            <Button variant="ghost" onClick={onBack}>
+              <ArrowLeftIcon />
+              Back
+            </Button>
+            <div className="flex items-center gap-3">
+              {missing.length > 0 && (
+                <span className="text-xs text-muted-foreground">
+                  Fill in {missing.map((v) => v.key).join(", ")}
+                </span>
+              )}
+              <Button
+                type="submit"
+                disabled={!draft.name.trim() || missing.length > 0 || create.pending}
+              >
+                {create.pending ? <Loader2Icon className="animate-spin" /> : <RocketIcon />}
+                {create.pending ? "Launching…" : "Launch"}
+              </Button>
+            </div>
+          </>
+        }
+      >
+        <div className="flex items-end gap-3">
+          <AppIcon project={preview} className="mb-2.5 size-6" />
+          <Field label="Name" className="flex-1">
+            <Input
+              value={draft.name}
+              onChange={(e) => onChange({ ...draft, name: e.target.value })}
+              maxLength={80}
+              required
+              autoFocus
+            />
+          </Field>
+        </div>
+        <Field label="Color">
+          <ColorPicker value={draft.color} onChange={(color) => onChange({ ...draft, color })} />
+        </Field>
+        <Field label="Icon">
+          <IconPicker
+            icons={APP_ICONS}
+            value={draft.icon}
+            color={colorValue(draft.color, "var(--foreground)")}
+            onChange={(icon) => onChange({ ...draft, icon })}
+          />
+        </Field>
+        {plan.env.length > 0 && (
+          <div className="flex flex-col gap-4 border-t border-border pt-5">
+            <div className="flex flex-col gap-0.5">
+              <h3 className="text-sm font-semibold">Settings</h3>
+              <p className="text-xs text-muted-foreground">
+                From the app's .env.example. You can change them later.
+              </p>
+            </div>
+            <SettingsFields
+              vars={plan.env}
+              values={draft.settings}
+              onChange={(settings) => onChange({ ...draft, settings })}
+            />
+          </div>
+        )}
+        {create.error && <Alert tone="error">{create.error}</Alert>}
+      </StepBody>
+    </form>
+  );
+}
+
+const PHASES = [
+  { label: "Getting ready", states: ["queued", "preparing"] },
+  { label: "Installing and building", states: ["building"] },
+  { label: "Starting", states: ["starting"] },
+  { label: "Running", states: ["running"] },
+] as const;
+
+function LaunchStep({ connectionId, projectId }: { connectionId: string; projectId: string }) {
+  const navigate = useNavigate();
+  const project = useRemote(projectAtom(`${connectionId}:${projectId}`));
+  const service = project?.services[0];
+  const deployment = service?.latestDeployment ?? null;
+  const state = deployment?.state ?? "queued";
+  const failed = state === "failed" || state === "crashed";
+  const running = state === "running" && service?.status === "running";
+  const phase = running
+    ? 3
+    : PHASES.findIndex((p) => (p.states as readonly string[]).includes(state));
+  const open = (tab?: "logs") => {
+    closeAddApp();
+    void navigate({
+      to: tab ? "/w/$connectionId/p/$projectId/console" : "/w/$connectionId/p/$projectId",
+      params: { connectionId, projectId },
+    });
+  };
+
+  return (
+    <StepBody
+      title={
+        running
+          ? `${project?.name} is running`
+          : failed
+            ? "It didn't start"
+            : `Launching ${project?.name ?? "your app"}`
+      }
+      description={
+        running
+          ? "It keeps running even when this window is closed."
+          : failed
+            ? (deployment?.error ?? "Something went wrong. The logs say what happened.")
+            : "This can take a minute the first time while it installs."
+      }
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => open("logs")}>
+            <TerminalIcon />
+            See output
+          </Button>
+          <Button onClick={() => open()} disabled={!running && !failed && isDeploying(deployment)}>
+            {running ? "Open app" : failed ? "Open anyway" : "Working…"}
+            <ArrowRightIcon />
+          </Button>
+        </>
+      }
+    >
+      <ol className="flex flex-col gap-3">
+        {PHASES.map((p, i) => {
+          const done = running ? true : i < phase;
+          const current = !running && !failed && i === phase;
+          const broken = failed && i === Math.max(phase, 0);
+          return (
+            <li key={p.label} className="flex items-center gap-3 text-sm">
+              <span className="flex size-5 items-center justify-center">
+                {broken ? (
+                  <XCircleIcon className="size-5 text-destructive-foreground" />
+                ) : done ? (
+                  <CheckIcon className="size-4.5 text-success-foreground" />
+                ) : current ? (
+                  <Loader2Icon className="size-4.5 animate-spin text-primary" />
+                ) : (
+                  <span className="size-1.5 rounded-full bg-border" />
+                )}
+              </span>
+              <span className={cn(!done && !current && !broken && "text-muted-foreground")}>
+                {p.label}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      {failed && (
+        <Alert tone="error" title={deploymentLabel(state).text}>
+          <span className="flex items-center gap-1.5">
+            <AlertTriangleIcon className="size-3.5" />
+            Open the output to see what went wrong, fix it, then press Restart.
+          </span>
+        </Alert>
+      )}
+      {running && service?.url && (
+        <a
+          href={service.url}
+          target="_blank"
+          rel="noreferrer"
+          className="self-start rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm text-primary hover:underline"
+        >
+          {service.url}
+        </a>
+      )}
+    </StepBody>
+  );
+}

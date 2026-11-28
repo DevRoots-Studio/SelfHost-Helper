@@ -72,3 +72,34 @@ export function ServiceStatus({ service }: { service: Service | undefined }) {
     </span>
   );
 }
+
+const PILL: Record<Tone, string> = {
+  green: "border-success/20 bg-success/8 text-success-foreground",
+  amber: "border-warning/24 bg-warning/8 text-warning-foreground",
+  red: "border-destructive/24 bg-destructive/8 text-destructive-foreground",
+  gray: "border-border bg-muted text-muted-foreground",
+  blue: "border-primary/24 bg-primary/8 text-primary",
+};
+
+/** Status as a small rounded pill, for headers. */
+export function StatusPill({
+  service,
+  className,
+}: {
+  service: Service | undefined;
+  className?: string;
+}) {
+  const status = serviceStatus(service);
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium",
+        PILL[status.tone],
+        className,
+      )}
+    >
+      <StatusDot tone={status.tone} className="size-1.5 shadow-none" />
+      {status.text}
+    </span>
+  );
+}

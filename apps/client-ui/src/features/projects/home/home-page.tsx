@@ -5,6 +5,8 @@ import { Button, Empty, PageHeader } from "../../../components/ui";
 import { useRemote } from "../../../lib/state/remote";
 import { useMe } from "../../workspace/use-me";
 import { projectsAtom } from "../atoms";
+import { openAddApp } from "../add-app/add-app-state";
+import { AppIcon } from "../app-icon";
 import { ServiceStatus } from "../status";
 
 /** Workspace home: every app at a glance. */
@@ -12,7 +14,7 @@ export function HomePage({ connectionId }: { connectionId: string }) {
   const projects = useRemote(projectsAtom(connectionId));
   const { me, can } = useMe(connectionId);
   const addButton = can("PROJECT_CREATE") && (
-    <Button render={<Link to="/w/$connectionId/new" params={{ connectionId }} />}>
+    <Button onClick={openAddApp}>
       <PlusIcon />
       New app
     </Button>
@@ -57,7 +59,10 @@ function AppCard({ connectionId, project }: { connectionId: string; project: Pro
           params={{ connectionId, projectId: project.id }}
           className="min-w-0 text-sm font-semibold outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
         >
-          <span className="block truncate">{project.name}</span>
+          <span className="flex items-center gap-2">
+            <AppIcon project={project} className="size-4.5" />
+            <span className="truncate">{project.name}</span>
+          </span>
         </Link>
         {live && (
           <a

@@ -16,6 +16,8 @@ export interface AppGroup {
   name: string;
   collapsed: boolean;
   projectIds: string[];
+  /** Palette key; null/absent = no color. */
+  color?: string | null;
 }
 
 type GroupsByWorkspace = Record<string, AppGroup[]>;
@@ -54,15 +56,17 @@ function update(connectionId: string, f: (groups: AppGroup[]) => AppGroup[]): vo
 }
 
 export const groupActions = {
-  create(connectionId: string, name: string, projectId?: string): void {
+  create(connectionId: string, name: string, color: string | null, projectId?: string): void {
     const id = crypto.randomUUID();
     update(connectionId, (groups) => [
       ...groups.map((g) => ({ ...g, projectIds: g.projectIds.filter((p) => p !== projectId) })),
-      { id, name, collapsed: false, projectIds: projectId ? [projectId] : [] },
+      { id, name, color, collapsed: false, projectIds: projectId ? [projectId] : [] },
     ]);
   },
-  rename(connectionId: string, groupId: string, name: string): void {
-    update(connectionId, (groups) => groups.map((g) => (g.id === groupId ? { ...g, name } : g)));
+  rename(connectionId: string, groupId: string, name: string, color: string | null): void {
+    update(connectionId, (groups) =>
+      groups.map((g) => (g.id === groupId ? { ...g, name, color } : g)),
+    );
   },
   remove(connectionId: string, groupId: string): void {
     update(connectionId, (groups) => groups.filter((g) => g.id !== groupId));
