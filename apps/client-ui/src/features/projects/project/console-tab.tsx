@@ -4,6 +4,7 @@ import { ArrowDownIcon, ChevronRightIcon, EraserIcon, LockIcon, SquareIcon } fro
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button, SegmentedControl, Tooltip } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
+import { ansiCss, hasAnsi, parseAnsi } from "../../../lib/ansi";
 import { cn } from "../../../lib/cn";
 import { errorMessage } from "../../../lib/errors";
 import { isMac } from "../../../lib/platform";
@@ -207,6 +208,21 @@ function FollowBox({
   );
 }
 
+/** Output text with its terminal colors (lib/ansi). */
+function AnsiText({ text }: { text: string }) {
+  if (!hasAnsi(text)) return <span>{text}</span>;
+  const { segments } = parseAnsi(text);
+  return (
+    <span>
+      {segments.map((seg, i) => (
+        <span key={i} style={ansiCss(seg.style)}>
+          {seg.text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function Line({ ts, stream, text }: { ts: number; stream: string; text: string }) {
   return (
     <div
@@ -222,7 +238,7 @@ function Line({ ts, stream, text }: { ts: number; stream: string; text: string }
           {text}
         </span>
       ) : (
-        <span>{text}</span>
+        <AnsiText text={text} />
       )}
     </div>
   );
