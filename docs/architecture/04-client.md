@@ -51,7 +51,7 @@ interface DaemonConnection {
 
 - The client can be connected to **several daemons simultaneously**. A switcher (sidebar top) selects the active one;
   an "All workspaces" home shows cross-daemon status (running/crashed counts, alerts).
-- Each daemon gets its own TanStack Query cache namespace; switching is instant.
+- Each daemon gets its own family of state atoms (keyed by connection id, ADR-0035); switching is instant.
 - Per-connection state: `connecting | connected | reconnecting | unauthorized | incompatible | unreachable`.
 - **Compatibility handshake:** on connect, the daemon returns its version, API version range and capability flags; the
   client hides features the daemon doesn't support and warns when out of range.
