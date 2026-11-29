@@ -8,3 +8,6 @@ export * from "./interfaces/runtime.js";
 // Shared helpers for detectors
 export * from "./detection/env-example.js";
 export * from "./detection/memory-snapshot.js";
+
+// Plan helpers shared by detectors and drivers
+export * from "./plan/placeholders.js";
