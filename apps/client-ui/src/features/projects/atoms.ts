@@ -10,6 +10,7 @@ import { Atom } from "effect/reactivity";
 import { daemon } from "../../lib/broker/atoms";
 import { replaceEqualDeep } from "../../lib/state/equal";
 import { remote, selectRemote } from "../../lib/state/remote";
+import { idlePoll } from "../../lib/state/live";
 
 export const IN_PROGRESS: readonly DeploymentState[] = [
   "queued",
@@ -29,7 +30,7 @@ const anyDeploying = (projects: readonly Project[]) =>
 export const projectsAtom = Atom.family((connectionId: string) =>
   remote(async () => (await daemon(connectionId)).projects.list(), {
     label: `projects:${connectionId}`,
-    refreshMs: (projects) => (anyDeploying(projects) ? 1000 : 4000),
+    refreshMs: (projects) => (anyDeploying(projects) ? 1000 : idlePoll(connectionId, 4000)),
   }),
 );
 
@@ -49,7 +50,7 @@ export const deploymentsAtom = Atom.family((key: `${string}:${string}`) => {
     async () => (await daemon(connectionId)).services.deployments({ id: serviceId, limit: 20 }),
     {
       label: `deployments:${key}`,
-      refreshMs: (list) => (isDeploying(list[0]) ? 1000 : 5000),
+      refreshMs: (list) => (isDeploying(list[0]) ? 1000 : idlePoll(connectionId, 5000)),
     },
   );
 });
@@ -126,7 +127,8 @@ export const tunnelAtom = Atom.family((key: `${string}:${string}`) => {
   const [connectionId, serviceId] = key.split(":") as [string, string];
   return remote(async () => (await daemon(connectionId)).tunnels.get({ id: serviceId }), {
     label: `tunnel:${key}`,
-    refreshMs: (t) => (t.state === "installing" || t.state === "starting" ? 1000 : 4000),
+    refreshMs: (t) =>
+      t.state === "installing" || t.state === "starting" ? 1000 : idlePoll(connectionId, 4000),
   });
 });
 

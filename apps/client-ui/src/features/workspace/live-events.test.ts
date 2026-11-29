@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { deploymentsAtom, projectsAtom } from "../projects/atoms";
-import { meAtom, membersAtom } from "./atoms";
+import { deploymentsAtom, projectsAtom, tunnelAtom } from "../projects/atoms";
+import { auditAtom, devicesAtom, invitesAtom, meAtom, membersAtom, rolesAtom } from "./atoms";
 import { atomsFor } from "./live-events";
 
 describe("live events", () => {
@@ -36,6 +36,35 @@ describe("live events", () => {
       projectsAtom("c1"),
       meAtom("c1"),
       membersAtom("c1"),
+      rolesAtom("c1"),
+      invitesAtom("c1"),
     ]);
+  });
+
+  it("reloads the team pages when the team changes", () => {
+    const team = (change: "members" | "roles" | "invites" | "devices") =>
+      atomsFor("c1", { type: "team.changed", workspaceId: "w", at: 1, change });
+    // My own roles may be what changed, and with them what I may do.
+    expect(team("members")).toEqual([membersAtom("c1"), meAtom("c1"), auditAtom("c1")]);
+    expect(team("roles")).toEqual([rolesAtom("c1"), meAtom("c1"), auditAtom("c1")]);
+    expect(team("invites")).toEqual([invitesAtom("c1"), auditAtom("c1")]);
+    expect(team("devices")).toEqual([
+      devicesAtom("c1:all"),
+      devicesAtom("c1:mine"),
+      auditAtom("c1"),
+    ]);
+  });
+
+  it("reloads an app's tunnel when it changes state", () => {
+    expect(
+      atomsFor("c1", {
+        type: "tunnel.changed",
+        workspaceId: "w",
+        at: 1,
+        projectId: "p",
+        serviceId: "s1",
+        state: "online",
+      }),
+    ).toEqual([tunnelAtom("c1:s1")]);
   });
 });
