@@ -1,5 +1,6 @@
 import "reflect-metadata";
 import fs from "node:fs";
+import path from "node:path";
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { AppModule } from "../app.module.js";
@@ -59,12 +60,34 @@ async function listenLocal(app: NestFastifyApplication, address: ListenAddress):
     }
     fs.rmSync(address.path);
   }
-  // Create the socket owner-only from the start (no window with default permissions).
-  const previousUmask = process.umask(0o177);
-  try {
-    await app.listen({ path: address.path });
-  } finally {
-    process.umask(previousUmask);
-  }
+  await listenOwnerOnly(app, address.path);
   return address.path;
+}
+
+/**
+ * Listen on a unix socket only this user can connect to, with no moment where anyone else could.
+ * The socket is bound inside a fresh owner-only folder next to its path, made owner-only, then
+ * moved into place. (Not by narrowing the umask while listening: that is process-wide, and every
+ * process spawned meanwhile, such as the startup tool checks, would inherit it.)
+ */
+async function listenOwnerOnly(app: NestFastifyApplication, socketPath: string): Promise<void> {
+  const dir = fs.mkdtempSync(path.join(path.dirname(socketPath), ".sh-")); // created 0700
+  const bound = path.join(dir, "s");
+  try {
+    await app.listen({ path: bound });
+    fs.chmodSync(bound, 0o600);
+    fs.renameSync(bound, socketPath);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  // The listener only removes the path it was bound to; remove the moved socket on close, unless
+  // it has since been replaced.
+  const { ino } = fs.statSync(socketPath);
+  app.getHttpServer().once("close", () => {
+    try {
+      if (fs.statSync(socketPath).ino === ino) fs.rmSync(socketPath);
+    } catch {
+      // already gone
+    }
+  });
 }
