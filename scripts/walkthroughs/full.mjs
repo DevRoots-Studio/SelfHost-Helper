@@ -794,6 +794,29 @@ try {
   );
   const errs2 = app.errors();
 
+  // 10b. The keychain lost the key the saved token was sealed with (a new login session on some
+  // Linux desktops), or there is no keychain: the app signs in again on its own, as the same
+  // device, instead of asking to pair again.
+  await app.quit();
+  const vaultFile = path.join(tmp, "client", "connections.json");
+  const vault = JSON.parse(fs.readFileSync(vaultFile, "utf8"));
+  const sealed = vault.connections.some((c) => c.refreshToken);
+  for (const c of vault.connections) {
+    if (c.refreshToken)
+      c.refreshToken = Buffer.from("sealed with a key that's gone").toString("base64");
+  }
+  fs.writeFileSync(vaultFile, JSON.stringify(vault));
+  app = await openApp("after-keychain-reset");
+  const signedIn = await app.waitFor("hello-app", 20000);
+  check(
+    `signs in again by itself after a keychain reset (${sealed ? "keychain" : "no keychain"})`,
+    ok(signedIn) && !(await app.text()).includes("paired again"),
+    signedIn,
+  );
+  const resealed = JSON.parse(fs.readFileSync(vaultFile, "utf8")).connections[0];
+  check("same device as before", resealed?.deviceId === vault.connections[0]?.deviceId);
+  await app.shot("10b-signed-in-again");
+
   // 11. Stop the app and the engine, reopen without auto-start, use the button.
   await app.click("hello-app", "aside a");
   await sleep(800);
