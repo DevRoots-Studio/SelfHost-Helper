@@ -1,4 +1,5 @@
 import type { DeploymentState, RuntimeStatus } from "../api/routers/projects.js";
+import type { TunnelStatus } from "../api/routers/workbench.js";
 import type { PermissionName } from "../permissions/permissions.js";
 
 /**
@@ -24,6 +25,13 @@ export interface DomainEvents {
     progress: Record<string, unknown> | null;
     error: string | null;
   };
+  /**
+   * Who is in the workspace changed: a member joined, left or got other roles, a role or invite
+   * changed, or a device was revoked. Says only what changed; clients reload what they show.
+   */
+  "team.changed": { change: "members" | "roles" | "invites" | "devices" };
+  /** An app's Cloudflare tunnel changed state (installing, online, failed, off…). */
+  "tunnel.changed": { projectId: string; serviceId: string; state: TunnelStatus["state"] };
 }
 
 export type DomainEventType = keyof DomainEvents;
@@ -43,4 +51,6 @@ export const EVENT_PERMISSIONS: Record<DomainEventType, PermissionName> = {
   "service.status_changed": "PROJECT_VIEW",
   "deployment.state_changed": "PROJECT_VIEW",
   "job.updated": "PROJECT_VIEW",
+  "team.changed": "VIEW_WORKSPACE",
+  "tunnel.changed": "PROJECT_VIEW",
 };
