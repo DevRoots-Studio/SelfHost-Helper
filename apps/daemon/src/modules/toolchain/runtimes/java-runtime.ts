@@ -149,7 +149,8 @@ export class JavaRuntimeProvider implements RuntimeProvider {
       name: "java",
       version: jdk.version,
       source: jdk.source,
-      pathDirs: [path.dirname(java)],
+      // The console's shell finds `mvn`/`gradle` (their scripts use JAVA_HOME) and `java`.
+      pathDirs: [path.dirname(java), ...(toolHome ? [path.join(toolHome, "bin")] : [])],
       env: { JAVA_HOME: jdk.home, GRADLE_USER_HOME: gradleHome },
       resolve,
     };
@@ -215,6 +216,7 @@ export class JavaRuntimeProvider implements RuntimeProvider {
         tool,
         version,
         javaHome,
+        repository: path.join(this.#cache, "maven", "repository"),
         ...((tool === "maven" ? this.#opts.mavenMirror : this.#opts.gradleMirror) && {
           mirror: tool === "maven" ? this.#opts.mavenMirror : this.#opts.gradleMirror,
         }),
