@@ -9,6 +9,8 @@ export interface SourceSnapshot {
   files: readonly string[];
   /** Read a small text file (key manifests only); undefined if missing or too large. */
   readText(relativePath: string): Promise<string | undefined>;
+  /** The folder's own name, when known (some builds name their output after it). */
+  folderName?: string;
 }
 
 export interface Detection {
