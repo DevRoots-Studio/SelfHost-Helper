@@ -263,7 +263,7 @@ function FolderStep({
               {detect.pending ? "Looking at your folder…" : "Choose a folder"}
             </span>
             <span className="text-xs text-muted-foreground">
-              Node.js apps and plain websites (HTML files) work today
+              Node.js and Python apps, and plain websites (HTML files), work today
             </span>
           </span>
         </button>
@@ -306,8 +306,8 @@ function ReviewStep({ draft, onBack, onNext }: { draft: Draft; onBack(): void; o
         footer={back}
       >
         <Alert tone="warning">
-          Right now we can run Node.js apps and plain websites (HTML files). More kinds of apps are
-          on the way.
+          Right now we can run Node.js and Python apps, and plain websites (HTML files). More kinds
+          of apps are on the way.
         </Alert>
         {result.warnings.map((w) => (
           <Alert key={w}>{w}</Alert>

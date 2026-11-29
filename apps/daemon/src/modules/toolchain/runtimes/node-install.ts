@@ -1,13 +1,7 @@
-import { execFile } from "node:child_process";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
+import { INSTALL_MARKER, downloadVerified, unpack } from "./download.js";
 import { checksumFor, nodeArchive } from "./node-releases.js";
-
-/** Written last, so a half-finished install is never mistaken for a complete one. */
-export const INSTALL_MARKER = ".selfhost-installed";
 
 export interface InstallOptions {
   version: string;
@@ -44,22 +38,6 @@ export function installedNodeVersions(dir: string): string[] {
     });
 }
 
-/** bsdtar ships with Windows 10+ and extracts zip; Git's GNU tar on PATH can't. */
-const tarCommand = () =>
-  process.platform === "win32"
-    ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
-    : "tar";
-
-function extract(archive: string, into: string, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    execFile(tarCommand(), ["-xf", archive, "-C", into], { signal, windowsHide: true }, (error) =>
-      error
-        ? reject(new Error(`Couldn't unpack Node: ${error.message}`, { cause: error }))
-        : resolve(),
-    );
-  });
-}
-
 /**
  * Download an official Node build, verify it against the release's SHASUMS256.txt and unpack it
  * to `<dir>/<version>` (10-toolchain "managed downloads"). Idempotent.
@@ -83,38 +61,20 @@ export async function installNode(opts: InstallOptions): Promise<string> {
     const expected = checksumFor(await sums.text(), archive.file);
     if (!expected) throw new Error(`No checksum published for ${archive.file}`);
 
-    opts.log(`Downloading Node ${opts.version}…`);
-    const response = await opts.fetch(`${base}/${archive.file}`, { signal: opts.signal });
-    if (!response.ok || !response.body) {
-      throw new Error(`Couldn't download Node ${opts.version} (HTTP ${response.status})`);
-    }
     const file = path.join(work, archive.file);
-    const hash = crypto.createHash("sha256");
-    const total = Number(response.headers.get("content-length")) || 0;
-    let received = 0;
-    let reported = 0;
-    const body = Readable.fromWeb(response.body as import("node:stream/web").ReadableStream);
-    body.on("data", (chunk: Buffer) => {
-      hash.update(chunk);
-      received += chunk.length;
-      const pct = total ? Math.floor((received / total) * 100) : 0;
-      if (pct >= reported + 25 && pct < 100) {
-        reported = pct;
-        opts.log(`Downloading Node ${opts.version}… ${pct}%`);
-      }
+    await downloadVerified({
+      url: `${base}/${archive.file}`,
+      sha256: expected,
+      file,
+      what: `Node ${opts.version}`,
+      fetch: opts.fetch,
+      signal: opts.signal,
+      log: opts.log,
     });
-    await pipeline(body, fs.createWriteStream(file), { signal: opts.signal });
-
-    const actual = hash.digest("hex");
-    if (actual !== expected) {
-      throw new Error(
-        `Node ${opts.version} download is corrupted (checksum mismatch); not installed`,
-      );
-    }
     opts.log(`Verified Node ${opts.version}; unpacking…`);
     const unpacked = path.join(work, "unpacked");
     fs.mkdirSync(unpacked);
-    await extract(file, unpacked, opts.signal);
+    await unpack(file, unpacked, "Node", opts.signal);
     const folder = path.join(unpacked, archive.folder);
     if (!fs.existsSync(folder))
       throw new Error(`Unexpected Node archive layout (${archive.folder} missing)`);

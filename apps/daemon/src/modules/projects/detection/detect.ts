@@ -2,12 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { PlanSchema, type DetectionResult } from "@selfhost/contracts";
 import { nodeDetector } from "@selfhost/detector-node";
+import { pythonDetector } from "@selfhost/detector-python";
 import { staticDetector } from "@selfhost/detector-static";
 import { readJson, type Detection, type Detector } from "@selfhost/plugin-sdk";
 import { folderSnapshot } from "./folder-snapshot.js";
 
 /** Built-in detectors (ADR-0011). More ecosystems arrive as plugins. */
-export const DETECTORS: readonly Detector[] = [nodeDetector, staticDetector];
+export const DETECTORS: readonly Detector[] = [nodeDetector, pythonDetector, staticDetector];
 
 export class FolderError extends Error {}
 
@@ -48,7 +49,9 @@ export async function detectFolder(
   const ranked = rank(found);
   const best = ranked[0];
   const pkg = await readJson<{ name?: unknown }>(snapshot, "package.json");
-  const packageName = typeof pkg?.name === "string" ? pkg.name.replace(/^@[^/]+\//, "") : "";
+  const packageName =
+    best?.detection.suggestedName ??
+    (typeof pkg?.name === "string" ? pkg.name.replace(/^@[^/]+\//, "") : "");
 
   return {
     suggestedName: packageName || path.basename(root) || "My app",

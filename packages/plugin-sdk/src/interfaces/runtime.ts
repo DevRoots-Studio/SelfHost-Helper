@@ -14,6 +14,8 @@ export interface RuntimeEnvironment {
   source: "managed" | "system";
   /** Put first on the app's PATH; the user's global PATH is never changed. */
   pathDirs: readonly string[];
+  /** Settings install steps and the app run with (e.g. where a managed Python lives). */
+  env?: Readonly<Record<string, string>>;
   /**
    * Turn a plan step's command ("node", "npm", "pnpm" …) into something spawnable, installing
    * a managed tool (e.g. pnpm) on first use.
@@ -30,10 +32,11 @@ export interface RuntimeOptions {
 export interface RuntimeProvider {
   /**
    * `undefined` runtime = plain commands from PATH (e.g. a custom command). `packageManager` is
-   * the plan's pinned one ("pnpm@9.12.0"), used when a step runs it.
+   * the plan's pinned one ("pnpm@9.12.0"), used when a step runs it. `workdir` is the app's
+   * folder, for runtimes that keep per-app environments in it (Python's `.venv`).
    */
   ensure(
     runtime: PlanRuntime | undefined,
-    opts: RuntimeOptions & { packageManager?: string },
+    opts: RuntimeOptions & { packageManager?: string; workdir?: string },
   ): Promise<RuntimeEnvironment>;
 }
