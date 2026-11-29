@@ -277,8 +277,16 @@ try {
   try {
     const state = JSON.parse(fs.readFileSync(path.join(tmp, "docker", "state.json"), "utf8"));
     for (const c of Object.values(state.containers)) {
-      if (c.state === "running")
+      if (c.state !== "running") continue;
+      if (process.platform === "win32") {
         spawn("taskkill", ["/PID", String(c.pid), "/T", "/F"], { stdio: "ignore" });
+      } else {
+        try {
+          process.kill(-c.pid); // a "container" this run started: its whole process group
+        } catch {
+          // already gone
+        }
+      }
     }
   } catch {
     // not ready yet, or already gone
