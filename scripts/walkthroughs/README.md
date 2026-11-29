@@ -18,11 +18,15 @@ node scripts/walkthroughs/docker.mjs <repo root> <screenshots dir> <fake-docker 
 node scripts/walkthroughs/full.mjs   <repo root> <screenshots dir>      # SKIP_DOCKER=1 / SKIP_PYTHON=1 to skip those parts
 ```
 
-`full.mjs` prints a PASS/FAIL line per check and exits non-zero if any failed. It uses the real
+`full.mjs` prints a PASS/FAIL line per check and exits non-zero if any failed. It also records
+GIFs of flows (`03-add-app.gif`: adding and launching an app) with the DevTools screencast and
+ImageMagick's `magick`. Wrap a new flow in `const stop = await app.record("name")` … `await stop()`.
+Frames arrive only when the page changes; long waits are cut to 3 s. Without `magick` the frames
+are kept as JPEGs. It uses the real
 `docker` on the machine (Docker or Podman), and removes the containers it created.
 
 Each run uses its own temp data folder and pipe names, and only stops processes it started.
-Screenshots mask the Windows user folder (`C:\Users\<name>` becomes `C:\Users\you`) before capture.
+Screenshots and recordings mask the Windows user folder (`C:\Users\<name>` becomes `C:\Users\you`) before capture.
 
 ## The stand-in `docker`
 
