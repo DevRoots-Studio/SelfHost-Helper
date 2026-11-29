@@ -1,19 +1,29 @@
 import { parseInviteLink } from "@selfhost/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Alert, Button, Field, Input } from "../../components/ui";
 import { connectionsAtom } from "../../lib/broker/atoms";
 import { connectBroker } from "../../lib/broker/connect";
 import { refresh } from "../../lib/state/registry";
 import { useAction } from "../../lib/state/use-action";
+import { INVITE_LINK_EVENT } from "./invite-links";
 
 /**
  * Join a workspace on another computer with the invite link someone sent (ADR-0008). The link
  * carries the address and the key to trust, so there's nothing else to type but a name.
  */
-export function JoinWorkspace() {
+export function JoinWorkspace({ initialLink }: { initialLink?: string } = {}) {
   const navigate = useNavigate();
-  const [link, setLink] = useState("");
+  const [link, setLink] = useState(initialLink ?? "");
+  // A link clicked while this form is open replaces whatever was typed.
+  useEffect(() => {
+    const onLink = (event: Event) => {
+      const clicked = (event as CustomEvent<unknown>).detail;
+      if (typeof clicked === "string" && parseInviteLink(clicked)) setLink(clicked);
+    };
+    window.addEventListener(INVITE_LINK_EVENT, onLink);
+    return () => window.removeEventListener(INVITE_LINK_EVENT, onLink);
+  }, []);
   const [displayName, setDisplayName] = useState("");
   const invite = parseInviteLink(link);
   const join = useAction(async () => {
@@ -32,7 +42,9 @@ export function JoinWorkspace() {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4 border-t border-border pt-5">
       <p className="text-sm text-muted-foreground">
-        Someone invited you to their workspace? Paste the link they sent.
+        {initialLink && link === initialLink
+          ? "You opened an invite link. Add your name to join."
+          : "Someone invited you to their workspace? Paste the link they sent."}
       </p>
       <Field
         label="Invite link"
@@ -61,6 +73,8 @@ export function JoinWorkspace() {
           placeholder="e.g. Sam"
           maxLength={100}
           required
+          // Opened from a clicked link: the name is all that's left to fill in.
+          autoFocus={!!initialLink}
         />
       </Field>
       {join.error && <Alert tone="error">{join.error}</Alert>}

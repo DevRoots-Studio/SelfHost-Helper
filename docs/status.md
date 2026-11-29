@@ -49,12 +49,13 @@ The useful environment variables are read in
 
 The desktop app reads a few of its own:
 
-| Variable                   | What it does                                                     |
-| -------------------------- | ---------------------------------------------------------------- |
-| `SELFHOST_LOCAL_PIPE`      | where the app looks for the local engine                         |
-| `SELFHOST_NO_ENGINE_START` | `1`: don't start the engine when the app opens                   |
-| `SELFHOST_DAEMON_NODE`     | the Node used to start the engine (default `node` on the `PATH`) |
-| `SELFHOST_DAEMON_ENTRY`    | the engine's `main.js` (default: the monorepo build)             |
+| Variable                     | What it does                                                     |
+| ---------------------------- | ---------------------------------------------------------------- |
+| `SELFHOST_LOCAL_PIPE`        | where the app looks for the local engine                         |
+| `SELFHOST_NO_ENGINE_START`   | `1`: don't start the engine when the app opens                   |
+| `SELFHOST_DAEMON_NODE`       | the Node used to start the engine (default `node` on the `PATH`) |
+| `SELFHOST_DAEMON_ENTRY`      | the engine's `main.js` (default: the monorepo build)             |
+| `SELFHOST_REGISTER_PROTOCOL` | `1`: register this dev build as the `selfhost://` handler        |
 
 With a custom `SELFHOST_LOCAL_PIPE`, the app only starts an engine if `SELFHOST_DATA_DIR` is set
 too, so it never puts your real data behind a test pipe.
@@ -167,6 +168,9 @@ not only through the API or CLI.
   - Settings → Engine → Remote access: on/off, address and port, status, fingerprint
   - invites come as a link to copy, with an optional address override
   - "Join a workspace" on the start screen
+  - clicking a `selfhost://join` link opens the app on the Join form, filled in (also when the app
+    is already open). Packaged builds register the link type; in development set
+    `SELFHOST_REGISTER_PROTOCOL=1`
   - a clear page for members without a role
 
 ### Desktop app (04-client, ADR-0022, ADR-0029, ADR-0035)
@@ -197,52 +201,51 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 
 ### Next up (small, finishes what's there)
 
-1. **Register `selfhost://` as a system protocol**, so clicking an invite link opens the app on
-   the Join form, already filled in. The Electron single-instance handler receives the URL.
-2. **Pending invites in the UI:** list them with who made them and when they expire, plus a
+1. **Pending invites in the UI:** list them with who made them and when they expire, plus a
    revoke button. The API exists (`invites.list` / `invites.revoke`).
-3. **Name remote workspaces.** A joined workspace is labelled with the engine's address (for
+2. **Name remote workspaces.** A joined workspace is labelled with the engine's address (for
    example `127.0.0.1`). Use the workspace name from the engine, and let people rename it locally.
-4. **"Exited with code 1" when stopping a native app on Windows.** Stopping kills the process
+3. **"Exited with code 1" when stopping a native app on Windows.** Stopping kills the process
    tree, and the status shows it as a crash. The supervisor should record a stop it asked for as
    "Stopped".
-5. **Fewer polls now that events exist.** Slow the idle intervals (app list 4 s, deployments 5 s)
+4. **Fewer polls now that events exist.** Slow the idle intervals (app list 4 s, deployments 5 s)
    while the stream is connected. Add events for members, roles and tunnels so those pages go
    live too.
-6. **Sidebar groups live in the browser's storage.** The parity doc (16) says they belong to the
+5. **Sidebar groups live in the browser's storage.** The parity doc (16) says they belong to the
    workspace on the daemon, so every member and device sees the same groups.
 
 ### Core features still missing
 
-7. **More languages:** detectors and managed runtimes for Python, Go, Java, .NET, Ruby, PHP and
+6. **More languages:** detectors and managed runtimes for Python, Go, Java, .NET, Ruby, PHP and
    Rust (09-detection-pipeline, 16 "managed runtimes"). The plugin seams exist (ADR-0011).
-8. **Git** (16): status, diff, stage, commit, push, pull, branches, clone. Then apps from a Git
+7. **Git** (16): status, diff, stage, commit, push, pull, branches, clone. Then apps from a Git
    URL. The toolchain already reports Git and gh.
-9. **Push-to-deploy** (ADR-0034): webhook or polling, then build and deploy.
-10. **Domains and HTTPS for apps** through Caddy (ADR-0025).
-11. **One-click databases** (Postgres, MySQL, Redis…), Docker only (ADR-0027).
-12. **Logs:** compressed segments and retention (ADR-0028), search, and download.
-13. **Metrics history** (12-observability): charts over time, not just the live numbers. Health
+8. **Push-to-deploy** (ADR-0034): webhook or polling, then build and deploy.
+9. **Domains and HTTPS for apps** through Caddy (ADR-0025).
+10. **One-click databases** (Postgres, MySQL, Redis…), Docker only (ADR-0027).
+11. **Logs:** compressed segments and retention (ADR-0028), search, and download.
+12. **Metrics history** (12-observability): charts over time, not just the live numbers. Health
     checks and alerts. Notifications in the app and on external channels.
-14. **Backups and restore** (16): workspace config, app data, and a v0 importer.
-15. **Search in files** with managed ripgrep (16). **LSP** in the code editor (16): language
+13. **Backups and restore** (16): workspace config, app data, and a v0 importer.
+14. **Search in files** with managed ripgrep (16). **LSP** in the code editor (16): language
     servers run on the engine's computer.
-16. **Docker extras:** prune old images, build-time environment variables (build args), and a
+15. **Docker extras:** prune old images, build-time environment variables (build args), and a
     registry login.
-17. **Kubernetes driver** (ADR-0012, 08). The capability map already has `kubectl`.
+16. **Kubernetes driver** (ADR-0012, 08). The capability map already has `kubectl`.
 
 ### Shipping
 
-18. **Packaging** (ADR-0032, 13):
-    - client installers with the daemon bundled
+17. **Packaging** (ADR-0032, 13):
+    - client installers with the daemon bundled, declaring the `selfhost://` link type (Linux
+      `.desktop` `x-scheme-handler/selfhost`, macOS `CFBundleURLTypes`, Windows registry)
     - running the daemon as a background agent or service
     - integrity checks
     - unsigned distribution (ADR-0018), including the macOS flow
-19. **Auto-update** of the client and daemon (16).
-20. **v0 → V1 bridge release** (ADR-0017): import v0 projects and settings.
-21. **Onboarding and sample apps** (ADR-0021, ADR-0033, 15-onboarding-ux).
-22. **Tray** with live controls for every workspace (16). Start minimized and launch at login.
-23. **Product analytics**, opt-in through PostHog (ADR-0016).
+18. **Auto-update** of the client and daemon (16).
+19. **v0 → V1 bridge release** (ADR-0017): import v0 projects and settings.
+20. **Onboarding and sample apps** (ADR-0021, ADR-0033, 15-onboarding-ux).
+21. **Tray** with live controls for every workspace (16). Start minimized and launch at login.
+22. **Product analytics**, opt-in through PostHog (ADR-0016).
 
 ---
 

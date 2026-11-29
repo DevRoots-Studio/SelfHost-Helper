@@ -20,7 +20,7 @@ const STATE: Record<Connection["state"], { text: string; tone: Tone }> = {
 };
 
 /** First run and workspace picker: set up this computer, or open a paired workspace. */
-export function Welcome() {
+export function Welcome({ inviteLink }: { inviteLink?: string } = {}) {
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background">
       <div className="app-drag h-(--titlebar-height) shrink-0" />
@@ -40,7 +40,7 @@ export function Welcome() {
               <Workspaces />
               <ThisComputer />
               <Section title="Join a workspace">
-                <JoinWorkspace />
+                <JoinWorkspace initialLink={inviteLink} />
               </Section>
             </>
           ) : (

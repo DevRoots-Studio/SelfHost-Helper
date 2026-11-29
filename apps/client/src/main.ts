@@ -8,17 +8,39 @@ import { serveFolderPicker } from "./ipc/folder-picker.js";
 import { TITLEBAR_HEIGHT, serveTheme, titleBarOverlay } from "./ipc/theme.js";
 import { installAppMenu } from "./window/app-menu.js";
 import { APP_ORIGIN, registerAppScheme, serveClientUi } from "./window/app-protocol.js";
+import { IPC } from "./ipc/channels.js";
+import {
+  InviteLinkInbox,
+  inviteLinkFromArgs,
+  registerProtocolClient,
+  serveInviteLinks,
+} from "./window/invite-links.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const devUrl = process.env.SELFHOST_UI_DEV_URL;
+
+// Clicked selfhost://join links (ADR-0008): the page takes them from here.
+const invites = new InviteLinkInbox();
 
 // ADR-0029: exactly one client instance; a second launch focuses the first.
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   registerAppScheme();
-  app.on("second-instance", () => focusMainWindow());
+  // Windows/Linux: a link clicked while the app runs starts a second instance with the URL.
+  app.on("second-instance", (_event, argv) => {
+    invites.offer(inviteLinkFromArgs(argv));
+    focusMainWindow();
+  });
+  // macOS delivers links as an event, also the one that launched the app (so before ready).
+  app.on("open-url", (event, url) => {
+    event.preventDefault();
+    invites.offer(url);
+    focusMainWindow();
+  });
+  // Windows/Linux: the link that launched the app is an argument.
+  invites.offer(inviteLinkFromArgs(process.argv));
   app.whenReady().then(start, (error: unknown) => {
     console.error(error);
     app.quit();
@@ -55,6 +77,9 @@ async function start(): Promise<void> {
   serveBrokerPorts(handler, isOurWindow);
   serveFolderPicker(isOurWindow);
   serveTheme(isOurWindow);
+  serveInviteLinks(invites, isOurWindow);
+  invites.onOffer(() => mainWindow?.webContents.send(IPC.inviteLink));
+  registerProtocolClient();
   installAppMenu();
 
   mainWindow = new BrowserWindow({
