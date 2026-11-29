@@ -166,6 +166,8 @@ describe("JavaRuntimeProvider", () => {
         "boot/plexus-classworlds-2.9.0.jar": "",
         "bin/m2.conf": "main is org.apache.maven.cli.MavenCli from plexus.core\n",
         "lib/maven-core.jar": "",
+        "conf/settings.xml":
+          '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">\n</settings>\n',
       },
       "tar.gz",
     );
@@ -216,6 +218,12 @@ describe("JavaRuntimeProvider", () => {
     ]);
     expect(mvn.args).toContain(
       `-Dmaven.repo.local=${path.join(dataDir, "cache", "maven", "repository")}`,
+    );
+    // `mvn` typed in the console finds the same repository through Maven's settings.
+    const mavenHome = path.join(dataDir, "tools", "maven", "3.9.9");
+    expect(env.pathDirs).toEqual([path.join(home, "bin"), path.join(mavenHome, "bin")]);
+    expect(fs.readFileSync(path.join(mavenHome, "conf", "settings.xml"), "utf8")).toContain(
+      `<localRepository>${path.join(dataDir, "cache", "maven", "repository")}</localRepository>`,
     );
     // The wrapper script name means the same thing, and Gradle isn't there to run.
     expect((await env.resolve({ command: "./mvnw", args: [] }, silent)).command).toBe(

@@ -50,6 +50,8 @@ export async function installBuildTool(opts: {
   version: string;
   /** The JDK whose `jar` unpacks Gradle's zip. */
   javaHome: string;
+  /** Maven's local repository, written into its settings so `bin/mvn` in the console uses it too. */
+  repository?: string;
   mirror?: string;
   fetch: typeof fetch;
   signal: AbortSignal;
@@ -89,14 +91,33 @@ export async function installBuildTool(opts: {
     if (!top || !fs.existsSync(path.join(unpacked, top, "lib"))) {
       throw new Error(`Unexpected ${name} archive layout (lib missing)`);
     }
+    const home = path.join(unpacked, top);
+    if (opts.tool === "maven" && opts.repository) setMavenRepository(home, opts.repository);
+    // `jar` doesn't keep file modes: the console runs bin/gradle as a script.
+    if (opts.tool === "gradle" && process.platform !== "win32") {
+      fs.chmodSync(path.join(home, "bin", "gradle"), 0o755);
+    }
     fs.rmSync(target, { recursive: true, force: true });
-    fs.renameSync(path.join(unpacked, top), target);
+    fs.renameSync(home, target);
     fs.writeFileSync(path.join(target, INSTALL_MARKER), new Date().toISOString());
     opts.log(`Installed ${name}`);
     return target;
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
+}
+
+const xmlText = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Point Maven's global settings at the engine's repository (a user's own settings still win). */
+export function setMavenRepository(home: string, repository: string): void {
+  const file = path.join(home, "conf", "settings.xml");
+  const settings = fs.readFileSync(file, "utf8");
+  const line = `<localRepository>${xmlText(repository)}</localRepository>`;
+  fs.writeFileSync(
+    file,
+    settings.replace(/<settings\b[^>]*>/, (open) => `${open}\n  ${line}`),
+  );
 }
 
 /**
