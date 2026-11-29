@@ -1,6 +1,7 @@
 import { Link, Outlet, createFileRoute } from "@tanstack/react-router";
 import { Suspense } from "react";
 import { Alert, buttonVariants } from "../../../components/ui";
+import { RequireLocalEngine } from "../../../features/setup/engine-start";
 import { AppShell } from "../../../features/shell/app-shell";
 import { RequireAppAccess } from "../../../features/workspace/no-access";
 import { useConnection } from "../../../lib/broker/atoms";
@@ -23,15 +24,22 @@ function WorkspaceLayout() {
       </div>
     );
   }
+  const workspace = (
+    <RequireAppAccess connectionId={connectionId}>
+      <AppShell connectionId={connectionId}>
+        <Suspense fallback={null}>
+          <Outlet />
+        </Suspense>
+      </AppShell>
+    </RequireAppAccess>
+  );
   return (
     <Suspense fallback={null}>
-      <RequireAppAccess connectionId={connectionId}>
-        <AppShell connectionId={connectionId}>
-          <Suspense fallback={null}>
-            <Outlet />
-          </Suspense>
-        </AppShell>
-      </RequireAppAccess>
+      {connection.kind === "local" ? (
+        <RequireLocalEngine>{workspace}</RequireLocalEngine>
+      ) : (
+        workspace
+      )}
     </Suspense>
   );
 }
