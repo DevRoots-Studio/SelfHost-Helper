@@ -63,7 +63,7 @@ too, so it never puts your real data behind a test pipe.
 For a throwaway engine, set `SELFHOST_DATA_DIR`, `SELFHOST_LISTEN` and `SELFHOST_SUPERVISOR_PIPE`
 to fresh values, like the walkthrough scripts do.
 
-PR screenshots come from [`scripts/walkthroughs/`](../scripts/walkthroughs/README.md).
+PR screenshots and GIFs come from [`scripts/walkthroughs/`](../scripts/walkthroughs/README.md).
 `full.mjs` there is a full pass over the app with PASS/FAIL checks; it passes on Linux (Fedora,
 Wayland, Podman). These
 scripts drive the real app; on a machine without Docker they use a stand-in `docker`.
@@ -72,13 +72,15 @@ scripts drive the real app; on a machine without Docker they use a stand-in `doc
 
 - **Branches:** off an up-to-date `v1`. One topic per PR, opened with `gh` against `v1`. Avoid
   stacked PRs.
-- **PRs:** a detailed description, plus screenshots for anything visible. Wait for green CI on
+- **PRs:** a detailed description, plus screenshots for anything visible, and a GIF of the flow
+  when a PR adds or changes UI (`full.mjs` records them with `app.record()`). Wait for green CI on
   Windows, macOS and Ubuntu, then merge with a merge commit (`gh pr merge N --merge`). PRs are
   how we document changes. `v1` has no branch protection, so **read the check results before
   merging**: a red PR merges just as easily. Some failures only show on one OS; for example
   `kill()` sends SIGTERM on Unix, but terminates the process at once on Windows.
-- **Screenshots:** stored on the orphan `pr-assets` branch, under `<topic>/<file>.png`, and linked
-  as `https://raw.githubusercontent.com/DevRoots-Studio/SelfHost-Helper/pr-assets/<topic>/<file>.png`.
+- **Screenshots and GIFs:** stored on the orphan `pr-assets` branch, under `<topic>/<file>.png`
+  (or `.gif`), and linked as
+  `https://raw.githubusercontent.com/DevRoots-Studio/SelfHost-Helper/pr-assets/<topic>/<file>.png`.
   To add some without checking that branch out, use git plumbing: a temporary
   `GIT_INDEX_FILE`, `read-tree` the branch tip, `hash-object -w` and `update-index` each file,
   `commit-tree -p <tip>`, then push to `refs/heads/pr-assets`. Mask the Windows user folder in
