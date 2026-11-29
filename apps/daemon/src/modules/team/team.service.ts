@@ -16,6 +16,8 @@ import {
   type Actor,
   type HierarchyViolation,
 } from "@selfhost/domain";
+import type { DomainEvents } from "@selfhost/contracts";
+import type { EventBus } from "../../core/events/event-bus.js";
 import type { AccessTokens } from "../auth/access-tokens.js";
 import { generateShortCode, hashSecret } from "../auth/secrets.js";
 import type { Caller } from "../../gateway/access.js";
@@ -65,10 +67,22 @@ export class TeamService {
     private readonly store: Store,
     private readonly accessTokens: AccessTokens,
     now: () => number = Date.now,
+    private readonly events?: EventBus,
   ) {
     this.#team = teamQueries(store.t);
     this.#id = identityQueries(store.t);
     this.#now = now;
+  }
+
+  /** Tell open clients what changed, once the change is saved. */
+  async #changed<T>(
+    caller: Caller,
+    change: DomainEvents["team.changed"]["change"],
+    work: Promise<T>,
+  ): Promise<T> {
+    const result = await work;
+    this.events?.emit("team.changed", caller.workspaceId, { change });
+    return result;
   }
 
   // ---- roles ---------------------------------------------------------------------------------
@@ -82,22 +96,26 @@ export class TeamService {
     caller: Caller,
     input: { name: string; color: string | null; position: number; permissions: string },
   ): Promise<Role> {
-    return this.store.tx(async (db) => {
-      const actor = await this.#actor(db, caller);
-      forbid(
-        checkRoleChange(actor, { ...input, permissions: parsePermissions(input.permissions) }),
-      );
-      const row: RoleRow = {
-        id: uuidv7(),
-        workspaceId: caller.workspaceId,
-        ...input,
-        createdAt: this.#now(),
-      };
-      await this.#nameMustBeFree(db, caller.workspaceId, input.name);
-      await this.#team.insertRole(db, row);
-      await this.#audit(db, caller, "role.created", row.id, { name: row.name });
-      return toRole(row);
-    });
+    return this.#changed(
+      caller,
+      "roles",
+      this.store.tx(async (db) => {
+        const actor = await this.#actor(db, caller);
+        forbid(
+          checkRoleChange(actor, { ...input, permissions: parsePermissions(input.permissions) }),
+        );
+        const row: RoleRow = {
+          id: uuidv7(),
+          workspaceId: caller.workspaceId,
+          ...input,
+          createdAt: this.#now(),
+        };
+        await this.#nameMustBeFree(db, caller.workspaceId, input.name);
+        await this.#team.insertRole(db, row);
+        await this.#audit(db, caller, "role.created", row.id, { name: row.name });
+        return toRole(row);
+      }),
+    );
   }
 
   async updateRole(
@@ -110,32 +128,40 @@ export class TeamService {
       permissions?: string;
     },
   ): Promise<Role> {
-    return this.store.tx(async (db) => {
-      const actor = await this.#actor(db, caller);
-      const current = await this.#role(db, caller.workspaceId, input.id);
-      // The role must be manageable both as it is now and as it will be.
-      forbid(checkRoleChange(actor, asGranted(current)));
-      const { id, ...patch } = input;
-      const next = { ...current, ...patch };
-      forbid(checkRoleChange(actor, asGranted(next)));
-      if (patch.name !== undefined && patch.name !== current.name) {
-        await this.#nameMustBeFree(db, caller.workspaceId, patch.name);
-      }
-      await this.#team.updateRole(db, caller.workspaceId, id, patch);
-      await this.#audit(db, caller, "role.updated", id, { changes: Object.keys(patch) });
-      return toRole(next);
-    });
+    return this.#changed(
+      caller,
+      "roles",
+      this.store.tx(async (db) => {
+        const actor = await this.#actor(db, caller);
+        const current = await this.#role(db, caller.workspaceId, input.id);
+        // The role must be manageable both as it is now and as it will be.
+        forbid(checkRoleChange(actor, asGranted(current)));
+        const { id, ...patch } = input;
+        const next = { ...current, ...patch };
+        forbid(checkRoleChange(actor, asGranted(next)));
+        if (patch.name !== undefined && patch.name !== current.name) {
+          await this.#nameMustBeFree(db, caller.workspaceId, patch.name);
+        }
+        await this.#team.updateRole(db, caller.workspaceId, id, patch);
+        await this.#audit(db, caller, "role.updated", id, { changes: Object.keys(patch) });
+        return toRole(next);
+      }),
+    );
   }
 
   async deleteRole(caller: Caller, id: string): Promise<{ id: string }> {
-    return this.store.tx(async (db) => {
-      const actor = await this.#actor(db, caller);
-      const current = await this.#role(db, caller.workspaceId, id);
-      forbid(checkRoleChange(actor, asGranted(current)));
-      await this.#team.deleteRole(db, caller.workspaceId, id);
-      await this.#audit(db, caller, "role.deleted", id, { name: current.name });
-      return { id };
-    });
+    return this.#changed(
+      caller,
+      "roles",
+      this.store.tx(async (db) => {
+        const actor = await this.#actor(db, caller);
+        const current = await this.#role(db, caller.workspaceId, id);
+        forbid(checkRoleChange(actor, asGranted(current)));
+        await this.#team.deleteRole(db, caller.workspaceId, id);
+        await this.#audit(db, caller, "role.deleted", id, { name: current.name });
+        return { id };
+      }),
+    );
   }
 
   // ---- members -------------------------------------------------------------------------------
@@ -177,6 +203,7 @@ export class TeamService {
         createdAt: user!.createdAt,
       };
     });
+    this.events?.emit("team.changed", caller.workspaceId, { change: "members" });
     return member;
   }
 
@@ -188,6 +215,7 @@ export class TeamService {
       await this.#audit(db, caller, "member.removed", userId, {});
     });
     this.accessTokens.revokeUser(userId);
+    this.events?.emit("team.changed", caller.workspaceId, { change: "members" });
     return { id: userId };
   }
 
@@ -199,33 +227,37 @@ export class TeamService {
   ) {
     const roleIds = [...new Set(input.roleIds)];
     const code = generateShortCode();
-    return this.store.tx(async (db) => {
-      const actor = await this.#actor(db, caller);
-      const roles = await this.#team.getRoles(db, caller.workspaceId, roleIds);
-      if (roles.length !== roleIds.length) throw notFound("Role");
-      // An invitee is a new, role-less member: the inviter may only hand out roles below them.
-      forbid(
-        checkMemberChange(
-          { ...actor, userId: caller.userId },
-          { userId: "", isOwner: false, rolePositions: [] },
-          roles.map(asGranted),
-        ),
-      );
-      const now = this.#now();
-      const invite = {
-        id: uuidv7(),
-        workspaceId: caller.workspaceId,
-        codeHash: hashSecret(code),
-        roleIds,
-        createdByUserId: caller.userId,
-        createdAt: now,
-        expiresAt: now + input.expiresInHours * HOUR_MS,
-      };
-      await this.#team.insertInvite(db, invite);
-      await this.#audit(db, caller, "invite.created", invite.id, { roleIds });
-      const { codeHash: _codeHash, workspaceId: _ws, ...visible } = invite;
-      return { ...visible, code };
-    });
+    return this.#changed(
+      caller,
+      "invites",
+      this.store.tx(async (db) => {
+        const actor = await this.#actor(db, caller);
+        const roles = await this.#team.getRoles(db, caller.workspaceId, roleIds);
+        if (roles.length !== roleIds.length) throw notFound("Role");
+        // An invitee is a new, role-less member: the inviter may only hand out roles below them.
+        forbid(
+          checkMemberChange(
+            { ...actor, userId: caller.userId },
+            { userId: "", isOwner: false, rolePositions: [] },
+            roles.map(asGranted),
+          ),
+        );
+        const now = this.#now();
+        const invite = {
+          id: uuidv7(),
+          workspaceId: caller.workspaceId,
+          codeHash: hashSecret(code),
+          roleIds,
+          createdByUserId: caller.userId,
+          createdAt: now,
+          expiresAt: now + input.expiresInHours * HOUR_MS,
+        };
+        await this.#team.insertInvite(db, invite);
+        await this.#audit(db, caller, "invite.created", invite.id, { roleIds });
+        const { codeHash: _codeHash, workspaceId: _ws, ...visible } = invite;
+        return { ...visible, code };
+      }),
+    );
   }
 
   async listInvites(caller: Caller) {
@@ -241,6 +273,7 @@ export class TeamService {
       }
       await this.#audit(db, caller, "invite.revoked", id, {});
     });
+    this.events?.emit("team.changed", caller.workspaceId, { change: "invites" });
     return { id };
   }
 
@@ -270,6 +303,7 @@ export class TeamService {
       await this.#audit(db, caller, "device.revoked", deviceId, { userId: device.userId });
     });
     this.accessTokens.revokeDevice(deviceId);
+    this.events?.emit("team.changed", caller.workspaceId, { change: "devices" });
     return { id: deviceId };
   }
 
