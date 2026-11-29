@@ -322,12 +322,13 @@ try {
     b.evaluate(
       `document.querySelector("aside [aria-haspopup=menu]")?.textContent.trim() ?? "NO SWITCHER"`,
     );
+  const engineName = os.hostname().replace(/\.local$/i, ""); // as the app shows it
   let label = "";
-  for (let i = 0; i < 40 && label !== os.hostname(); i++) {
+  for (let i = 0; i < 40 && label !== engineName; i++) {
     label = await switcher();
-    if (label !== os.hostname()) await sleep(250);
+    if (label !== engineName) await sleep(250);
   }
-  check("the joined workspace has the engine's name", label === os.hostname(), label);
+  check("the joined workspace has the engine's name", label === engineName, label);
 
   // Renamed on B: kept, also after B restarts.
   const openMenu = () =>
