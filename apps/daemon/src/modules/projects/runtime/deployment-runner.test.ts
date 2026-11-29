@@ -112,6 +112,7 @@ describe("DeploymentRunner on the job queue", () => {
         color: null,
         icon: null,
         sortOrder: 0,
+        categoryId: null,
         createdAt: 0,
         updatedAt: 0,
       });
