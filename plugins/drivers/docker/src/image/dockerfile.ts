@@ -32,8 +32,11 @@ export const DEFAULT_DOCKERIGNORE = [
   "",
 ].join("\n");
 
-/** Base image for a plan's runtime; plain Debian when the plan needs none. */
-export function baseImage(runtime: PlanRuntime | undefined): string {
+/**
+ * Base image for a plan's runtime; plain Debian when the plan needs none. Java builds use the
+ * official Maven or Gradle image for the plan's tool version and JDK (they ship Eclipse Temurin).
+ */
+export function baseImage(runtime: PlanRuntime | undefined, packageManager?: string): string {
   if (!runtime) return "debian:stable-slim";
   if (runtime.source === "image") return `${runtime.name}:${runtime.version}`;
   switch (runtime.name) {
@@ -46,6 +49,16 @@ export function baseImage(runtime: PlanRuntime | undefined): string {
     case "go":
       // The image's Go meets the app's minimum (go.mod's go/toolchain line).
       return `golang:${runtime.version}`;
+    case "java": {
+      // Fully named: Podman only resolves short names it has an alias for, and these have none.
+      const [tool, version] = (packageManager ?? "").split("@");
+      const hub = "docker.io/library";
+      if (tool === "maven" && version) {
+        return `${hub}/maven:${version}-eclipse-temurin-${runtime.version}`;
+      }
+      if (tool === "gradle" && version) return `${hub}/gradle:${version}-jdk${runtime.version}`;
+      return `${hub}/eclipse-temurin:${runtime.version}-jdk`;
+    }
     default:
       throw new Error(`Docker images for ${runtime.name} aren't supported yet`);
   }
@@ -125,7 +138,7 @@ export function generateDockerfile(plan: Plan): GeneratedDockerfile {
     return {
       dockerfile: [
         ...header,
-        `FROM ${baseImage(plan.runtime)} AS build`,
+        `FROM ${baseImage(plan.runtime, plan.packageManager)} AS build`,
         `WORKDIR ${APP_ROOT}`,
         "COPY . .",
         ...packageManagerSetup(plan, workdir),
@@ -154,7 +167,7 @@ export function generateDockerfile(plan: Plan): GeneratedDockerfile {
   return {
     dockerfile: [
       ...header,
-      `FROM ${baseImage(plan.runtime)}`,
+      `FROM ${baseImage(plan.runtime, plan.packageManager)}`,
       `WORKDIR ${APP_ROOT}`,
       "COPY . .",
       ...packageManagerSetup(plan, workdir),
