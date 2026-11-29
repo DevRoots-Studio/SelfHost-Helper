@@ -87,11 +87,24 @@ export const ProjectSchema = z.object({
   color: z.string().nullable(),
   /** Icon key from the client icon set; null = picked from the app kind. */
   icon: z.string().nullable(),
+  /** Sidebar group it's in (shared by the workspace); null = ungrouped. */
+  categoryId: z.string().nullable(),
   createdAt: z.number().int(),
   updatedAt: z.number().int(),
   services: z.array(ServiceSchema),
 });
 export type Project = z.infer<typeof ProjectSchema>;
+
+/** A sidebar group of apps (02-domain-model "Category"), the same for everyone in the workspace. */
+export const CategorySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** Palette key; null = no color. */
+  color: z.string().nullable(),
+  sortOrder: z.number().int(),
+  createdAt: z.number().int(),
+});
+export type Category = z.infer<typeof CategorySchema>;
 
 /** Result of scanning a folder (09-detection-pipeline). */
 export const DetectionResultSchema = z.object({
@@ -174,7 +187,7 @@ export const projectsContract = {
       }),
     )
     .output(ProjectSchema),
-  /** Rename, recolor or change the icon. */
+  /** Rename, recolor, change the icon, or move to another sidebar group (null = ungrouped). */
   update: base
     .meta({ access: { kind: "permission", permissions: ["PROJECT_EDIT"], scope: "project" } })
     .route({ method: "PATCH", path: "/projects/{id}" })
@@ -184,12 +197,46 @@ export const projectsContract = {
         name: ProjectName.optional(),
         color: StyleKey.nullable().optional(),
         icon: StyleKey.nullable().optional(),
+        categoryId: Id.nullable().optional(),
       }),
     )
     .output(ProjectSchema),
   delete: base
     .meta({ access: { kind: "permission", permissions: ["PROJECT_DELETE"], scope: "project" } })
     .route({ method: "DELETE", path: "/projects/{id}" })
+    .input(z.object({ id: Id }))
+    .output(z.object({ id: z.string() })),
+};
+
+const CategoryName = z.string().trim().min(1).max(40);
+
+/** Sidebar groups. Everyone who sees apps sees them; changing them takes PROJECT_EDIT. */
+export const categoriesContract = {
+  list: base
+    .meta({ access: { kind: "permission", permissions: ["PROJECT_VIEW"], scope: "project" } })
+    .route({ method: "GET", path: "/categories" })
+    .output(z.array(CategorySchema)),
+  create: base
+    .meta({ access: { kind: "permission", permissions: ["PROJECT_EDIT"], scope: "workspace" } })
+    .route({ method: "POST", path: "/categories" })
+    .input(z.object({ name: CategoryName, color: StyleKey.nullable() }))
+    .output(CategorySchema),
+  update: base
+    .meta({ access: { kind: "permission", permissions: ["PROJECT_EDIT"], scope: "workspace" } })
+    .route({ method: "PATCH", path: "/categories/{id}" })
+    .input(
+      z.object({
+        id: Id,
+        name: CategoryName.optional(),
+        color: StyleKey.nullable().optional(),
+        sortOrder: z.number().int().min(0).optional(),
+      }),
+    )
+    .output(CategorySchema),
+  /** Its apps become ungrouped. */
+  delete: base
+    .meta({ access: { kind: "permission", permissions: ["PROJECT_EDIT"], scope: "workspace" } })
+    .route({ method: "DELETE", path: "/categories/{id}" })
     .input(z.object({ id: Id }))
     .output(z.object({ id: z.string() })),
 };
