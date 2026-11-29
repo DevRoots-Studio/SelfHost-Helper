@@ -1,7 +1,7 @@
 import type { Plan } from "@selfhost/domain";
 import { describe, expect, it } from "vitest";
 import { parseLogLine, parseSize, parseState, parseStats, statsContainerId } from "../cli/parse.js";
-import { baseImage, generateDockerfile } from "./dockerfile.js";
+import { DEFAULT_DOCKERIGNORE, baseImage, generateDockerfile } from "./dockerfile.js";
 
 const plan = (over: Partial<Plan> = {}): Plan => ({
   detector: "node",
@@ -66,6 +66,26 @@ describe("generateDockerfile", () => {
     );
     expect(custom.fixedPort).toBe(5000);
     expect(custom.dockerfile).toContain('CMD ["gunicorn","app:app","--bind","0.0.0.0:5000"]');
+  });
+
+  it("builds a Go plan in the golang image and runs the binary it made", () => {
+    const { dockerfile, fixedPort } = generateDockerfile(
+      plan({
+        detector: "go",
+        runtime: { name: "go", version: "1.23.4", source: "managed" },
+        packageManager: undefined,
+        install: [{ command: "go", args: ["mod", "download"] }],
+        build: [{ command: "go", args: ["build", "-o", ".selfhost/bin/", "./cmd/api"] }],
+        start: { command: "./.selfhost/bin/api", args: [] },
+      }),
+    );
+    expect(fixedPort).toBeUndefined();
+    const lines = dockerfile.split("\n");
+    expect(lines).toContain("FROM golang:1.23.4");
+    expect(lines).toContain('RUN ["go","mod","download"]');
+    expect(lines).toContain('RUN ["go","build","-o",".selfhost/bin/","./cmd/api"]');
+    expect(lines.filter(Boolean).at(-1)).toBe('CMD ["./.selfhost/bin/api"]');
+    expect(DEFAULT_DOCKERIGNORE.split("\n")).toContain(".selfhost");
   });
 
   it("keeps arguments literal: no shell expansion", () => {

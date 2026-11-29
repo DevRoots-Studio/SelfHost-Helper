@@ -1,0 +1,28 @@
+{
+  "name": "@selfhost/detector-go",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Detector plugin: Go apps and web frameworks (09-detection-pipeline)",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@selfhost/domain": "workspace:*",
+    "@selfhost/plugin-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@selfhost/config": "workspace:*"
+  }
+}

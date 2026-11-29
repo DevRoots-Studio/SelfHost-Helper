@@ -14,6 +14,7 @@ import {
   toggleComment,
 } from "@codemirror/commands";
 import { css } from "@codemirror/lang-css";
+import { go } from "@codemirror/lang-go";
 import { html } from "@codemirror/lang-html";
 import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
@@ -86,6 +87,8 @@ export function languageFor(path: string): Extension | null {
       return markdown();
     case "py":
       return python();
+    case "go":
+      return go();
     case "yml":
     case "yaml":
       return yaml();

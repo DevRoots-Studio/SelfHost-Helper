@@ -2,7 +2,7 @@
 // set up, add and run an app, console, code, stop/start, every settings page, quit and reopen,
 // the "Start the engine" button, and (when `docker` works here) running the app in Docker.
 // node scripts/walkthroughs/full.mjs <repo> <shots dir>
-// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 to skip the Python app.
+// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 to skip those apps.
 // Besides the screenshots it records GIFs of the flows (needs ImageMagick's `magick`).
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -61,6 +61,48 @@ fs.writeFileSync(
     "@app.get('/')",
     "def hello():",
     "    return {'hello': 'python', 'version': '%d.%d' % sys.version_info[:2]}",
+    "",
+  ].join("\n"),
+);
+
+// A Go app using chi: the engine gets Go and the module itself (real downloads).
+const goDir = path.join(tmp, "go-api");
+fs.mkdirSync(goDir);
+fs.writeFileSync(
+  path.join(goDir, "go.mod"),
+  "module example.com/go-api\n\ngo 1.24\n\nrequire github.com/go-chi/chi/v5 v5.2.1\n",
+);
+fs.writeFileSync(
+  path.join(goDir, "go.sum"),
+  [
+    "github.com/go-chi/chi/v5 v5.2.1 h1:KOIHODQj58PmL80G2Eak4WdvUzjSJSm0vG72crDCqb8=",
+    "github.com/go-chi/chi/v5 v5.2.1/go.mod h1:L2yAIGWB3H+phAw1NxKwWM+7eUH/lU8pOMm5hHcoops=",
+    "",
+  ].join("\n"),
+);
+fs.writeFileSync(
+  path.join(goDir, "main.go"),
+  [
+    "package main",
+    "",
+    "import (",
+    '\t"fmt"',
+    '\t"net/http"',
+    '\t"os"',
+    '\t"runtime"',
+    "",
+    '\t"github.com/go-chi/chi/v5"',
+    ")",
+    "",
+    "func main() {",
+    "\tr := chi.NewRouter()",
+    '\tr.Get("/", func(w http.ResponseWriter, _ *http.Request) {',
+    '\t\tfmt.Fprintf(w, "hello from %s", runtime.Version())',
+    "\t})",
+    '\tport := os.Getenv("PORT")',
+    '\tfmt.Println("listening on :" + port)',
+    '\tpanic(http.ListenAndServe("127.0.0.1:"+port, r))',
+    "}",
     "",
   ].join("\n"),
 );
@@ -146,11 +188,9 @@ async function openApp(name, extraEnv = {}) {
   await new Promise((r) => ws.addEventListener("open", r));
   let id = 0;
   const pending = new Map();
-  const listeners = new Set();
   ws.addEventListener("message", (e) => {
     const m = JSON.parse(e.data);
-    if (m.id) pending.get(m.id)?.(m);
-    else for (const l of listeners) l(m);
+    pending.get(m.id)?.(m);
   });
   const send = (method, params = {}) =>
     new Promise((resolve) => {
@@ -222,22 +262,27 @@ async function openApp(name, extraEnv = {}) {
   };
   /**
    * Record the window until the returned stop() is called, then write <file>.gif (ImageMagick's
-   * `magick`). Frames arrive only when the page changes, so each one is held as long as it was on
-   * screen. Without `magick` the frames are kept as JPEGs next to the screenshots.
+   * `magick`). A screenshot is taken about 8 times a second (the DevTools screencast goes quiet
+   * while the page idles, and would miss the end); repeats only lengthen the frame before. Without
+   * `magick` the frames are kept as JPEGs next to the screenshots.
    */
   const record = async (file) => {
     const frames = [];
-    const onFrame = (m) => {
-      if (m.method !== "Page.screencastFrame") return;
-      frames.push({ data: m.params.data, at: m.params.metadata.timestamp });
-      void send("Page.screencastFrameAck", { sessionId: m.params.sessionId });
-    };
-    listeners.add(onFrame);
-    await send("Page.startScreencast", { format: "jpeg", quality: 85, maxWidth: 1280 });
+    let recording = true;
+    const loop = (async () => {
+      while (recording) {
+        const at = Date.now() / 1000;
+        const m = await send("Page.captureScreenshot", { format: "jpeg", quality: 85 });
+        const data = m.result?.data;
+        if (data && data !== frames.at(-1)?.data) frames.push({ data, at });
+        await sleep(Math.max(0, 125 - (Date.now() / 1000 - at) * 1000));
+      }
+    })();
     return async () => {
       await sleep(1200); // the last state stays on screen for a moment
-      await send("Page.stopScreencast");
-      listeners.delete(onFrame);
+      recording = false;
+      await loop;
+      const end = Date.now() / 1000;
       if (frames.length === 0) return;
       const dir = path.join(shots, `${file}-frames`);
       fs.mkdirSync(dir, { recursive: true });
@@ -245,7 +290,7 @@ async function openApp(name, extraEnv = {}) {
       frames.forEach((f, i) => {
         const name = path.join(dir, `${String(i).padStart(4, "0")}.jpg`);
         fs.writeFileSync(name, f.data, "base64");
-        const next = frames[i + 1]?.at ?? f.at + 1.5;
+        const next = frames[i + 1]?.at ?? end;
         // GIF delays are in hundredths of a second; browsers show < 2 as 10. Long waits are
         // cut to 3 s.
         args.push(
@@ -549,6 +594,80 @@ try {
     await app.click("Stop", "header button, main button");
     check("Python app stops", ok(await app.waitFor(/Stopped/, 30000, app.text)));
     // Back to the Node app, which the rest of the walkthrough works on.
+    await app.click("hello-app", "aside a");
+    await app.waitFor("hello-app", 10000, app.main);
+    await app.waitFor("Up for", 30000, app.main);
+  }
+
+  // 6d. A Go app: detected from go.mod, built with a managed Go (recorded as 06d-go-app.gif).
+  if (!process.env.SKIP_GO) {
+    const stopGo = await app.record("06d-go-app");
+    let opened = await app.click("New app");
+    if (opened !== "ok") {
+      await app.evaluate(
+        `(() => { const t = document.querySelector("aside [aria-label=Add]"); for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) t.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerType: "mouse" })); })()`,
+      );
+      await sleep(300);
+      opened = await app.click("New app", "[role=menuitem]");
+    }
+    await app.waitFor("Where's your app?");
+    await sleep(600);
+    await app.fillLabel("path", goDir);
+    await sleep(600);
+    await app.click("Look", "button[type=submit]");
+    const goDetected = await app.waitFor("Looks right", 20000);
+    check(
+      "Go app detected as chi, needing Go 1.24 or newer",
+      ok(goDetected) && goDetected.includes("using chi") && goDetected.includes("Go 1.24 or newer"),
+      goDetected,
+    );
+    await app.shot("06d-go-detected");
+    await sleep(1500);
+    await app.click("Looks right");
+    await app.waitFor("Make it yours");
+    await sleep(800);
+    await app.click("Launch", "button[type=submit]");
+    const goLaunched = await app.waitFor("It keeps running", 300000);
+    check("Go app launched (Go and the module downloaded, then built)", ok(goLaunched), goLaunched);
+    await app.click("Open app");
+    const goOverview = await app.waitFor("Up for", 30000, app.main);
+    check("Go app overview shows it running", ok(goOverview), goOverview);
+    const goPort = appPort(goOverview);
+    const goBody = goPort ? await httpGet(`http://127.0.0.1:${goPort}/`) : "no port shown";
+    check("Go app answers over HTTP", /^hello from go1\.\d+\.\d+$/.test(goBody), goBody);
+    await sleep(1500);
+    await stopGo();
+    await app.shot("06d-go-overview");
+    await app.click("Code", "nav a");
+    await app.waitFor("main.go", 15000, app.main);
+    await app.click("main.go", "[role=treeitem]");
+    const goEditor = await app.waitFor("chi.NewRouter", 15000, () =>
+      app.evaluate(`document.querySelector(".cm-content")?.textContent ?? ""`),
+    );
+    const highlighted = await app.evaluate(
+      `document.querySelectorAll(".cm-content .cm-t-keyword").length`,
+    );
+    check("editor highlights Go", ok(goEditor) && highlighted > 3, `${highlighted} keywords`);
+    await app.shot("06d-go-code");
+    await app.click("Console", "nav a");
+    const goOut = await app.waitFor("listening on :", 20000, app.main);
+    check("console shows the Go app's output", ok(goOut), goOut);
+    await app.click("Commands", "[aria-label='Console view'] button, [role=radio], button");
+    await sleep(500);
+    await app.focus("input[aria-label='Run a command']");
+    await app.typeText("go env GOVERSION GOMODCACHE GOTOOLCHAIN");
+    await app.key("Enter", "Enter", 13);
+    const goCmd = await app.waitFor(
+      /go1\.\d+\.\d+[\s\S]*selfhost-full-\S*[\\/]cache[\\/]go[\\/]mod[\s\S]*local/,
+      30000,
+      () => app.evaluate(`document.querySelector("main")?.textContent ?? ""`),
+    );
+    check("console's go is the managed one, with the engine's module cache", ok(goCmd), goCmd);
+    await app.shot("06d-go-console");
+    await app.click("Overview", "nav a");
+    await sleep(500);
+    await app.click("Stop", "header button, main button");
+    check("Go app stops", ok(await app.waitFor(/Stopped/, 30000, app.text)));
     await app.click("hello-app", "aside a");
     await app.waitFor("hello-app", 10000, app.main);
     await app.waitFor("Up for", 30000, app.main);
