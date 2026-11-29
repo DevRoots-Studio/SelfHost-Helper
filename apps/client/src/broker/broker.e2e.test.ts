@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import net from "node:net";
 import { createLocalDaemonClient, createRemoteDaemonClient } from "@selfhost/client-sdk/node";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineLauncher, launchPlan } from "../engine/engine-launcher.js";
 import { Broker } from "./broker.js";
 import { ConnectionVault, type SecretBox } from "./vault.js";
@@ -199,7 +199,8 @@ describe("broker with a real local daemon", () => {
     });
 
     const joined = await laptop.join({ link, displayName: "Grace" });
-    expect(joined).toMatchObject({ kind: "remote", label: "127.0.0.1", state: "connected" });
+    // Named after the workspace (the engine's computer), not the address it was reached at.
+    expect(joined).toMatchObject({ kind: "remote", label: os.hostname(), state: "connected" });
     const me = (await laptop.call(joined.id, ["auth", "whoami"], undefined)) as {
       displayName: string;
       isOwner: boolean;
@@ -215,6 +216,24 @@ describe("broker with a real local daemon", () => {
     expect(again.displayName).toBe("Grace");
     // The invite works once.
     await expect(laptop.join({ link, displayName: "Eve" })).rejects.toBeTruthy();
+
+    // A connection saved before workspaces had names (labelled with the address) gets the name
+    // on its next call.
+    const vault = new ConnectionVault(path.join(dir, "laptop", "connections.json"), box);
+    vault.load();
+    vault.update(joined.id, { label: "127.0.0.1" });
+    const older = makeBroker("laptop");
+    expect(older.list()[0]?.label).toBe("127.0.0.1");
+    await older.call(joined.id, ["auth", "whoami"], undefined);
+    await vi.waitFor(() => expect(older.list()[0]?.label).toBe(os.hostname()));
+
+    // Named on this device: that name stays, across restarts and calls.
+    expect(older.rename(joined.id, "Sam's server")).toMatchObject({ label: "Sam's server" });
+    const renamed = makeBroker("laptop");
+    await renamed.call(joined.id, ["auth", "whoami"], undefined);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(renamed.list()[0]?.label).toBe("Sam's server");
+    expect(() => renamed.rename("nope", "x")).toThrow(/Unknown connection/);
   }, 30_000);
 });
 
