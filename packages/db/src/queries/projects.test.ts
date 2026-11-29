@@ -36,6 +36,7 @@ describe.each(TEST_DIALECTS)("project queries (%s)", (_name, open) => {
     color: null,
     icon: null,
     sortOrder: 0,
+    categoryId: null as string | null,
     createdAt: 1,
     updatedAt: 1,
   });
@@ -138,6 +139,42 @@ describe.each(TEST_DIALECTS)("project queries (%s)", (_name, open) => {
     expect(await store.run((db) => q.listServices(db, ws))).toEqual([]);
     expect(await store.run((db) => q.listEnv(db, ws, "s1"))).toEqual([]);
     expect(await store.run((db) => q.allocatedPorts(db))).toEqual([]);
+  });
+
+  it("keeps sidebar groups in order, and ungroups their apps when one is deleted", async () => {
+    const group = (id: string, sortOrder: number) => ({
+      id,
+      workspaceId: ws,
+      name: `Group ${id}`,
+      color: null,
+      sortOrder,
+      createdAt: 1,
+    });
+    expect(await store.run((db) => q.nextCategoryOrder(db, ws))).toBe(0);
+    await store.run((db) => q.insertCategory(db, group("g2", 1)));
+    await store.run((db) => q.insertCategory(db, group("g1", 0)));
+    await store.run((db) => q.insertCategory(db, { ...group("other", 0), workspaceId: "ws2" }));
+    expect(await store.run((db) => q.nextCategoryOrder(db, ws))).toBe(2);
+    expect((await store.run((db) => q.listCategories(db, ws))).map((g) => g.id)).toEqual([
+      "g1",
+      "g2",
+    ]);
+    await store.run((db) => q.updateCategory(db, ws, "g1", { name: "Sites", color: "indigo" }));
+    expect(await store.run((db) => q.getCategory(db, ws, "g1"))).toMatchObject({
+      name: "Sites",
+      color: "indigo",
+    });
+    expect(await store.run((db) => q.getCategory(db, "ws2", "g1"))).toBeUndefined();
+
+    await store.run((db) => q.insertProject(db, { ...project("p1"), categoryId: "g1" }));
+    await store.run((db) => q.insertProject(db, project("p2")));
+    await store.run((db) => q.updateProject(db, ws, "p2", { categoryId: "g1" }));
+    await store.tx((db) => q.deleteCategory(db, ws, "g1"));
+    expect((await store.run((db) => q.listCategories(db, ws))).map((g) => g.id)).toEqual(["g2"]);
+    expect((await store.run((db) => q.listProjects(db, ws))).map((p) => p.categoryId)).toEqual([
+      null,
+      null,
+    ]);
   });
 
   it("keeps one tunnel per service and removes it with the project", async () => {

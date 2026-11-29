@@ -12,8 +12,19 @@ export interface ProjectRow {
   color: string | null;
   icon: string | null;
   sortOrder: number;
+  /** Sidebar group; null = ungrouped. */
+  categoryId: string | null;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface CategoryRow {
+  id: string;
+  workspaceId: string;
+  name: string;
+  color: string | null;
+  sortOrder: number;
+  createdAt: number;
 }
 
 export interface ServiceRow {
@@ -115,13 +126,70 @@ export function projectQueries(t: Tables) {
       workspaceId: string,
       id: string,
       patch: Partial<
-        Pick<ProjectRow, "name" | "description" | "color" | "icon" | "sortOrder" | "updatedAt">
+        Pick<
+          ProjectRow,
+          "name" | "description" | "color" | "icon" | "sortOrder" | "categoryId" | "updatedAt"
+        >
       >,
     ) {
       await db
         .update(t.projects)
         .set(patch)
         .where(and(inWs(t.projects, workspaceId), eq(t.projects.id, id)));
+    },
+
+    // ---- categories (sidebar groups) ----------------------------------------------------------
+
+    async listCategories(db: Db, workspaceId: string): Promise<CategoryRow[]> {
+      return db
+        .select()
+        .from(t.categories)
+        .where(inWs(t.categories, workspaceId))
+        .orderBy(asc(t.categories.sortOrder), asc(t.categories.createdAt));
+    },
+
+    async getCategory(db: Db, workspaceId: string, id: string): Promise<CategoryRow | undefined> {
+      const [row] = await db
+        .select()
+        .from(t.categories)
+        .where(and(inWs(t.categories, workspaceId), eq(t.categories.id, id)));
+      return row;
+    },
+
+    /** The sort order for a group added at the end. */
+    async nextCategoryOrder(db: Db, workspaceId: string): Promise<number> {
+      const [row] = await db
+        .select({ last: max(t.categories.sortOrder) })
+        .from(t.categories)
+        .where(inWs(t.categories, workspaceId));
+      return (row?.last ?? -1) + 1;
+    },
+
+    async insertCategory(db: Db, row: CategoryRow) {
+      await db.insert(t.categories).values(row);
+    },
+
+    async updateCategory(
+      db: Db,
+      workspaceId: string,
+      id: string,
+      patch: Partial<Pick<CategoryRow, "name" | "color" | "sortOrder">>,
+    ) {
+      await db
+        .update(t.categories)
+        .set(patch)
+        .where(and(inWs(t.categories, workspaceId), eq(t.categories.id, id)));
+    },
+
+    /** Deletes a group; its apps become ungrouped. */
+    async deleteCategory(db: Db, workspaceId: string, id: string) {
+      await db
+        .update(t.projects)
+        .set({ categoryId: null })
+        .where(and(inWs(t.projects, workspaceId), eq(t.projects.categoryId, id)));
+      await db
+        .delete(t.categories)
+        .where(and(inWs(t.categories, workspaceId), eq(t.categories.id, id)));
     },
 
     /** Deletes the project with its services, their deployments and settings. */
