@@ -139,10 +139,27 @@ export const projects = pgTable(
     /** Icon key from the client icon set; null = picked from the app kind. */
     icon: text("icon"),
     sortOrder: integer("sort_order").notNull().default(0),
+    /** Sidebar group (category) it's in; null = ungrouped. */
+    categoryId: text("category_id"),
     createdAt: ts("created_at").notNull(),
     updatedAt: ts("updated_at").notNull(),
   },
   (t) => [uniqueIndex("projects_workspace_slug_idx").on(t.workspaceId, t.slug)],
+);
+
+/** Sidebar groups of apps (02-domain-model "Category"), shared by everyone in the workspace. */
+export const categories = pgTable(
+  "categories",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    name: text("name").notNull(),
+    /** Palette key; null = no color. */
+    color: text("color"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: ts("created_at").notNull(),
+  },
+  (t) => [index("categories_workspace_idx").on(t.workspaceId)],
 );
 
 export const services = pgTable(
