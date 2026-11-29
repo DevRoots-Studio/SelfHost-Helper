@@ -48,7 +48,8 @@ async function start(): Promise<void> {
   const allowedOrigin = devUrl ? new URL(devUrl).origin : APP_ORIGIN;
 
   // The main process owns every daemon connection; the renderer gets a port to the broker.
-  const { handler } = createAppBroker();
+  const { broker, handler, engine } = createAppBroker();
+  void startEngineIfNeeded(broker, engine);
   const isOurWindow = (sender: Electron.WebContents, origin: string) =>
     sender === mainWindow?.webContents && origin === allowedOrigin;
   serveBrokerPorts(handler, isOurWindow);
@@ -93,6 +94,27 @@ async function start(): Promise<void> {
   mainWindow.on("closed", () => (mainWindow = undefined));
 
   await mainWindow.loadURL(devUrl ?? `${APP_ORIGIN}/`);
+}
+
+/**
+ * Start the engine on this computer when the app opens (ADR-0014), unless this device only uses
+ * workspaces on other computers. It runs detached, so it keeps going after the app quits.
+ * `SELFHOST_NO_ENGINE_START=1` turns this off; the start screen still offers a button.
+ */
+async function startEngineIfNeeded(
+  broker: ReturnType<typeof createAppBroker>["broker"],
+  engine: ReturnType<typeof createAppBroker>["engine"],
+): Promise<void> {
+  if (process.env.SELFHOST_NO_ENGINE_START === "1" || !engine.canStart) return;
+  const connections = broker.list();
+  const remoteOnly = connections.length > 0 && connections.every((c) => c.kind === "remote");
+  if (remoteOnly || (await broker.localRunning())) return;
+  try {
+    await engine.start();
+  } catch (error) {
+    // The start screen shows the engine as stopped and can try again with the reason.
+    console.error(error instanceof Error ? error.message : error);
+  }
 }
 
 app.on("window-all-closed", () => {

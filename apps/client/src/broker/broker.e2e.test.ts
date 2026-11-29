@@ -10,6 +10,7 @@ import path from "node:path";
 import net from "node:net";
 import { createLocalDaemonClient, createRemoteDaemonClient } from "@selfhost/client-sdk/node";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { EngineLauncher, launchPlan } from "../engine/engine-launcher.js";
 import { Broker } from "./broker.js";
 import { ConnectionVault, type SecretBox } from "./vault.js";
 
@@ -227,3 +228,81 @@ function freePort(): Promise<number> {
     });
   });
 }
+
+describe("broker starting the local engine (ADR-0014)", () => {
+  let dir: string;
+  let endpoint: string;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "selfhost-start-"));
+    const unique = `selfhost-start-${process.pid}-${counter++}`;
+    endpoint =
+      process.platform === "win32"
+        ? `\\\\.\\pipe\\${unique}`
+        : path.join(os.tmpdir(), `${unique}.sock`);
+  });
+
+  afterEach(async () => {
+    // Stop only the engine this test started: its pid is in its data folder's lock file.
+    const lock = path.join(dir, "daemon", "daemon.lock");
+    if (fs.existsSync(lock)) {
+      const pid = Number(fs.readFileSync(lock, "utf8").trim());
+      try {
+        process.kill(pid);
+        for (let i = 0; i < 50 && fs.existsSync(lock); i++)
+          await new Promise((r) => setTimeout(r, 100));
+      } catch {
+        // already gone
+      }
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("starts the built daemon, which then answers on the pipe", async () => {
+    const engine: EngineLauncher = new EngineLauncher({
+      plan: launchPlan({
+        env: {
+          ...process.env,
+          SELFHOST_DATA_DIR: path.join(dir, "daemon"),
+          SELFHOST_SUPERVISOR_PIPE: `${endpoint}-supervisor`,
+          SELFHOST_DAEMON_NODE: process.execPath,
+        },
+        localEndpoint: endpoint,
+        defaultEndpoint: "not-this-one",
+        daemonEntry: daemonMain,
+      }),
+      logFile: path.join(dir, "engine.log"),
+      probe: (): Promise<boolean> => broker.localRunning(),
+    });
+    const broker = new Broker({
+      vault: new ConnectionVault(path.join(dir, "client", "connections.json"), box),
+      localEndpoint: endpoint,
+      createClient: (target) => createLocalDaemonClient(target.endpoint),
+      deviceInfo: { name: "Test PC", platform: process.platform },
+      engine,
+    });
+    broker.init();
+
+    expect(await broker.localStatus()).toMatchObject({
+      running: false,
+      canStart: true,
+      starting: false,
+    });
+    const status = await broker.startLocal();
+    expect(status).toMatchObject({ running: true, ownerClaimed: false, starting: false });
+    // Starting again is a no-op while it runs.
+    await expect(broker.startLocal()).resolves.toMatchObject({ running: true });
+  }, 60_000);
+
+  it("refuses when this client can't start the engine", async () => {
+    const broker = new Broker({
+      vault: new ConnectionVault(path.join(dir, "client", "connections.json"), box),
+      localEndpoint: endpoint,
+      createClient: (target) => createLocalDaemonClient(target.endpoint),
+      deviceInfo: { name: "Test PC", platform: process.platform },
+    });
+    broker.init();
+    expect(await broker.localStatus()).toMatchObject({ canStart: false });
+    await expect(broker.startLocal()).rejects.toThrow(/can't start the engine/);
+  });
+});

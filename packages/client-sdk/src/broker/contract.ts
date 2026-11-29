@@ -35,6 +35,10 @@ export const LocalDaemonStatusSchema = z.object({
   ownerClaimed: z.boolean().nullable(),
   /** The saved connection to the local daemon, if paired. */
   connectionId: z.string().nullable(),
+  /** This client is starting the engine right now (ADR-0014). */
+  starting: z.boolean(),
+  /** This client knows how to start the engine (`local.start`). */
+  canStart: z.boolean(),
 });
 export type LocalDaemonStatus = z.infer<typeof LocalDaemonStatusSchema>;
 
@@ -62,6 +66,11 @@ export const brokerContract = {
   },
   local: {
     status: oc.output(LocalDaemonStatusSchema),
+    /**
+     * Start the engine on this computer and wait until it answers (ADR-0014). Does nothing if it
+     * is already running; fails with the reason (and the end of its log) if it doesn't start.
+     */
+    start: oc.output(LocalDaemonStatusSchema),
     /**
      * Become the owner of the local daemon: the broker reads the one-time setup code over the
      * local pipe and redeems it, so the user never has to type it (04-client).
