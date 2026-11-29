@@ -5,6 +5,7 @@ import { connectBroker } from "../../lib/broker/connect";
 import { setLive } from "../../lib/state/live";
 import { refresh } from "../../lib/state/registry";
 import { deploymentsAtom, projectsAtom, tunnelAtom } from "../projects/atoms";
+import { categoriesAtom } from "../shell/sidebar-state";
 import { auditAtom, devicesAtom, invitesAtom, meAtom, membersAtom, rolesAtom } from "./atoms";
 
 /**
@@ -21,7 +22,10 @@ export function atomsFor(connectionId: string, event: LiveEvent): Atom.Atom<unkn
         membersAtom(connectionId),
         rolesAtom(connectionId),
         invitesAtom(connectionId),
+        categoriesAtom(connectionId),
       ];
+    case "category.changed":
+      return [categoriesAtom(connectionId)];
     case "project.changed":
     case "service.status_changed":
       return [projectsAtom(connectionId)];
