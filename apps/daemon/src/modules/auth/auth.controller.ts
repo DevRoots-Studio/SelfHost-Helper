@@ -20,6 +20,13 @@ export class AuthController {
     );
   }
 
+  @Implement(contract.auth.signInLocally)
+  signInLocally() {
+    return implement(contract.auth.signInLocally).handler(({ input }) =>
+      this.auth.signInLocally(input),
+    );
+  }
+
   @Implement(contract.auth.refresh)
   refresh() {
     return implement(contract.auth.refresh).handler(({ input }) =>
