@@ -42,6 +42,8 @@ describe("workbench: files, console, tunnels (end to end)", () => {
 
   beforeAll(async () => {
     process.env.SELFHOST_NODE_MIRROR = "http://127.0.0.1:9";
+    // Tunnels fail to download cloudflared at once instead of reaching GitHub.
+    process.env.SELFHOST_CLOUDFLARED_URL = "http://127.0.0.1:9";
     daemon = await startTestDaemon("pipe");
     const { setupCode } = await daemon.client().auth.setupStatus();
     owner = await daemon
@@ -75,6 +77,7 @@ describe("workbench: files, console, tunnels (end to end)", () => {
   afterAll(async () => {
     await daemon.close();
     delete process.env.SELFHOST_NODE_MIRROR;
+    delete process.env.SELFHOST_CLOUDFLARED_URL;
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
@@ -265,5 +268,33 @@ describe("workbench: files, console, tunnels (end to end)", () => {
         }),
       ),
     ).toBe("BAD_REQUEST");
+  });
+
+  it("streams tunnel state changes", async () => {
+    const stream = await as(developer).events.stream();
+    const states: string[] = [];
+    const reading = (async () => {
+      for await (const event of stream) {
+        if (event.type !== "tunnel.changed") continue;
+        expect(event).toMatchObject({ serviceId });
+        states.push(event.state);
+        if (event.state === "off") return;
+      }
+    })();
+    await new Promise((r) => setTimeout(r, 200)); // let the subscription reach the daemon
+    await as(owner).tunnels.start({
+      id: serviceId,
+      kind: "token",
+      token: "x".repeat(40),
+      hostname: "app.example.com",
+      autoStart: false,
+    });
+    for (let i = 0; i < 100 && !states.includes("failed"); i++) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await as(owner).tunnels.stop({ id: serviceId });
+    await reading;
+    // cloudflared can't be downloaded here, so it fails; stopping turns it off.
+    expect(states).toEqual(["installing", "failed", "off"]);
   });
 });

@@ -7,6 +7,7 @@ import {
 } from "@nestjs/common";
 import { identityQueries, type Store } from "@selfhost/db";
 import { DockerDriver } from "@selfhost/driver-docker";
+import { EventBus } from "../../core/events/event-bus.js";
 import { DAEMON_CONFIG, type DaemonConfig } from "../../core/config.js";
 import { STORE } from "../../database/database.module.js";
 import { ProjectsModule, appBaseEnv } from "../projects/projects.module.js";
@@ -77,11 +78,12 @@ class WorkbenchLifecycle implements OnApplicationBootstrap, OnApplicationShutdow
     },
     {
       provide: TunnelsService,
-      inject: [AppContext, SecretBox, DAEMON_CONFIG],
-      useFactory: (ctx: AppContext, secrets: SecretBox, config: DaemonConfig) =>
+      inject: [AppContext, SecretBox, DAEMON_CONFIG, EventBus],
+      useFactory: (ctx: AppContext, secrets: SecretBox, config: DaemonConfig, events: EventBus) =>
         new TunnelsService({
           ctx,
           secrets,
+          events,
           cloudflared: new Cloudflared({
             dataDir: config.dataDir,
             ...(process.env.SELFHOST_CLOUDFLARED_URL && {

@@ -4,6 +4,7 @@ import { ORPCError } from "@orpc/server";
 import type { TunnelStatus } from "@selfhost/contracts";
 import { projectQueries, uuidv7, type ServiceRow, type TunnelRow } from "@selfhost/db";
 import type { Caller } from "../../../gateway/access.js";
+import type { EventBus } from "../../../core/events/event-bus.js";
 import type { SecretBox } from "../../../core/secrets/secret-box.js";
 import type { AppContext } from "../app-context.js";
 import type { Cloudflared } from "./cloudflared.js";
@@ -30,6 +31,7 @@ export interface TunnelsOptions {
   ctx: AppContext;
   secrets: SecretBox;
   cloudflared: Cloudflared;
+  events?: EventBus;
   now?: () => number;
 }
 
@@ -56,6 +58,15 @@ export class TunnelsService {
   constructor(private readonly opts: TunnelsOptions) {
     this.#q = projectQueries(opts.ctx.store.t);
     this.#now = opts.now ?? Date.now;
+  }
+
+  /** Tell open clients the tunnel's state changed. */
+  #emit(service: ServiceRow, state: State): void {
+    this.opts.events?.emit("tunnel.changed", service.workspaceId, {
+      projectId: service.projectId,
+      serviceId: service.id,
+      state,
+    });
   }
 
   async #row(workspaceId: string, serviceId: string): Promise<TunnelRow | undefined> {
@@ -138,6 +149,7 @@ export class TunnelsService {
     );
     await this.#stopLive(service.id);
     this.#live.delete(service.id);
+    this.#emit(service, "off");
     await this.opts.ctx.audit(caller, "tunnel.stopped", service.id);
     return this.#status(await this.#row(caller.workspaceId, service.id), undefined);
   }
@@ -147,6 +159,7 @@ export class TunnelsService {
     await this.#stopLive(service.id);
     this.#live.delete(service.id);
     await this.opts.ctx.store.run((db) => this.#q.deleteTunnel(db, caller.workspaceId, service.id));
+    this.#emit(service, "off");
     await this.opts.ctx.audit(caller, "tunnel.removed", service.id);
     return this.#status(undefined, undefined);
   }
@@ -162,6 +175,12 @@ export class TunnelsService {
     };
     Object.assign(live, { state: "installing", publicUrl: null, error: null, stopping: false });
     this.#live.set(service.id, live);
+    this.#emit(service, "installing");
+    const set = (state: State) => {
+      if (live.state === state) return;
+      live.state = state;
+      this.#emit(service, state);
+    };
     const note = (line: string) => {
       live.logs.push(line);
       if (live.logs.length > MAX_LOG_LINES * 2)
@@ -172,7 +191,7 @@ export class TunnelsService {
       .ensure(note)
       .then((executable) => {
         if (live.stopping) return;
-        live.state = "starting";
+        set("starting");
         const args =
           row.kind === "quick"
             ? ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${service.port}`]
@@ -193,7 +212,7 @@ export class TunnelsService {
           const url = row.kind === "quick" ? QUICK_URL.exec(line)?.[0] : undefined;
           if (url) live.publicUrl = url;
           if (CONNECTED.test(line)) {
-            live.state = "online";
+            set("online");
             live.restarts = 0;
             if (row.kind === "token" && row.hostname) live.publicUrl = `https://${row.hostname}`;
           }
@@ -208,14 +227,14 @@ export class TunnelsService {
           });
         }
         child.on("error", (error) => {
-          live.state = "failed";
+          set("failed");
           live.error = `Couldn't run cloudflared: ${error.message}`;
         });
         child.on("close", (code) => {
           if (live.child !== child) return;
           live.child = undefined;
           if (live.stopping) return;
-          live.state = "failed";
+          set("failed");
           live.publicUrl = null;
           const last = [...live.logs].reverse().find((l) => /ERR|error|failed/i.test(l));
           live.error = `cloudflared stopped (code ${code ?? "?"})${last ? `: ${last}` : ""}`;
@@ -230,7 +249,7 @@ export class TunnelsService {
         });
       })
       .catch((error: unknown) => {
-        live.state = "failed";
+        set("failed");
         live.error = error instanceof Error ? error.message : String(error);
       });
   }

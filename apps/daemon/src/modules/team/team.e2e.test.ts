@@ -178,4 +178,42 @@ describe("team management", () => {
     const older = await as(owner).audit.list({ limit: 10, before: events[0]!.id });
     expect(older).toHaveLength(2);
   });
+
+  it("tells members when the team changes", async () => {
+    const viewer = await join(owner, ["Viewer"], "Vi");
+    const stream = await as(viewer).events.stream();
+    const changes: string[] = [];
+    const reading = (async () => {
+      for await (const event of stream) {
+        if (event.type !== "team.changed") continue;
+        changes.push(event.change);
+        if (event.change === "devices") return;
+      }
+    })();
+    await new Promise((r) => setTimeout(r, 200)); // let the subscription reach the daemon
+    const role = await as(owner).roles.create({
+      name: "Helper",
+      color: null,
+      position: 5,
+      permissions: "0",
+    });
+    const invite = await as(owner).invites.create({ roleIds: [], expiresInHours: 1 });
+    await as(owner).invites.revoke({ id: invite.id });
+    const member = await join(owner, [], "Mo"); // creating its invite, then joining
+    await as(owner).members.setRoles({ userId: member.userId, roleIds: [role.id] });
+    await as(owner).members.remove({ userId: member.userId });
+    await as(viewer).devices.revoke({ id: viewer.deviceId }); // its own, last
+    await reading;
+    expect(changes).toEqual([
+      "roles",
+      "invites",
+      "invites",
+      "invites",
+      "members",
+      "invites",
+      "members",
+      "members",
+      "devices",
+    ]);
+  });
 });

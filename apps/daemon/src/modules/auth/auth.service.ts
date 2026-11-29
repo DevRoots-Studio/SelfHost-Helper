@@ -19,6 +19,7 @@ import {
   type TeamQueries,
 } from "@selfhost/db";
 import { DEFAULT_ROLES, basePermissions, defaultRolePermissions } from "@selfhost/domain";
+import type { EventBus } from "../../core/events/event-bus.js";
 import { AccessTokens, type Principal } from "./access-tokens.js";
 import { generateShortCode, generateToken, hashSecret } from "./secrets.js";
 
@@ -28,6 +29,7 @@ export interface AuthServiceOptions {
   dataDir: string;
   now?: () => number;
   log?: (message: string) => void;
+  events?: EventBus;
 }
 
 export interface DeviceInfo {
@@ -48,6 +50,7 @@ export class AuthService {
   readonly #now: () => number;
   readonly #log: (message: string) => void;
   readonly #codeFile: string;
+  readonly #events: EventBus | undefined;
   readonly accessTokens: AccessTokens;
   /** Plain setup code while no owner exists; only ever shown locally. */
   #setupCode: string | null = null;
@@ -62,6 +65,7 @@ export class AuthService {
     this.#now = options.now ?? Date.now;
     this.#log = options.log ?? (() => {});
     this.#codeFile = path.join(options.dataDir, OWNER_SETUP_CODE_FILE);
+    this.#events = options.events;
     this.accessTokens = new AccessTokens(this.#now);
   }
 
@@ -198,6 +202,8 @@ export class AuthService {
       });
     }
     this.#log(`"${input.displayName}" joined with an invite on device "${input.device.name}"`);
+    this.#events?.emit("team.changed", workspaceId, { change: "members" });
+    this.#events?.emit("team.changed", workspaceId, { change: "invites" });
     return this.#session({ workspaceId, userId, deviceId }, refreshToken, now);
   }
 
