@@ -3,6 +3,7 @@
 // the "Start the engine" button, and (when `docker` works here) running the app in Docker.
 // node scripts/walkthroughs/full.mjs <repo> <shots dir>
 // Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 to skip the Python app.
+// Besides the screenshots it records GIFs of the flows (needs ImageMagick's `magick`).
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -145,9 +146,11 @@ async function openApp(name, extraEnv = {}) {
   await new Promise((r) => ws.addEventListener("open", r));
   let id = 0;
   const pending = new Map();
+  const listeners = new Set();
   ws.addEventListener("message", (e) => {
     const m = JSON.parse(e.data);
-    pending.get(m.id)?.(m);
+    if (m.id) pending.get(m.id)?.(m);
+    else for (const l of listeners) l(m);
   });
   const send = (method, params = {}) =>
     new Promise((resolve) => {
@@ -217,6 +220,50 @@ async function openApp(name, extraEnv = {}) {
     const m = await send("Page.captureScreenshot", { format: "png" });
     if (m.result?.data) fs.writeFileSync(path.join(shots, file + ".png"), m.result.data, "base64");
   };
+  /**
+   * Record the window until the returned stop() is called, then write <file>.gif (ImageMagick's
+   * `magick`). Frames arrive only when the page changes, so each one is held as long as it was on
+   * screen. Without `magick` the frames are kept as JPEGs next to the screenshots.
+   */
+  const record = async (file) => {
+    const frames = [];
+    const onFrame = (m) => {
+      if (m.method !== "Page.screencastFrame") return;
+      frames.push({ data: m.params.data, at: m.params.metadata.timestamp });
+      void send("Page.screencastFrameAck", { sessionId: m.params.sessionId });
+    };
+    listeners.add(onFrame);
+    await send("Page.startScreencast", { format: "jpeg", quality: 85, maxWidth: 1280 });
+    return async () => {
+      await sleep(1200); // the last state stays on screen for a moment
+      await send("Page.stopScreencast");
+      listeners.delete(onFrame);
+      if (frames.length === 0) return;
+      const dir = path.join(shots, `${file}-frames`);
+      fs.mkdirSync(dir, { recursive: true });
+      const args = [];
+      frames.forEach((f, i) => {
+        const name = path.join(dir, `${String(i).padStart(4, "0")}.jpg`);
+        fs.writeFileSync(name, f.data, "base64");
+        const next = frames[i + 1]?.at ?? f.at + 1.5;
+        // GIF delays are in hundredths of a second; browsers show < 2 as 10. Long waits are
+        // cut to 3 s.
+        args.push(
+          "-delay",
+          String(Math.min(300, Math.max(2, Math.round((next - f.at) * 100)))),
+          name,
+        );
+      });
+      const out = path.join(shots, `${file}.gif`);
+      const r = spawnSync(
+        "magick",
+        [...args, "-loop", "0", "-resize", "960x>", "-layers", "Optimize", out],
+        { stdio: "ignore" },
+      );
+      if (r.status === 0) fs.rmSync(dir, { recursive: true, force: true });
+      else console.log(`no magick here: frames for ${file} are in ${dir}`);
+    };
+  };
   const errors = () =>
     log.text
       .split("\n")
@@ -232,6 +279,11 @@ async function openApp(name, extraEnv = {}) {
     if (child.exitCode === null) child.kill("SIGKILL");
   };
   await send("Page.enable");
+  // Public screenshots and recordings: the Windows account name never shows (text only, not
+  // what's typed into inputs).
+  const redact = `(() => { const fix = (n) => { const v = n.nodeValue.replace(/([A-Za-z]:[\\\\/]Users[\\\\/])[^\\\\/\\s]+/g, "$1you"); if (v !== n.nodeValue) n.nodeValue = v; }; const all = (root) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) fix(n); }; const go = () => { all(document.body); new MutationObserver((ms) => { for (const m of ms) { if (m.type === "characterData") fix(m.target); else for (const n of m.addedNodes) n.nodeType === 3 ? fix(n) : all(n); } }).observe(document.body, { subtree: true, childList: true, characterData: true }); }; document.body ? go() : addEventListener("DOMContentLoaded", go); })()`;
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: redact });
+  await evaluate(redact);
   return {
     child,
     log,
@@ -247,6 +299,7 @@ async function openApp(name, extraEnv = {}) {
     typeText,
     closeDialog,
     shot,
+    record,
     errors,
     quit,
   };
@@ -305,17 +358,23 @@ try {
   check("owner set up, home page shown", ok(home), home);
   await app.shot("02-home");
 
-  // 3. Add the sample app and launch it.
+  // 3. Add the sample app and launch it (recorded as 03-add-app.gif).
+  const stopRecording = await app.record("03-add-app");
   step("new app", await app.click("New app"));
   await app.waitFor("Where's your app?");
+  await sleep(600);
   await app.fillLabel("path", appDir);
+  await sleep(600);
   await app.click("Look", "button[type=submit]");
   const detected = await app.waitFor("Looks right", 20000);
   check("Node app detected", ok(detected) && /Node/i.test(detected), detected);
   await app.shot("03-detected");
+  await sleep(1500);
   await app.click("Looks right");
   await app.waitFor("Make it yours");
+  await sleep(800);
   await app.click("", "[aria-label=Sky]");
+  await sleep(800);
   await app.click("Launch", "button[type=submit]");
   const launched = await app.waitFor("It keeps running", 120000);
   check("app launched", ok(launched), launched);
@@ -323,6 +382,7 @@ try {
   const overview = await app.waitFor("Up for", 30000, app.main);
   check("overview shows it running", ok(overview), overview);
   await sleep(4000); // a few stats samples
+  await stopRecording();
   const ov = await app.main();
   step("overview", ov);
   await app.shot("04-overview");
