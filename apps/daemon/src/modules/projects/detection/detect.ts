@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { PlanSchema, type DetectionResult } from "@selfhost/contracts";
+import { goDetector } from "@selfhost/detector-go";
 import { nodeDetector } from "@selfhost/detector-node";
 import { pythonDetector } from "@selfhost/detector-python";
 import { staticDetector } from "@selfhost/detector-static";
@@ -8,7 +9,12 @@ import { readJson, type Detection, type Detector } from "@selfhost/plugin-sdk";
 import { folderSnapshot } from "./folder-snapshot.js";
 
 /** Built-in detectors (ADR-0011). More ecosystems arrive as plugins. */
-export const DETECTORS: readonly Detector[] = [nodeDetector, pythonDetector, staticDetector];
+export const DETECTORS: readonly Detector[] = [
+  nodeDetector,
+  pythonDetector,
+  goDetector,
+  staticDetector,
+];
 
 export class FolderError extends Error {}
 
