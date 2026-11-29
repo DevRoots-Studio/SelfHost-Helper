@@ -294,9 +294,12 @@ export class AuthService {
   }
 
   /** Effective workspace permissions of a principal (ADR-0009). Throws if the user is gone. */
-  async permissionsOf(
-    principal: Principal,
-  ): Promise<{ isOwner: boolean; permissions: bigint; displayName: string }> {
+  async permissionsOf(principal: Principal): Promise<{
+    isOwner: boolean;
+    permissions: bigint;
+    displayName: string;
+    workspaceName: string;
+  }> {
     const [ws, user, roleBits] = await this.store.run(
       async (db) =>
         [
@@ -312,12 +315,19 @@ export class AuthService {
       isOwner,
       rolePermissions: roleBits.map(parsePermissions),
     });
-    return { isOwner, permissions, displayName: user.displayName };
+    return { isOwner, permissions, displayName: user.displayName, workspaceName: ws.name };
   }
 
   async whoami(principal: Principal): Promise<WhoAmIOutput> {
-    const { isOwner, permissions, displayName } = await this.permissionsOf(principal);
-    return { ...principal, displayName, isOwner, permissions: serializePermissions(permissions) };
+    const { isOwner, permissions, displayName, workspaceName } =
+      await this.permissionsOf(principal);
+    return {
+      ...principal,
+      displayName,
+      workspaceName,
+      isOwner,
+      permissions: serializePermissions(permissions),
+    };
   }
 
   async #revokeForReuse(workspaceId: string, userId: string, deviceId: string, now: number) {

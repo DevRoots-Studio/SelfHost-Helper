@@ -32,6 +32,8 @@ export const WhoAmIOutputSchema = z.object({
   userId: z.string(),
   deviceId: z.string(),
   displayName: z.string(),
+  /** The workspace's name (the engine computer's name unless changed); members only. */
+  workspaceName: z.string(),
   isOwner: z.boolean(),
   /** Effective workspace permissions as a decimal bitfield string (ADR-0009). */
   permissions: z.string(),

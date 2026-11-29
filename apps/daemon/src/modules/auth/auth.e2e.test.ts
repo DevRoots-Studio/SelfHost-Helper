@@ -1,3 +1,4 @@
+import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
 import { ORPCError } from "@orpc/server";
@@ -37,7 +38,13 @@ describe("auth over the local pipe", () => {
       device,
     });
     const me = await daemon.client(session.accessToken).auth.whoami();
-    expect(me).toMatchObject({ displayName: "Ada", isOwner: true, deviceId: session.deviceId });
+    expect(me).toMatchObject({
+      displayName: "Ada",
+      isOwner: true,
+      deviceId: session.deviceId,
+      // Named after the engine's computer when it's first set up.
+      workspaceName: os.hostname(),
+    });
 
     const refreshed = await daemon.client().auth.refresh({ refreshToken: session.refreshToken });
     expect((await daemon.client(refreshed.accessToken).auth.whoami()).userId).toBe(session.userId);
