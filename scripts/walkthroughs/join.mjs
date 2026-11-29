@@ -60,11 +60,16 @@ const daemon = start(process.execPath, [path.join(root, "apps/daemon/dist/main.j
 for (let i = 0; i < 50 && !daemon.log.includes("listening on"); i++) await sleep(200);
 
 /** One desktop client with its own profile; `localPipe` is its "this computer" engine. */
-async function client(name, localPipe) {
+async function client(name, localPipe, extraArgs = []) {
   const port = await freePort();
   const app = start(
     electron,
-    [".", `--remote-debugging-port=${port}`, `--user-data-dir=${path.join(tmp, name)}`],
+    [
+      ".",
+      `--remote-debugging-port=${port}`,
+      `--user-data-dir=${path.join(tmp, name)}`,
+      ...extraArgs,
+    ],
     { SELFHOST_LOCAL_PIPE: localPipe, ELECTRON_ENABLE_LOGGING: "1" },
     path.join(root, "apps/client"),
   );
@@ -206,8 +211,40 @@ try {
   );
 
   // Client B: no engine of its own; joins with the link.
-  b = await client("client-b", pipeFor(`selfhost-join-${process.pid}-nobody`));
+  // B opens from the clicked link, as the OS starts it on Windows and Linux.
+  b = await client("client-b", pipeFor(`selfhost-join-${process.pid}-nobody`), [link]);
   step("b welcome", await b.waitFor("Join a workspace"));
+  const linkValue = () =>
+    b.evaluate(`document.querySelector("input[placeholder^='selfhost://join']")?.value ?? ""`);
+  let prefilled = "";
+  for (let i = 0; i < 25 && prefilled !== link; i++) {
+    prefilled = await linkValue();
+    await sleep(200);
+  }
+  check("opened from the link: form filled in", prefilled === link, prefilled);
+  await b.shot("04a-join-from-link");
+  // A second click while B runs: the OS starts another instance, which hands the link over.
+  console.log("clear:", await b.fill("input[placeholder^='selfhost://join']", ""));
+  const again = start(
+    electron,
+    [".", `--user-data-dir=${path.join(tmp, "client-b")}`, link.replace("join?", "join/?")],
+    { ELECTRON_ENABLE_LOGGING: "1" },
+    path.join(root, "apps/client"),
+  );
+  let handedOver = "";
+  for (let i = 0; i < 40 && handedOver !== link; i++) {
+    handedOver = await linkValue();
+    await sleep(250);
+  }
+  check("a second click reaches the running app", handedOver === link, handedOver);
+  check(
+    "the second instance quits",
+    await Promise.race([
+      new Promise((r) => again.once("exit", () => r(true))),
+      sleep(10000).then(() => again.exitCode !== null),
+    ]),
+  );
+  // And pasting works as before.
   console.log("link:", await b.fill("input[placeholder^='selfhost://join']", link));
   console.log("name:", await b.fill("input[placeholder='e.g. Sam']", "Grace"));
   await sleep(400);

@@ -6,6 +6,10 @@ export const IPC = {
   pickFolder: "dialog:pick-folder",
   /** Renderer reports its theme choice so native chrome matches (ADR-0035). */
   setTheme: "theme:set",
+  /** Main tells the page an invite link opened the app (`selfhost://join…`). */
+  inviteLink: "invite:arrived",
+  /** Page takes the waiting invite link, if any. */
+  takeInviteLink: "invite:take",
 } as const;
 
 /** window.postMessage tag the preload uses to hand the broker port to the page. */
