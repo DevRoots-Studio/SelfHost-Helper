@@ -29,10 +29,24 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
   const docker = (...args: string[]) => spawnSync("docker", args, { encoding: "utf8" });
 
   const pyServiceId = `${serviceId}-py`;
+  const goServiceId = `${serviceId}-go`;
 
   afterAll(() => {
-    docker("rm", "--force", `selfhost-${serviceId}`, `selfhost-${pyServiceId}`);
-    docker("image", "rm", "--force", imageName(serviceId, "d1"), imageName(pyServiceId, "d1"));
+    docker(
+      "rm",
+      "--force",
+      `selfhost-${serviceId}`,
+      `selfhost-${pyServiceId}`,
+      `selfhost-${goServiceId}`,
+    );
+    docker(
+      "image",
+      "rm",
+      "--force",
+      imageName(serviceId, "d1"),
+      imageName(pyServiceId, "d1"),
+      imageName(goServiceId, "d1"),
+    );
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -174,6 +188,63 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
     const logs = [];
     for await (const chunk of driver.logs(ctx, handle)) logs.push(chunk.text);
     expect(logs).toContain("listening on 8000");
+    await driver.stop(ctx, handle, { graceMs: 2000 });
+    controller.abort();
+  }, 600_000);
+
+  it("builds a Go app with the golang image and runs its binary", async () => {
+    const app = path.join(root, "go");
+    fs.mkdirSync(path.join(app, ".selfhost", "bin"), { recursive: true });
+    // A stale host build must not reach the image (.dockerignore).
+    fs.writeFileSync(path.join(app, ".selfhost", "bin", "hello"), "not a linux binary");
+    fs.writeFileSync(path.join(app, "go.mod"), "module example.com/hello\n\ngo 1.26\n");
+    fs.writeFileSync(
+      path.join(app, "main.go"),
+      [
+        "package main",
+        'import ("fmt"; "net/http"; "os"; "runtime")',
+        "func main() {",
+        '  http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "go ", runtime.Version()) })',
+        '  fmt.Println("listening on", os.Getenv("PORT"))',
+        '  http.ListenAndServe(":"+os.Getenv("PORT"), nil)',
+        "}",
+      ].join("\n"),
+    );
+    const plan: Plan = {
+      detector: "go",
+      confidence: 1,
+      runtime: { name: "go", version: "1.26", source: "managed" },
+      install: [{ command: "go", args: ["mod", "download"] }],
+      build: [{ command: "go", args: ["build", "-o", ".selfhost/bin/", "."] }],
+      start: { command: "./.selfhost/bin/hello", args: [] },
+      workdir: "",
+      ports: [{ name: "web", protocol: "http" }],
+      env: [],
+      notes: [],
+    };
+    const port = await freePort();
+    const controller = new AbortController();
+    const ctx: DriverContext = {
+      workspaceId: "ws-it",
+      serviceId: goServiceId,
+      deploymentId: "d1",
+      sourceRoot: app,
+      env: { PORT: String(port) },
+      restartPolicy: "never",
+      logDir: app,
+      signal: controller.signal,
+      log: () => {},
+    };
+    const driver = new DockerDriver({ cli: createDockerCli() });
+    const handle = await driver.start(ctx, await driver.prepare(ctx, plan));
+    let body = "";
+    for (let i = 0; i < 60 && !body; i++) {
+      body = await fetch(`http://127.0.0.1:${port}`)
+        .then((r) => r.text())
+        .catch(() => "");
+      if (!body) await new Promise((r) => setTimeout(r, 500));
+    }
+    expect(body).toMatch(/^go go1\.26/);
     await driver.stop(ctx, handle, { graceMs: 2000 });
     controller.abort();
   }, 600_000);

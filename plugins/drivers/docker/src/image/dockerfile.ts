@@ -23,6 +23,7 @@ export const DEFAULT_DOCKERIGNORE = [
   "node_modules",
   ".venv",
   "__pycache__",
+  ".selfhost",
   ".git",
   ".env",
   ".env.*",
@@ -42,6 +43,9 @@ export function baseImage(runtime: PlanRuntime | undefined): string {
       return `oven/bun:${runtime.version}-slim`;
     case "python":
       return `python:${runtime.version}-slim`;
+    case "go":
+      // The image's Go meets the app's minimum (go.mod's go/toolchain line).
+      return `golang:${runtime.version}`;
     default:
       throw new Error(`Docker images for ${runtime.name} aren't supported yet`);
   }
