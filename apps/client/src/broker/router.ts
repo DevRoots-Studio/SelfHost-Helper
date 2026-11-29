@@ -13,6 +13,7 @@ export function createBrokerRouter(broker: Broker) {
     },
     local: {
       status: os.local.status.handler(() => broker.localStatus()),
+      start: os.local.start.handler(() => broker.startLocal()),
       claim: os.local.claim.handler(({ input }) => broker.claimLocal(input)),
     },
     events: os.events.handler(({ input, signal }) =>
