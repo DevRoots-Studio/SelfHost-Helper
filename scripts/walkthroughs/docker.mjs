@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-const root = process.argv[2];
+const root = path.resolve(process.argv[2]);
 const require = createRequire(path.join(root, "apps/client/package.json"));
 const electron = require("electron");
 const { SupervisorClient } = await import(
@@ -55,7 +55,7 @@ const daemon = start(process.execPath, [path.join(root, "apps/daemon/dist/main.j
   SELFHOST_NODE_MIRROR: "http://127.0.0.1:9",
   // The stand-in docker.exe first on PATH; its state in this run's temp folder.
   [Object.keys(process.env).find((k) => k.toUpperCase() === "PATH")]:
-    process.argv[4] + path.delimiter + process.env.PATH,
+    path.resolve(process.argv[4]) + path.delimiter + process.env.PATH,
   FAKE_DOCKER_DIR: path.join(tmp, "docker"),
   FAKE_DOCKER_NODE: process.execPath,
 });
@@ -117,7 +117,7 @@ const type = (labelText, value) =>
     `(() => { const l = [...document.querySelectorAll("label")].find((l) => l.textContent.includes(${JSON.stringify(labelText)})); const i = l.querySelector("input") ?? document.getElementById(l.htmlFor); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(i, ${JSON.stringify(value)}); i.dispatchEvent(new Event("input", { bubbles: true })); return "ok"; })()`,
   );
 
-const shots = process.argv[3];
+const shots = path.resolve(process.argv[3]);
 fs.mkdirSync(shots, { recursive: true });
 const press = (key) =>
   evaluate(
@@ -277,8 +277,16 @@ try {
   try {
     const state = JSON.parse(fs.readFileSync(path.join(tmp, "docker", "state.json"), "utf8"));
     for (const c of Object.values(state.containers)) {
-      if (c.state === "running")
+      if (c.state !== "running") continue;
+      if (process.platform === "win32") {
         spawn("taskkill", ["/PID", String(c.pid), "/T", "/F"], { stdio: "ignore" });
+      } else {
+        try {
+          process.kill(-c.pid); // a "container" this run started: its whole process group
+        } catch {
+          // already gone
+        }
+      }
     }
   } catch {
     // not ready yet, or already gone

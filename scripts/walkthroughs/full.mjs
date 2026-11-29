@@ -1,0 +1,507 @@
+// A full pass over the desktop app against a real engine that the app starts itself:
+// set up, add and run an app, console, code, stop/start, every settings page, quit and reopen,
+// the "Start the engine" button, and (when `docker` works here) running the app in Docker.
+// node scripts/walkthroughs/full.mjs <repo> <shots dir>
+// Set SKIP_DOCKER=1 to skip the Docker part.
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const root = path.resolve(process.argv[2] ?? ".");
+const shots = path.resolve(process.argv[3] ?? path.join(os.tmpdir(), "selfhost-full-shots"));
+fs.mkdirSync(shots, { recursive: true });
+const require = createRequire(path.join(root, "apps/client/package.json"));
+const electron = require("electron");
+const { SupervisorClient } = await import(
+  pathToFileURL(path.join(root, "plugins/drivers/native/dist/index.js")).href
+);
+
+const bs = String.fromCharCode(92);
+const pipeFor = (n) =>
+  process.platform === "win32"
+    ? `${bs}${bs}.${bs}pipe${bs}${n}`
+    : path.join(os.tmpdir(), `${n}.sock`);
+const pipe = pipeFor(`selfhost-full-${process.pid}`);
+const supPipe = pipeFor(`selfhost-full-${process.pid}-supervisor`);
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "selfhost-full-"));
+const dataDir = path.join(tmp, "daemon");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// The sample app: a tiny HTTP server.
+const appDir = path.join(tmp, "hello-app");
+fs.mkdirSync(appDir);
+fs.writeFileSync(
+  path.join(appDir, "package.json"),
+  JSON.stringify({ name: "hello-app", version: "1.0.0", scripts: { start: "node server.js" } }),
+);
+fs.writeFileSync(
+  path.join(appDir, "server.js"),
+  `require("http").createServer((q, s) => s.end("hello from the full walkthrough")).listen(process.env.PORT, () => console.log("listening on " + process.env.PORT));`,
+);
+fs.writeFileSync(path.join(appDir, "notes.txt"), "first line\nsecond line\n");
+
+const results = [];
+const check = (name, ok, detail = "") => {
+  results.push({ name, ok });
+  console.log(`${ok ? "PASS" : "FAIL"} ${name} ${ok ? "" : detail}`.trimEnd());
+};
+const step = (title, s) => console.log(`\n=== ${title} ===\n${String(s).trim().slice(0, 700)}`);
+
+/** The engine this run's app started: its pid is in the data folder's lock file. */
+const enginePid = () => {
+  try {
+    return Number(fs.readFileSync(path.join(dataDir, "daemon.lock"), "utf8").trim()) || undefined;
+  } catch {
+    return undefined;
+  }
+};
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// ---------------------------------------------------------------------------------------------
+// One app window, driven over the DevTools protocol.
+
+const freePort = () =>
+  new Promise((resolve) => {
+    const s = net.createServer();
+    s.listen(0, "127.0.0.1", () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
+
+async function openApp(name, extraEnv = {}) {
+  const port = await freePort();
+  const log = { text: "" };
+  const child = spawn(
+    electron,
+    [".", `--remote-debugging-port=${port}`, `--user-data-dir=${path.join(tmp, "client")}`],
+    {
+      cwd: path.join(root, "apps/client"),
+      env: {
+        ...process.env,
+        // The engine the app starts gets these: never this user's real data, pipe or supervisor.
+        SELFHOST_LOCAL_PIPE: pipe,
+        SELFHOST_DATA_DIR: dataDir,
+        SELFHOST_SUPERVISOR_PIPE: supPipe,
+        SELFHOST_NODE_MIRROR: "http://127.0.0.1:9",
+        ELECTRON_ENABLE_LOGGING: "1",
+        ...extraEnv,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  child.stdout.on("data", (d) => (log.text += d));
+  child.stderr.on("data", (d) => (log.text += d));
+
+  let target;
+  for (let i = 0; i < 80 && !target; i++) {
+    await sleep(300);
+    try {
+      target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(
+        (t) => t.type === "page",
+      );
+    } catch {
+      // not ready yet
+    }
+  }
+  if (!target) throw new Error(`app ${name} didn't open:\n${log.text}`);
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((r) => ws.addEventListener("open", r));
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (e) => {
+    const m = JSON.parse(e.data);
+    pending.get(m.id)?.(m);
+  });
+  const send = (method, params = {}) =>
+    new Promise((resolve) => {
+      const n = ++id;
+      pending.set(n, resolve);
+      ws.send(JSON.stringify({ id: n, method, params }));
+    });
+  const evaluate = async (expression) => {
+    const m = await send("Runtime.evaluate", {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    return m.result?.result?.value ?? m.result?.exceptionDetails?.text;
+  };
+  const text = () => evaluate("document.body.innerText");
+  const main = () => evaluate(`document.querySelector("main")?.innerText ?? ""`);
+  const dialog = () => evaluate(`document.querySelector("[role=dialog]")?.innerText ?? ""`);
+  const waitFor = async (needle, ms = 15000, read = text) => {
+    let s = "";
+    for (let t = 0; t < ms; t += 250) {
+      s = (await read()) ?? "";
+      if (typeof needle === "string" ? s.includes(needle) : needle.test(s)) return s;
+      await sleep(250);
+    }
+    return `TIMEOUT waiting for "${needle}":\n${s}`;
+  };
+  const click = (label, sel = "button, a") =>
+    evaluate(
+      `(() => { const el = [...document.querySelectorAll(${JSON.stringify(sel)})].find((b) => b.textContent.trim().startsWith(${JSON.stringify(label)})); if (!el) return "NO " + ${JSON.stringify(label)}; el.click(); return "ok"; })()`,
+    );
+  const fillLabel = (labelText, value) =>
+    evaluate(
+      `(() => { const l = [...document.querySelectorAll("label")].find((l) => l.textContent.includes(${JSON.stringify(labelText)})); if (!l) return "NO label"; const i = l.querySelector("input") ?? document.getElementById(l.htmlFor); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(i, ${JSON.stringify(value)}); i.dispatchEvent(new Event("input", { bubbles: true })); return "ok"; })()`,
+    );
+  const focus = (selector) =>
+    evaluate(
+      `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return "NO " + ${JSON.stringify(selector)}; el.focus(); return "ok"; })()`,
+    );
+  /** Real key presses (React and the editor only trust these). */
+  const key = async (k, code = k, keyCode = 0, modifiers = 0) => {
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: k,
+      code,
+      windowsVirtualKeyCode: keyCode,
+      modifiers,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: k,
+      code,
+      windowsVirtualKeyCode: keyCode,
+      modifiers,
+    });
+  };
+  const typeText = (t) => send("Input.insertText", { text: t });
+  /** Close the open dialog with its own Close button. */
+  const closeDialog = async () => {
+    await evaluate(
+      `[...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.trim() === "Close" || b.getAttribute("aria-label") === "Close")?.click()`,
+    );
+    for (let i = 0; i < 20 && (await evaluate(`!!document.querySelector("[role=dialog]")`)); i++)
+      await sleep(150);
+  };
+  const shot = async (file) => {
+    const m = await send("Page.captureScreenshot", { format: "png" });
+    if (m.result?.data) fs.writeFileSync(path.join(shots, file + ".png"), m.result.data, "base64");
+  };
+  const errors = () =>
+    log.text
+      .split("\n")
+      .filter((l) => /CONSOLE/.test(l) && /error|fail|refused|violat/i.test(l))
+      .map((l) => l.slice(0, 300));
+  const quit = async () => {
+    ws.close();
+    if (child.exitCode !== null) return;
+    const exited = new Promise((r) => child.once("exit", r));
+    child.kill(); // SIGTERM: Electron quits cleanly
+    await Promise.race([exited, sleep(8000)]);
+    if (child.exitCode === null) child.kill("SIGKILL");
+  };
+  await send("Page.enable");
+  return {
+    child,
+    log,
+    evaluate,
+    text,
+    main,
+    dialog,
+    waitFor,
+    click,
+    fillLabel,
+    focus,
+    key,
+    typeText,
+    closeDialog,
+    shot,
+    errors,
+    quit,
+  };
+}
+
+const ok = (s) => !String(s).startsWith("TIMEOUT");
+const httpGet = async (url) => {
+  try {
+    return await (await fetch(url)).text();
+  } catch (e) {
+    return `ERROR ${e.message}`;
+  }
+};
+const appPort = (s) => Number(/127\.0\.0\.1:(\d+)|localhost:(\d+)/.exec(s)?.slice(1).find(Boolean));
+
+let app;
+let dockerUsed = false;
+const ourContainers = () =>
+  spawnSync("docker", ["ps", "-aq", "--no-trunc", "--filter", "label=selfhost.service"], {
+    encoding: "utf8",
+  })
+    .stdout?.split("\n")
+    .filter(Boolean) ?? [];
+let containersBefore = [];
+try {
+  // 1. First launch: the app starts the engine by itself.
+  app = await openApp("first");
+  await app.evaluate(`window.resizeTo?.(1360, 860)`);
+  const welcome = await app.waitFor("Become the owner", 45000);
+  check("app started the engine on first launch", ok(welcome), welcome);
+  check(
+    "engine is a separate, detached process",
+    Boolean(enginePid()) && enginePid() !== app.child.pid,
+  );
+  if (process.platform === "linux") {
+    // The engine outlives the app: it must not hold any of Electron's files or sockets.
+    const held = fs
+      .readdirSync(`/proc/${enginePid()}/fd`)
+      .map((fd) => {
+        try {
+          return fs.readlinkSync(`/proc/${enginePid()}/fd/${fd}`);
+        } catch {
+          return "";
+        }
+      })
+      .filter((l) => !l.endsWith("engine.log")) // its own stdout and stderr
+      .filter((l) => /electron|\.pak$|\/dev\/dri|client[\\/]/.test(l));
+    check("engine holds none of Electron's descriptors", held.length === 0, held.join(", "));
+  }
+  await app.shot("01-welcome");
+
+  // 2. Become the owner.
+  await app.fillLabel("Your name", "Ada");
+  await app.click("Become the owner", "button[type=submit]");
+  const home = await app.waitFor("Run your first app", 20000);
+  check("owner set up, home page shown", ok(home), home);
+  await app.shot("02-home");
+
+  // 3. Add the sample app and launch it.
+  step("new app", await app.click("New app"));
+  await app.waitFor("Where's your app?");
+  await app.fillLabel("path", appDir);
+  await app.click("Look", "button[type=submit]");
+  const detected = await app.waitFor("Looks right", 20000);
+  check("Node app detected", ok(detected) && /Node/i.test(detected), detected);
+  await app.shot("03-detected");
+  await app.click("Looks right");
+  await app.waitFor("Make it yours");
+  await app.click("", "[aria-label=Sky]");
+  await app.click("Launch", "button[type=submit]");
+  const launched = await app.waitFor("It keeps running", 120000);
+  check("app launched", ok(launched), launched);
+  await app.click("Open app");
+  const overview = await app.waitFor("Up for", 30000, app.main);
+  check("overview shows it running", ok(overview), overview);
+  await sleep(4000); // a few stats samples
+  const ov = await app.main();
+  step("overview", ov);
+  await app.shot("04-overview");
+  const port = appPort(ov) || appPort(await app.text());
+  const body = port ? await httpGet(`http://127.0.0.1:${port}/`) : "no port shown";
+  check("app answers over HTTP", body.includes("hello from the full walkthrough"), body);
+  check("live CPU/memory shown", /MB|KB|GB/.test(ov) && /%/.test(ov), ov);
+
+  // 4. Console: app output, then a command.
+  await app.click("Console", "nav a");
+  const output = await app.waitFor("listening on", 20000, app.main);
+  check("console shows app output", ok(output), output);
+  await app.click("Commands", "[aria-label='Console view'] button, [role=radio], button");
+  await sleep(500);
+  console.log("focus console:", await app.focus("input[aria-label='Run a command']"));
+  await app.typeText("echo console-works-$((6*7))");
+  await app.key("Enter", "Enter", 13);
+  // textContent: the log rows aren't all in innerText (they render lazily).
+  const consoleLog = () => app.evaluate(`document.querySelector("main")?.textContent ?? ""`);
+  const cmd = await app.waitFor("console-works-42", 15000, consoleLog);
+  check("console runs a command in a shell", ok(cmd), cmd);
+  await app.shot("05-console");
+
+  // 5. Code: the file tree and the editor.
+  await app.click("Code", "nav a");
+  const code = await app.waitFor("server.js", 15000, app.main);
+  check("code tab lists the app files", ok(code) && code.includes("notes.txt"), code);
+  await app.click("notes.txt", "[role=treeitem]");
+  const editor = await app.waitFor(/second line/, 15000, () =>
+    app.evaluate(`document.querySelector(".cm-content")?.textContent ?? ""`),
+  );
+  check("editor opens a file", ok(editor), editor);
+  await app.shot("06-code");
+
+  // 6. Stop, then start again.
+  await app.click("Overview", "nav a");
+  await sleep(500);
+  await app.click("Stop", "header button, main button");
+  const stopped = await app.waitFor(/Stopped/, 30000, app.text);
+  const crashed = /Exited with code|Crashed/i.test(await app.text());
+  check("stop shows Stopped (not a crash)", ok(stopped) && !crashed, await app.main());
+  check("app no longer answers", (await httpGet(`http://127.0.0.1:${port}/`)).startsWith("ERROR"));
+  await app.shot("07-stopped");
+  await app.click("Start", "header button, main button");
+  const restarted = await app.waitFor("Up for", 60000, app.main);
+  check("start brings it back", ok(restarted), restarted);
+
+  // 7. Every settings page.
+  await app.click("Settings", "aside button");
+  await app.waitFor("Color scheme");
+  const pages = {
+    Appearance: "Color scheme",
+    Shortcuts: "Ctrl",
+    Members: "Ada",
+    Roles: "Admin",
+    Devices: os.hostname(),
+    Activity: /owner|claimed|Ada/i,
+    Tools: "What works here",
+    "Remote access": "Only this computer",
+    About: /version|Version/,
+  };
+  for (const [page, needle] of Object.entries(pages)) {
+    const r = await app.click(page, "nav[aria-label='Settings sections'] button");
+    const s = await app.waitFor(needle, 10000, app.dialog);
+    check(`settings: ${page}`, r === "ok" && ok(s), `${r}\n${s}`);
+    if (page === "Tools") {
+      await sleep(1500);
+      step("tools", await app.dialog());
+      await app.shot("08-tools");
+    }
+  }
+  // Appearance: switch the theme and see it applied.
+  await app.click("Appearance", "nav[aria-label='Settings sections'] button");
+  await sleep(300);
+  const before = await app.evaluate(`getComputedStyle(document.body).backgroundColor`);
+  const dark = await app.click("Dark", "[role=dialog] button, [role=dialog] [role=radio]");
+  await sleep(600);
+  const after = await app.evaluate(`getComputedStyle(document.body).backgroundColor`);
+  check(
+    "theme switch changes the page",
+    dark === "ok" && before !== after,
+    `${dark} ${before} → ${after}`,
+  );
+  await app.shot("09-appearance-dark");
+  await app.click("Light", "[role=dialog] button, [role=dialog] [role=radio]");
+  await app.closeDialog();
+
+  // 8. Docker (real `docker` here, which may be Podman).
+  const dockerHere =
+    !process.env.SKIP_DOCKER &&
+    spawnSync("docker", ["version", "--format", "{{.Server.Version}}"], { encoding: "utf8" })
+      .status === 0;
+  if (dockerHere) {
+    dockerUsed = true;
+    containersBefore = ourContainers();
+    await app.evaluate(
+      `(() => { const a = [...document.querySelectorAll("aside a")].find(a => a.textContent.includes("hello-app")); a.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 80, clientY: 160 })); })()`,
+    );
+    await sleep(500);
+    await app.click("Settings…", "[role=menuitem]");
+    await app.waitFor("Name, color and icon.");
+    await app.click("Running", "nav[aria-label='App settings sections'] button");
+    await app.waitFor("Runs on");
+    await app.click("", "button[aria-label='Runs on']");
+    await sleep(400);
+    const disabled = await app.evaluate(
+      `[...document.querySelectorAll("[role=option]")].find(o => o.textContent.includes("Docker"))?.getAttribute("aria-disabled") ?? "false"`,
+    );
+    check("Docker can be chosen (the engine sees docker)", disabled !== "true", disabled);
+    await app.click("Docker", "[role=option]");
+    await sleep(800);
+    const confirm = await app.waitFor("Run this app in Docker?", 8000);
+    if (ok(confirm)) await app.click("Stop and switch");
+    const switched = await app.waitFor("Memory limit", 10000);
+    check("app switched to Docker", ok(switched), `${confirm}\n${switched}`);
+    await app.closeDialog();
+    await app.click("Start", "header button, main button");
+    const inDocker = await app.waitFor("In its Docker container", 300000, app.main);
+    check("app runs in a container", ok(inDocker), inDocker);
+    await sleep(6000);
+    const dv = await app.main();
+    step("docker overview", dv);
+    await app.shot("10-docker-overview");
+    const dport = appPort(dv) || appPort(await app.text());
+    const dbody = dport ? await httpGet(`http://127.0.0.1:${dport}/`) : "no port shown";
+    check("container answers over HTTP", dbody.includes("hello from the full walkthrough"), dbody);
+    check("container stats shown", dv.includes("In its Docker container"), dv);
+    await app.click("Console", "nav a");
+    const dlog = await app.waitFor("listening on", 20000, app.main);
+    check("container logs in the console", ok(dlog), dlog);
+    await app.shot("11-docker-console");
+  } else {
+    console.log("\n(docker isn't usable here: Docker part skipped)");
+  }
+
+  // 9. Quit: the engine keeps running, and so does the app.
+  const pidBefore = enginePid();
+  const errs1 = app.errors();
+  await app.quit();
+  await sleep(1500);
+  check("engine keeps running after the app quits", Boolean(pidBefore) && alive(pidBefore));
+
+  // 10. Reopen: the workspace is listed and opens.
+  app = await openApp("second");
+  // It reopens the last workspace.
+  const back = await app.waitFor("hello-app", 20000);
+  check("no second engine started", enginePid() === pidBefore);
+  check("workspace opens with the app in it", ok(back), back);
+  const errs2 = app.errors();
+
+  // 11. Stop the app and the engine, reopen without auto-start, use the button.
+  await app.click("hello-app", "aside a");
+  await sleep(800);
+  await app.click("Stop", "header button, main button");
+  // Stopped for real: the header offers Start again (not Restart).
+  await app.waitFor(/(^|\n)Start(\n|$)/, 60000, app.text);
+  await app.quit();
+  process.kill(pidBefore);
+  for (let i = 0; i < 50 && alive(pidBefore); i++) await sleep(200);
+  check("engine stopped for the next step", !alive(pidBefore));
+
+  app = await openApp("third", { SELFHOST_NO_ENGINE_START: "1" });
+  const down = await app.waitFor("This computer's engine is stopped", 20000);
+  check("workspace says its engine is stopped", ok(down), down);
+  await app.shot("12-engine-down");
+  const btn = await app.click("Start the engine");
+  check("Start the engine button shown", btn === "ok", btn);
+  const startedAgain = await app.waitFor("hello-app", 45000);
+  check("button starts the engine", ok(startedAgain) && alive(enginePid()), startedAgain);
+  await app.shot("13-engine-started");
+  const errs3 = app.errors();
+
+  const errors = [...errs1, ...errs2, ...errs3];
+  console.log(`\n=== renderer errors ===\n${errors.length ? errors.join("\n") : "none"}`);
+} catch (error) {
+  check("walkthrough ran to the end", false, error.stack);
+} finally {
+  await app?.quit().catch(() => {});
+  // Only what this run started: its engine, its supervisor (and the apps under it), its containers.
+  const pid = enginePid();
+  if (pid && alive(pid)) {
+    process.kill(pid);
+    // Wait for it to exit, so it can't restart a container after the cleanup below.
+    for (let i = 0; i < 100 && alive(pid); i++) await sleep(100);
+  }
+  try {
+    const sup = await SupervisorClient.connect(supPipe);
+    process.kill(sup.supervisorPid);
+    sup.close();
+  } catch {
+    // never started
+  }
+  if (dockerUsed) {
+    // Containers that appeared during this run: they belong to its throwaway workspace.
+    const fresh = ourContainers().filter((c) => !containersBefore.includes(c));
+    if (fresh.length) spawnSync("docker", ["rm", "-f", ...fresh], { stdio: "ignore" });
+    console.log(`removed ${fresh.length} container(s) this run started`);
+  }
+  await sleep(1500);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  const failed = results.filter((r) => !r.ok);
+  console.log(
+    `\n${results.length - failed.length}/${results.length} passed` +
+      (failed.length ? `\nFailed:\n- ${failed.map((r) => r.name).join("\n- ")}` : ""),
+  );
+  console.log(`Screenshots: ${shots}`);
+  process.exitCode = failed.length ? 1 : 0;
+}

@@ -64,7 +64,11 @@ async function ghAuth(file: string, { run }: ProbeContext): Promise<Probed[]> {
 
 async function dockerEngine(file: string, { run }: ProbeContext): Promise<Probed[]> {
   const label = "Docker engine";
-  const result = await run(file, ["info", "--format", "{{.ServerVersion}}"], { timeoutMs: 15_000 });
+  // `version` rather than `info`: Podman's docker command has no `.ServerVersion` in `info`,
+  // but both answer `.Server.Version`, and both fail when the engine isn't running.
+  const result = await run(file, ["version", "--format", "{{.Server.Version}}"], {
+    timeoutMs: 15_000,
+  });
   const version = result.stdout.trim();
   if (result.exitCode === 0 && version) {
     return [{ id: "docker.engine", label, state: "available", version, fixes: [] }];

@@ -15,7 +15,13 @@ import type {
 } from "@selfhost/plugin-sdk";
 import { DEFAULT_DOCKERIGNORE, generateDockerfile } from "./image/dockerfile.js";
 import { createDockerCli, type DockerCli } from "./cli/docker-cli.js";
-import { parseLogLine, parsePsLine, parseState, parseStats } from "./cli/parse.js";
+import {
+  parseLogLine,
+  parsePsLine,
+  parseState,
+  parseStats,
+  statsContainerId,
+} from "./cli/parse.js";
 
 export interface DockerDriverOptions {
   /** Defaults to the `docker` command on PATH. */
@@ -366,12 +372,7 @@ export class DockerDriver implements Driver {
     // Unknown, never zero (ADR-0030): a container missing from the stats keeps only its status.
     for (const line of stats.stdout.split(/\r?\n/)) {
       if (!line.trim()) continue;
-      let id: string | undefined;
-      try {
-        id = (JSON.parse(line) as { ID?: string }).ID;
-      } catch {
-        continue;
-      }
+      const id = statsContainerId(line);
       const sample = id && find(id);
       if (sample) Object.assign(sample, parseStats(line, sample.ts));
     }
