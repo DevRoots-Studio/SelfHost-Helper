@@ -16,6 +16,7 @@ import { JobQueue } from "../../core/jobs/job-queue.js";
 import { STORE } from "../../database/database.module.js";
 import { findExecutable } from "../../core/tools/find-executable.js";
 import { NodeRuntimeProvider } from "../toolchain/runtimes/node-runtime.js";
+import { GoRuntimeProvider } from "../toolchain/runtimes/go-runtime.js";
 import { PythonRuntimeProvider } from "../toolchain/runtimes/python-runtime.js";
 import { Runtimes } from "../toolchain/runtimes/runtimes.js";
 import { ToolchainModule } from "../toolchain/toolchain.module.js";
@@ -96,6 +97,10 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
           python: new PythonRuntimeProvider({
             dataDir: config.dataDir,
             ...(process.env.SELFHOST_UV_MIRROR && { uvMirror: process.env.SELFHOST_UV_MIRROR }),
+          }),
+          go: new GoRuntimeProvider({
+            dataDir: config.dataDir,
+            ...(process.env.SELFHOST_GO_MIRROR && { mirror: process.env.SELFHOST_GO_MIRROR }),
           }),
         }),
     },

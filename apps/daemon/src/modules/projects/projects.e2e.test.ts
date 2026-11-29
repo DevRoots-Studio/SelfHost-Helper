@@ -240,6 +240,92 @@ describe("projects (end to end)", () => {
     240_000,
   );
 
+  it("detects a Go app and names it from go.mod", async () => {
+    const root = folder("go-detect", {
+      "go.mod": "module github.com/acme/orders/v2\n\ngo 1.24\n",
+      "cmd/orders/main.go": 'package main\nimport "os"\nvar port = os.Getenv("PORT")\n',
+      ".selfhost/bin/orders": "an earlier build",
+    });
+    const result = await as(owner).projects.detect({ path: root });
+    expect(result).toMatchObject({
+      suggestedName: "orders",
+      plan: {
+        detector: "go",
+        runtime: { name: "go", version: "1.24", source: "managed" },
+        build: [{ command: "go", args: ["build", "-o", ".selfhost/bin/", "./cmd/orders"] }],
+        start: { command: "./.selfhost/bin/orders", args: [] },
+      },
+    });
+  });
+
+  // Downloads Go and a module for real, so only where the network is allowed (CI).
+  it.runIf(process.env.SELFHOST_NETWORK_TESTS === "1")(
+    "builds and runs a Go app with a managed Go",
+    async () => {
+      const root = folder("go-app", {
+        "go.mod": "module example.com/hello\n\ngo 1.24\n\nrequire github.com/google/uuid v1.6.0\n",
+        "go.sum": [
+          "github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=",
+          "github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=",
+          "",
+        ].join("\n"),
+        "main.go": [
+          "package main",
+          "",
+          "import (",
+          '\t"fmt"',
+          '\t"net/http"',
+          '\t"os"',
+          '\t"runtime"',
+          "",
+          '\t"github.com/google/uuid"',
+          ")",
+          "",
+          "func main() {",
+          '\tid := uuid.NewSHA1(uuid.NameSpaceURL, []byte("selfhost"))',
+          '\thttp.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {',
+          '\t\tfmt.Fprintf(w, "hello from %s, id %s", runtime.Version(), id)',
+          "\t})",
+          '\tfmt.Println("listening on", os.Getenv("PORT"))',
+          '\tpanic(http.ListenAndServe("127.0.0.1:"+os.Getenv("PORT"), nil))',
+          "}",
+          "",
+        ].join("\n"),
+      });
+      const detected = await as(owner).projects.detect({ path: root });
+      expect(detected.plan?.start).toEqual({ command: "./.selfhost/bin/hello", args: [] });
+      const created = await as(owner).projects.create({
+        name: "Go app",
+        path: root,
+        plan: detected.plan!,
+        env: [],
+      });
+      let last: Project | undefined;
+      for (let i = 0; i < 900; i++) {
+        last = await as(owner).projects.get({ id: created.id });
+        const state = service(last).latestDeployment?.state;
+        if (state === "running" || state === "failed") break;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      const svc = service(last!);
+      const logs = (await as(owner).services.logs({ id: svc.id })).lines.map((l) => l.text);
+      expect(svc.latestDeployment?.state, logs.join("\n")).toBe("running");
+      const body = await (await fetch(svc.url!)).text();
+      // Built by the newest Go (1.24 is the app's minimum), with the module it downloaded.
+      expect(body).toMatch(/^hello from go1\.(2[4-9]|[3-9]\d)\.\d+, id [0-9a-f-]{36}$/);
+      expect(logs.some((t) => /^Using go 1\.\d+\.\d+ \(managed\)$/.test(t))).toBe(true);
+      expect(logs).toContain(`listening on ${new URL(svc.url!).port}`);
+      // Modules and the build cache live in the engine's data folder, not the user's.
+      expect(
+        fs.existsSync(
+          path.join(daemon.config.dataDir, "cache", "go", "mod", "github.com", "google"),
+        ),
+      ).toBe(true);
+      await as(owner).services.stop({ id: svc.id });
+    },
+    300_000,
+  );
+
   it("serves a static site", async () => {
     const root = folder("static", { "index.html": "<h1>static site</h1>", ".env": "SECRET=1" });
     const detected = await as(owner).projects.detect({ path: root });

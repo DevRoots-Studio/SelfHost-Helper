@@ -18,6 +18,7 @@ const SKIP_DIRS = new Set([
   "coverage",
   "__pycache__",
   ".venv",
+  ".selfhost",
   "venv",
   "target",
 ]);
