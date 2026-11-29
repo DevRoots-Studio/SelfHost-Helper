@@ -73,7 +73,8 @@ export class EngineLauncher {
     let exit: { code: number | null; signal: string | null } | undefined;
     let spawnError: Error | undefined;
     try {
-      const child = (this.deps.spawn ?? spawn)(plan.command, [...plan.args], {
+      const run = withoutInheritedFds(plan.command, plan.args);
+      const child = (this.deps.spawn ?? spawn)(run.command, [...run.args], {
         detached: true,
         stdio: ["ignore", log, log],
         windowsHide: true,
@@ -101,6 +102,12 @@ export class EngineLauncher {
       if (exit) {
         // Another engine may have won a race for the pipe; it counts if it answers.
         if (await this.deps.probe()) return;
+        if (exit.code === 127) {
+          // The shell that closes inherited descriptors couldn't find the command.
+          throw new EngineStartError(
+            `Couldn't run "${plan.command}". The engine needs Node.js 22 or newer on this computer.`,
+          );
+        }
         const why = tail(this.deps.logFile);
         throw new EngineStartError(
           `The engine stopped right after starting (${exit.signal ?? `exit code ${exit.code}`}).` +
@@ -113,6 +120,29 @@ export class EngineLauncher {
         `Its log is at ${this.deps.logFile}.`,
     );
   }
+}
+
+const BASH = ["/bin/bash", "/usr/bin/bash"];
+
+/**
+ * Run `command` with only stdin, stdout and stderr open (macOS, Linux). A spawned child inherits
+ * every descriptor its parent didn't mark close-on-exec, and Chromium leaves plenty open: the GPU
+ * device, profile files, IPC sockets, the DevTools port. The engine outlives the app and hands
+ * them on to the supervisor and every app it runs, so they'd stay open for good. Node can't close
+ * them before exec, so a shell does, then execs the command (same pid). Windows only passes on
+ * handles marked inheritable, so there it runs as is.
+ */
+export function withoutInheritedFds(
+  command: string,
+  args: readonly string[],
+  platform: NodeJS.Platform = process.platform,
+  exists: (file: string) => boolean = fs.existsSync,
+): { command: string; args: readonly string[] } {
+  const bash = platform === "win32" ? undefined : BASH.find(exists);
+  if (!bash) return { command, args };
+  const closeAll =
+    'for fd in $(ls /proc/$$/fd 2>/dev/null || ls /dev/fd); do [ "$fd" -gt 2 ] && eval "exec $fd>&-"; done 2>/dev/null; exec "$@"';
+  return { command: bash, args: ["-c", closeAll, "selfhost-engine", command, ...args] };
 }
 
 /**
