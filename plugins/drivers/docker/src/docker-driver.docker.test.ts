@@ -12,7 +12,7 @@ import { DockerDriver, imageName } from "./docker-driver.js";
 /** Runs against a real Docker engine (the Linux CI runner has one); skipped elsewhere. */
 const hasDocker =
   process.platform === "linux" &&
-  spawnSync("docker", ["info", "--format", "{{.ServerVersion}}"], { timeout: 15_000 }).status === 0;
+  spawnSync("docker", ["version", "--format", "{{.Server.Version}}"], { timeout: 15_000 }).status === 0;
 
 async function freePort(): Promise<number> {
   const server = net.createServer();
