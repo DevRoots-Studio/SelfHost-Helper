@@ -386,9 +386,29 @@ async function openApp(name, extraEnv = {}) {
     if (child.exitCode === null) child.kill("SIGKILL");
   };
   await send("Page.enable");
-  // Public screenshots and recordings: the Windows account name never shows (text only, not
-  // what's typed into inputs).
-  const redact = `(() => { const fix = (n) => { const v = n.nodeValue.replace(/([A-Za-z]:[\\\\/]Users[\\\\/])[^\\\\/\\s]+/g, "$1you"); if (v !== n.nodeValue) n.nodeValue = v; }; const all = (root) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) fix(n); }; const go = () => { all(document.body); new MutationObserver((ms) => { for (const m of ms) { if (m.type === "characterData") fix(m.target); else for (const n of m.addedNodes) n.nodeType === 3 ? fix(n) : all(n); } }).observe(document.body, { subtree: true, childList: true, characterData: true }); }; document.body ? go() : addEventListener("DOMContentLoaded", go); })()`;
+  // Public screenshots and recordings never show who ran them: the Windows user folder, the OS
+  // account name (Spring Boot logs "started by <user>") and the computer's name become
+  // placeholders as text renders (text only, not what's typed into inputs).
+  const host = os.hostname();
+  const names = [
+    [host, "this-computer"],
+    [host.split(".")[0], "this-computer"],
+    [os.userInfo().username, "you"],
+  ].filter(([name]) => name && name.length >= 3);
+  const redact = `(() => {
+    const names = ${JSON.stringify(names)};
+    const fix = (n) => {
+      let v = n.nodeValue.replace(/([A-Za-z]:[\\\\/]Users[\\\\/])[^\\\\/\\s]+/g, "$1you");
+      for (const [name, as] of names) v = v.split(name).join(as);
+      if (v !== n.nodeValue) n.nodeValue = v;
+    };
+    const all = (root) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) fix(n); };
+    const go = () => {
+      all(document.body);
+      new MutationObserver((ms) => { for (const m of ms) { if (m.type === "characterData") fix(m.target); else for (const n of m.addedNodes) n.nodeType === 3 ? fix(n) : all(n); } }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    };
+    document.body ? go() : addEventListener("DOMContentLoaded", go);
+  })()`;
   await send("Page.addScriptToEvaluateOnNewDocument", { source: redact });
   await evaluate(redact);
   return {
@@ -829,7 +849,8 @@ try {
     Shortcuts: "Ctrl",
     Members: "Ada",
     Roles: "Admin",
-    Devices: os.hostname(),
+    // This device, under its masked name (the computer's name never shows in screenshots).
+    Devices: "this-computer",
     Activity: /owner|claimed|Ada/i,
     Tools: "What works here",
     "Remote access": "Only this computer",
