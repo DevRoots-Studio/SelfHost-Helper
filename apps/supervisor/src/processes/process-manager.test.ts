@@ -134,6 +134,26 @@ describe("ProcessManager", () => {
     expect(alive(grandchild)).toBe(false);
   });
 
+  it("records a stop it asked for as stopped, even when the app exits with an error", async () => {
+    const { manager, states, waitFor } = setup();
+    // Exits 1 when told to stop, like many apps on SIGTERM and every app force-stopped on Windows.
+    const s = spec(`process.on("SIGTERM",()=>process.exit(1));setInterval(()=>{},1000)`, {
+      restartPolicy: "on-failure",
+    });
+    manager.start(s);
+    await waitFor((x) => x.state === "running");
+    await manager.stop(s.id, 2000);
+    expect(manager.get(s.id)).toMatchObject({ state: "exited", exitCode: null, restarts: 0 });
+    expect(states.some((x) => x.state === "crashed")).toBe(false);
+    const system = logLines(s)
+      .filter((l) => l.stream === "system")
+      .map((l) => l.text);
+    expect(system.at(-1)).toBe("Stopped");
+    expect(system.some((t) => t.startsWith("Exited with code"))).toBe(false);
+    await new Promise((r) => setTimeout(r, 1200)); // no restart comes later either
+    expect(manager.get(s.id)).toMatchObject({ state: "exited", restarts: 0 });
+  });
+
   it("stopping during a restart delay cancels the restart", async () => {
     const { manager, waitFor } = setup();
     const s = spec("process.exit(1)", { restartPolicy: "always" });
