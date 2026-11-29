@@ -24,7 +24,12 @@ const router = os.router({
       daemonVersion: null,
       ownerClaimed: null,
       connectionId: null,
+      starting: false,
+      canStart: false,
     })),
+    start: os.local.start.handler(() => {
+      throw new ORPCError("NOT_IMPLEMENTED");
+    }),
     claim: os.local.claim.handler(() => {
       throw new ORPCError("NOT_IMPLEMENTED");
     }),
