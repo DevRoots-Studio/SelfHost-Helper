@@ -21,6 +21,14 @@ export const membersAtom = Atom.family((connectionId: string) =>
 );
 
 /** Devices: everyone's when `all` (member managers), otherwise just mine. */
+/** Invites not yet used, revoked or expired. Polled: there's no event when one is used. */
+export const invitesAtom = Atom.family((connectionId: string) =>
+  remote(async () => (await daemon(connectionId)).invites.list(), {
+    label: `invites:${connectionId}`,
+    refreshMs: 10_000,
+  }),
+);
+
 export const devicesAtom = Atom.family((key: `${string}:${"all" | "mine"}`) => {
   const [connectionId, scope] = key.split(":") as [string, "all" | "mine"];
   return remote(async () => (await daemon(connectionId)).devices.list({ all: scope === "all" }), {

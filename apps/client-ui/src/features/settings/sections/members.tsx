@@ -1,6 +1,6 @@
 import { Checkbox } from "@base-ui/react/checkbox";
-import type { Member, Role } from "@selfhost/contracts";
-import { CheckIcon, ChevronDownIcon, CopyIcon, UserMinusIcon } from "lucide-react";
+import type { Invite, Member, Role } from "@selfhost/contracts";
+import { CheckIcon, ChevronDownIcon, CopyIcon, MailIcon, UserMinusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import {
   Alert,
@@ -19,8 +19,9 @@ import {
 import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
+import { relativeTime } from "../../../lib/relative-time";
 import { useAction } from "../../../lib/state/use-action";
-import { auditAtom, membersAtom, rolesAtom } from "../../workspace/atoms";
+import { auditAtom, invitesAtom, membersAtom, rolesAtom } from "../../workspace/atoms";
 import { useMe } from "../../workspace/use-me";
 import { openSettings } from "../settings-state";
 import { SettingsPage } from "../settings-dialog";
@@ -38,6 +39,8 @@ export function MembersSettings({ connectionId }: { connectionId: string }) {
   const roles = useRemote(rolesAtom(connectionId));
   const { me, can } = useMe(connectionId);
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
+  // The invite just made, shown once; revoking it takes it off the screen too.
+  const [shown, setShown] = useState<ShownInvite | null>(null);
   const remove = useAction(async (userId: string) => {
     await (await daemon(connectionId)).members.remove({ userId });
     refresh(membersAtom(connectionId), auditAtom(connectionId));
@@ -83,7 +86,15 @@ export function MembersSettings({ connectionId }: { connectionId: string }) {
           />
         ))}
       </SettingsSection>
-      {can("MANAGE_MEMBERS") && <InviteSection connectionId={connectionId} />}
+      {can("MANAGE_MEMBERS") && (
+        <InviteSection connectionId={connectionId} invite={shown} onCreated={setShown} />
+      )}
+      {can("MANAGE_MEMBERS") && (
+        <PendingInvites
+          connectionId={connectionId}
+          onRevoked={(id) => setShown((current) => (current?.id === id ? null : current))}
+        />
+      )}
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => !open && setRemoving(null)}
@@ -159,7 +170,21 @@ function MemberRoles({
   );
 }
 
-function InviteSection({ connectionId }: { connectionId: string }) {
+interface ShownInvite {
+  id: string;
+  code: string;
+  link: string | null;
+}
+
+function InviteSection({
+  connectionId,
+  invite,
+  onCreated,
+}: {
+  connectionId: string;
+  invite: ShownInvite | null;
+  onCreated(invite: ShownInvite): void;
+}) {
   const roles = useRemote(rolesAtom(connectionId));
   const { can } = useMe(connectionId);
   // The lowest role to start with: an invite without any role lets someone in to see nothing.
@@ -168,7 +193,6 @@ function InviteSection({ connectionId }: { connectionId: string }) {
     return lowest ? [lowest.id] : [];
   });
   const [address, setAddress] = useState("");
-  const [invite, setInvite] = useState<{ code: string; link: string | null } | null>(null);
   const create = useAction(async () => {
     const created = await (
       await daemon(connectionId)
@@ -177,8 +201,8 @@ function InviteSection({ connectionId }: { connectionId: string }) {
       expiresInHours: 72,
       ...(address.trim() && { address: address.trim() }),
     });
-    setInvite({ code: created.code, link: created.link });
-    refresh(auditAtom(connectionId));
+    onCreated({ id: created.id, code: created.code, link: created.link });
+    refresh(auditAtom(connectionId), invitesAtom(connectionId));
   });
 
   return (
@@ -273,6 +297,96 @@ function InviteSection({ connectionId }: { connectionId: string }) {
           {create.pending ? "Creating…" : invite ? "Create another invite" : "Create invite"}
         </Button>
       </div>
+    </SettingsSection>
+  );
+}
+
+/**
+ * Invites not used yet: who made them, the roles they give and when they run out, with a way to
+ * take one back before anyone uses it. The link itself is never shown again (only its hash is
+ * kept), so a lost link is revoked and a new one made.
+ */
+function PendingInvites({
+  connectionId,
+  onRevoked,
+}: {
+  connectionId: string;
+  onRevoked(id: string): void;
+}) {
+  const invites = useRemote(invitesAtom(connectionId));
+  const members = useRemote(membersAtom(connectionId));
+  const roles = useRemote(rolesAtom(connectionId));
+  const { me } = useMe(connectionId);
+  const [revoking, setRevoking] = useState<Invite | null>(null);
+  const revoke = useAction(async (id: string) => {
+    try {
+      await (await daemon(connectionId)).invites.revoke({ id });
+    } catch (error) {
+      // Used or expired meanwhile: it's gone either way, so the list just catches up.
+      if ((error as { code?: unknown }).code !== "NOT_FOUND") throw error;
+    }
+    refresh(invitesAtom(connectionId), auditAtom(connectionId), membersAtom(connectionId));
+    onRevoked(id);
+    setRevoking(null);
+  });
+  const madeBy = (invite: Invite) =>
+    invite.createdByUserId === me.userId
+      ? "you"
+      : (members.find((m) => m.id === invite.createdByUserId)?.displayName ?? "a former member");
+
+  return (
+    <SettingsSection
+      data-setting="pending-invites"
+      title="Pending invites"
+      description="Invites nobody has used yet. Revoke one if the link went to the wrong person or got lost."
+    >
+      {invites.length === 0 ? (
+        <p className="px-4 py-3.5 text-sm text-muted-foreground">No pending invites.</p>
+      ) : (
+        [...invites]
+          .sort((a, b) => b.createdAt - a.createdAt)
+          .map((invite) => (
+            <SettingsRow
+              key={invite.id}
+              data-invite={invite.id}
+              title={
+                <span className="flex items-center gap-2.5">
+                  <span className="flex size-7 items-center justify-center rounded-full bg-accent text-muted-foreground">
+                    <MailIcon className="size-3.5" />
+                  </span>
+                  <RoleChips roles={roles.filter((r) => invite.roleIds.includes(r.id))} />
+                </span>
+              }
+              description={
+                <span title={new Date(invite.expiresAt).toLocaleString()}>
+                  Made by {madeBy(invite)} {relativeTime(invite.createdAt)} · expires{" "}
+                  {relativeTime(invite.expiresAt)}
+                </span>
+              }
+              control={
+                <Button
+                  variant="ghost-muted"
+                  size="sm"
+                  aria-label="Revoke this invite"
+                  onClick={() => setRevoking(invite)}
+                >
+                  <XIcon />
+                  Revoke
+                </Button>
+              }
+            />
+          ))
+      )}
+      <ConfirmDialog
+        open={revoking !== null}
+        onOpenChange={(open) => !open && setRevoking(null)}
+        title="Revoke this invite?"
+        description="Its link stops working right away. Anyone who already joined with it stays a member."
+        confirmLabel={revoke.pending ? "Revoking…" : "Revoke"}
+        pending={revoke.pending}
+        error={revoke.error}
+        onConfirm={() => revoking && void revoke.run(revoking.id)}
+      />
     </SettingsSection>
   );
 }
