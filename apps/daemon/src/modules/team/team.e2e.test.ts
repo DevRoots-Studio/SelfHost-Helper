@@ -81,6 +81,9 @@ describe("team management", () => {
         daemon.client().invites.redeem({ code: invite.code, displayName: "Eve", device }),
       ),
     ).toBe("UNAUTHORIZED");
+    expect((await as(owner).invites.list()).map((i) => i.id)).not.toContain(invite.id);
+    // The UI counts this as "already gone" (used or expired meanwhile).
+    expect(await codeOf(as(owner).invites.revoke({ id: invite.id }))).toBe("NOT_FOUND");
   });
 
   it("enforces permissions and the role hierarchy", async () => {

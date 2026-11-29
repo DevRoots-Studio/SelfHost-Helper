@@ -192,7 +192,10 @@ export class AuthService {
     });
 
     if (!workspaceId) {
-      throw new ORPCError("UNAUTHORIZED", { message: "Invalid, expired or already used invite" });
+      throw new ORPCError("UNAUTHORIZED", {
+        message:
+          "This invite doesn't work anymore: it was already used, revoked, or it expired. Ask for a new link.",
+      });
     }
     this.#log(`"${input.displayName}" joined with an invite on device "${input.device.name}"`);
     return this.#session({ workspaceId, userId, deviceId }, refreshToken, now);
