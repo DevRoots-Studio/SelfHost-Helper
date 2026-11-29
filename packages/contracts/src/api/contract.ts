@@ -1,7 +1,7 @@
 import { authContract } from "./routers/auth.js";
 import { eventsContract } from "./routers/events.js";
 import { remoteAccessContract } from "./routers/remote-access.js";
-import { projectsContract, servicesContract } from "./routers/projects.js";
+import { categoriesContract, projectsContract, servicesContract } from "./routers/projects.js";
 import {
   filesContract,
   statsContract,
@@ -28,6 +28,7 @@ export const contract = {
   devices: devicesContract,
   audit: auditContract,
   projects: projectsContract,
+  categories: categoriesContract,
   services: servicesContract,
   files: filesContract,
   terminal: terminalContract,
