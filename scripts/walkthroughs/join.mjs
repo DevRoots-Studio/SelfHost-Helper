@@ -255,9 +255,7 @@ try {
   );
   await sleep(300);
   await a.shot("03c-pending-invites");
-  await a.evaluate(
-    `document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`,
-  );
+  // A keeps Members open: when B joins, it must update by itself (events, not a reload).
 
   // Client B: no engine of its own; joins with the link.
   // B opens from the clicked link, as the OS starts it on Windows and Linux.
@@ -312,6 +310,22 @@ try {
   check("link understood", ready.includes(`Connects to 127.0.0.1:${port}`), "");
   await b.shot("04-join-form");
   console.log("join:", await b.click("Join workspace", "button[type=submit]"));
+  const joinedAt = Date.now();
+  // On A, still open: the member list doesn't poll at all, and invites only every 30 s while
+  // events flow. So this is the event arriving.
+  const liveMembers = await a.waitFor(
+    /Grace[\s\S]*No pending invites|No pending invites[\s\S]*Grace/,
+    5000,
+    () => a.evaluate(`document.querySelector("[role=dialog]")?.innerText ?? ""`),
+  );
+  check(
+    "A's open Members page shows Grace and no pending invite within 5 s",
+    !liveMembers.startsWith("TIMEOUT"),
+    `${Date.now() - joinedAt} ms`,
+  );
+  await a.evaluate(
+    `document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`,
+  );
   const home = await b.waitFor(process.env.NO_ROLE ? "You don't have a role yet" : "Home", 30000);
   check("joined and opened the workspace", !home.startsWith("TIMEOUT"), "");
   await sleep(1500);

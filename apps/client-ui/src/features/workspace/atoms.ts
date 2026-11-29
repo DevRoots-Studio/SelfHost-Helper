@@ -1,5 +1,6 @@
 import { Atom } from "effect/reactivity";
 import { daemon } from "../../lib/broker/atoms";
+import { idlePoll } from "../../lib/state/live";
 import { remote } from "../../lib/state/remote";
 
 /** Workspace data, one atom per connection (ADR-0035). Refreshed after changes the user makes. */
@@ -20,15 +21,15 @@ export const membersAtom = Atom.family((connectionId: string) =>
   }),
 );
 
-/** Devices: everyone's when `all` (member managers), otherwise just mine. */
-/** Invites not yet used, revoked or expired. Polled: there's no event when one is used. */
+/** Invites not yet used, revoked or expired. Changes come as events; the poll catches expiry. */
 export const invitesAtom = Atom.family((connectionId: string) =>
   remote(async () => (await daemon(connectionId)).invites.list(), {
     label: `invites:${connectionId}`,
-    refreshMs: 10_000,
+    refreshMs: () => idlePoll(connectionId, 10_000),
   }),
 );
 
+/** Devices: everyone's when `all` (member managers), otherwise just mine. */
 export const devicesAtom = Atom.family((key: `${string}:${"all" | "mine"}`) => {
   const [connectionId, scope] = key.split(":") as [string, "all" | "mine"];
   return remote(async () => (await daemon(connectionId)).devices.list({ all: scope === "all" }), {
