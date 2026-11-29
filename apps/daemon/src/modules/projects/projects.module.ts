@@ -16,6 +16,8 @@ import { JobQueue } from "../../core/jobs/job-queue.js";
 import { STORE } from "../../database/database.module.js";
 import { findExecutable } from "../../core/tools/find-executable.js";
 import { NodeRuntimeProvider } from "../toolchain/runtimes/node-runtime.js";
+import { PythonRuntimeProvider } from "../toolchain/runtimes/python-runtime.js";
+import { Runtimes } from "../toolchain/runtimes/runtimes.js";
 import { ToolchainModule } from "../toolchain/toolchain.module.js";
 import { ToolchainService } from "../toolchain/toolchain.service.js";
 import {
@@ -82,13 +84,19 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
     },
     { provide: ServiceRemovals, useValue: new ServiceRemovals() },
     {
-      provide: NodeRuntimeProvider,
+      provide: Runtimes,
       inject: [DAEMON_CONFIG],
       useFactory: (config: DaemonConfig) =>
-        new NodeRuntimeProvider({
-          dataDir: config.dataDir,
-          ...(process.env.SELFHOST_NODE_MIRROR && { mirror: process.env.SELFHOST_NODE_MIRROR }),
-          systemNode: { executable: process.execPath, version: process.versions.node },
+        new Runtimes({
+          node: new NodeRuntimeProvider({
+            dataDir: config.dataDir,
+            ...(process.env.SELFHOST_NODE_MIRROR && { mirror: process.env.SELFHOST_NODE_MIRROR }),
+            systemNode: { executable: process.execPath, version: process.versions.node },
+          }),
+          python: new PythonRuntimeProvider({
+            dataDir: config.dataDir,
+            ...(process.env.SELFHOST_UV_MIRROR && { uvMirror: process.env.SELFHOST_UV_MIRROR }),
+          }),
         }),
     },
     {
@@ -104,7 +112,7 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
         STORE,
         SupervisorLink,
         SecretBox,
-        NodeRuntimeProvider,
+        Runtimes,
         JobQueue,
         EventBus,
         ToolchainService,
@@ -115,7 +123,7 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
         store: Store,
         link: SupervisorLink,
         secrets: SecretBox,
-        runtimes: NodeRuntimeProvider,
+        runtimes: Runtimes,
         jobs: JobQueue,
         events: EventBus,
         toolchain: ToolchainService,
@@ -159,6 +167,6 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
     ProjectsLifecycle,
   ],
   controllers: [ProjectsController, ServicesController, CategoriesController],
-  exports: [SupervisorLink, DeploymentRunner, DockerDriver, NodeRuntimeProvider, ServiceRemovals],
+  exports: [SupervisorLink, DeploymentRunner, DockerDriver, Runtimes, ServiceRemovals],
 })
 export class ProjectsModule {}

@@ -2,7 +2,7 @@
 // set up, add and run an app, console, code, stop/start, every settings page, quit and reopen,
 // the "Start the engine" button, and (when `docker` works here) running the app in Docker.
 // node scripts/walkthroughs/full.mjs <repo> <shots dir>
-// Set SKIP_DOCKER=1 to skip the Docker part.
+// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 to skip the Python app.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -43,6 +43,26 @@ fs.writeFileSync(
   `require("http").createServer((q, s) => s.end("hello from the full walkthrough")).listen(process.env.PORT, () => console.log("listening on " + process.env.PORT));`,
 );
 fs.writeFileSync(path.join(appDir, "notes.txt"), "first line\nsecond line\n");
+
+// A FastAPI app: the engine gets uv, Python 3.12 and the packages itself (real downloads).
+const pyDir = path.join(tmp, "py-api");
+fs.mkdirSync(pyDir);
+fs.writeFileSync(path.join(pyDir, "requirements.txt"), "fastapi==0.115.0\nuvicorn==0.30.6\n");
+fs.writeFileSync(path.join(pyDir, ".python-version"), "3.12\n");
+fs.writeFileSync(
+  path.join(pyDir, "main.py"),
+  [
+    "import sys",
+    "from fastapi import FastAPI",
+    "",
+    "app = FastAPI()",
+    "",
+    "@app.get('/')",
+    "def hello():",
+    "    return {'hello': 'python', 'version': '%d.%d' % sys.version_info[:2]}",
+    "",
+  ].join("\n"),
+);
 
 const results = [];
 const check = (name, ok, detail = "") => {
@@ -103,6 +123,11 @@ async function openApp(name, extraEnv = {}) {
   );
   child.stdout.on("data", (d) => (log.text += d));
   child.stderr.on("data", (d) => (log.text += d));
+  let quitting = false;
+  child.once("exit", (code, signal) => {
+    if (!quitting)
+      console.log(`app ${name} exited on its own (${code ?? signal}):\n${log.text.slice(-4000)}`);
+  });
 
   let target;
   for (let i = 0; i < 80 && !target; i++) {
@@ -198,6 +223,7 @@ async function openApp(name, extraEnv = {}) {
       .filter((l) => /CONSOLE/.test(l) && /error|fail|refused|violat/i.test(l))
       .map((l) => l.slice(0, 300));
   const quit = async () => {
+    quitting = true;
     ws.close();
     if (child.exitCode !== null) return;
     const exited = new Promise((r) => child.once("exit", r));
@@ -405,6 +431,68 @@ try {
         `!!document.querySelector(${JSON.stringify(`aside a[href*="${projId}"]`)})`,
       )),
   );
+
+  // 6c. A Python app: detected as FastAPI, run in its own .venv with a managed Python.
+  if (!process.env.SKIP_PYTHON) {
+    let opened = await app.click("New app");
+    if (opened !== "ok") {
+      await app.evaluate(
+        `(() => { const t = document.querySelector("aside [aria-label=Add]"); for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) t.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerType: "mouse" })); })()`,
+      );
+      await sleep(300);
+      opened = await app.click("New app", "[role=menuitem]");
+    }
+    await app.waitFor("Where's your app?");
+    await app.fillLabel("path", pyDir);
+    await app.click("Look", "button[type=submit]");
+    const pyDetected = await app.waitFor("Looks right", 20000);
+    check(
+      "Python app detected as FastAPI on Python 3.12",
+      ok(pyDetected) && pyDetected.includes("FastAPI") && pyDetected.includes("Python 3.12"),
+      pyDetected,
+    );
+    await app.shot("06c-python-detected");
+    await app.click("Looks right");
+    await app.waitFor("Make it yours");
+    await app.click("Launch", "button[type=submit]");
+    const pyLaunched = await app.waitFor("It keeps running", 300000);
+    check("Python app launched (uv, Python and packages downloaded)", ok(pyLaunched), pyLaunched);
+    await app.click("Open app");
+    const pyOverview = await app.waitFor("Up for", 30000, app.main);
+    check("Python app overview shows it running", ok(pyOverview), pyOverview);
+    const pyPort = appPort(pyOverview);
+    const pyBody = pyPort ? await httpGet(`http://127.0.0.1:${pyPort}/`) : "no port shown";
+    check(
+      "FastAPI app answers over HTTP",
+      pyBody === '{"hello":"python","version":"3.12"}',
+      pyBody,
+    );
+    await sleep(1500); // the Add app dialog finishes fading out
+    await app.shot("06c-python-overview");
+    await app.click("Console", "nav a");
+    const pyOut = await app.waitFor("Uvicorn running on", 20000, app.main);
+    check("console shows uvicorn's output", ok(pyOut), pyOut);
+    await app.click("Commands", "[aria-label='Console view'] button, [role=radio], button");
+    await sleep(500);
+    await app.focus("input[aria-label='Run a command']");
+    await app.typeText(
+      `python -c "import fastapi, sys; print('venv-' + fastapi.__version__, sys.prefix.endswith('.venv'))"`,
+    );
+    await app.key("Enter", "Enter", 13);
+    const pyCmd = await app.waitFor("venv-0.115.0 True", 30000, () =>
+      app.evaluate(`document.querySelector("main")?.textContent ?? ""`),
+    );
+    check("console commands run in the app's .venv", ok(pyCmd), pyCmd);
+    await app.shot("06c-python-console");
+    await app.click("Overview", "nav a");
+    await sleep(500);
+    await app.click("Stop", "header button, main button");
+    check("Python app stops", ok(await app.waitFor(/Stopped/, 30000, app.text)));
+    // Back to the Node app, which the rest of the walkthrough works on.
+    await app.click("hello-app", "aside a");
+    await app.waitFor("hello-app", 10000, app.main);
+    await app.waitFor("Up for", 30000, app.main);
+  }
 
   // 7. Every settings page.
   await app.click("Settings", "aside button");

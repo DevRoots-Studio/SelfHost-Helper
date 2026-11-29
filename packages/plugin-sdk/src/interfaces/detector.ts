@@ -20,6 +20,8 @@ export interface Detection {
   /** Plain-language explanation lines shown on the review screen. */
   explanation: readonly string[];
   warnings: readonly string[];
+  /** The app's own name from its manifest (e.g. pyproject's `[project].name`), if it has one. */
+  suggestedName?: string;
 }
 
 export interface Detector {

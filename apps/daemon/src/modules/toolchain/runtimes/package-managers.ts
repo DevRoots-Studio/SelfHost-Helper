@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { runStep } from "@selfhost/driver-native";
-import { INSTALL_MARKER } from "./node-install.js";
+import { INSTALL_MARKER } from "./download.js";
 
 export type ManagedPackageManager = "pnpm" | "yarn";
 

@@ -111,13 +111,17 @@ export class TerminalService {
         })
       : { env: {} as Record<string, string> };
     let pathDirs: readonly string[] = [];
+    let runtimeEnv: Readonly<Record<string, string>> = {};
     try {
       const runtime = await this.opts.runtimes.ensure(service.plan?.runtime, {
         signal: AbortSignal.timeout(120_000),
         log,
+        // The app's own environment (Python's .venv), so `python manage.py …` just works.
+        workdir: this.opts.ctx.workdir(service),
         ...(service.plan?.packageManager && { packageManager: service.plan.packageManager }),
       });
       pathDirs = runtime.pathDirs;
+      runtimeEnv = runtime.env ?? {};
     } catch (error) {
       log(`Couldn't prepare the app's runtime, so using what's on this computer: ${String(error)}`);
     }
@@ -127,7 +131,14 @@ export class TerminalService {
       .filter((v) => v.length >= 4);
     return {
       env: withPath(
-        { ...this.opts.baseEnv(), ...env, FORCE_COLOR: "2", TERM: "xterm-256color", CI: "1" },
+        {
+          ...this.opts.baseEnv(),
+          ...runtimeEnv,
+          ...env,
+          FORCE_COLOR: "2",
+          TERM: "xterm-256color",
+          CI: "1",
+        },
         pathDirs,
       ),
       secretValues,

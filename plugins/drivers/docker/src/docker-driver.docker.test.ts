@@ -28,9 +28,11 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "selfhost-docker-it-"));
   const docker = (...args: string[]) => spawnSync("docker", args, { encoding: "utf8" });
 
+  const pyServiceId = `${serviceId}-py`;
+
   afterAll(() => {
-    docker("rm", "--force", `selfhost-${serviceId}`);
-    docker("image", "rm", "--force", imageName(serviceId, "d1"));
+    docker("rm", "--force", `selfhost-${serviceId}`, `selfhost-${pyServiceId}`);
+    docker("image", "rm", "--force", imageName(serviceId, "d1"), imageName(pyServiceId, "d1"));
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -111,4 +113,68 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
     expect(["stopped", "crashed"]).toContain(await driver.status(ctx, handle));
     controller.abort();
   }, 300_000);
+
+  it("builds a Python app with uv and serves it on the port its command names", async () => {
+    const app = path.join(root, "py");
+    fs.mkdirSync(app);
+    fs.writeFileSync(path.join(app, "requirements.txt"), "six==1.16.0\n");
+    fs.writeFileSync(
+      path.join(app, "main.py"),
+      [
+        "import sys, six",
+        "from http.server import BaseHTTPRequestHandler, HTTPServer",
+        "class Hello(BaseHTTPRequestHandler):",
+        "    def do_GET(self):",
+        "        self.send_response(200); self.end_headers()",
+        "        self.wfile.write(('six %s in %s' % (six.__version__, sys.prefix)).encode())",
+        "print('listening on', sys.argv[2])",
+        "HTTPServer((sys.argv[1], int(sys.argv[2])), Hello).serve_forever()",
+      ].join("\n"),
+    );
+    const plan: Plan = {
+      detector: "python",
+      confidence: 1,
+      runtime: { name: "python", version: "3.12", source: "managed" },
+      packageManager: "uv",
+      install: [
+        { command: "uv", args: ["venv", "--allow-existing", ".venv"] },
+        { command: "uv", args: ["pip", "install", "-r", "requirements.txt"] },
+      ],
+      build: [],
+      start: { command: "python", args: ["main.py", "${HOST}", "${PORT}"] },
+      workdir: "",
+      ports: [{ name: "web", protocol: "http" }],
+      env: [],
+      notes: [],
+    };
+    const port = await freePort();
+    const controller = new AbortController();
+    const ctx: DriverContext = {
+      workspaceId: "ws-it",
+      serviceId: pyServiceId,
+      deploymentId: "d1",
+      sourceRoot: app,
+      env: { PORT: String(port) },
+      restartPolicy: "never",
+      logDir: app,
+      signal: controller.signal,
+      log: () => {},
+    };
+    const driver = new DockerDriver({ cli: createDockerCli() });
+    const handle = await driver.start(ctx, await driver.prepare(ctx, plan));
+    let body = "";
+    for (let i = 0; i < 60 && !body; i++) {
+      body = await fetch(`http://127.0.0.1:${port}`)
+        .then((r) => r.text())
+        .catch(() => "");
+      if (!body) await new Promise((r) => setTimeout(r, 500));
+    }
+    // Installed into the app's .venv, listening on the image's fixed port behind the host's.
+    expect(body).toBe("six 1.16.0 in /app/.venv");
+    const logs = [];
+    for await (const chunk of driver.logs(ctx, handle)) logs.push(chunk.text);
+    expect(logs).toContain("listening on 8000");
+    await driver.stop(ctx, handle, { graceMs: 2000 });
+    controller.abort();
+  }, 600_000);
 });
