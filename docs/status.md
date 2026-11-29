@@ -130,8 +130,11 @@ not only through the API or CLI.
 
 ### Apps (projects, services, deployments)
 
-- **Detection** (09): Node.js (package managers, frameworks) and static sites.
-- **Managed Node runtimes**, downloaded on demand.
+- **Detection** (09): Node.js (package managers, frameworks), Python (uv.lock, requirements.txt,
+  pyproject.toml; Django, FastAPI, Flask, Streamlit) and static sites.
+- **Managed runtimes**, downloaded on demand: Node, and Python through a managed uv. Each Python
+  app gets its own `.venv` in its folder (ADR-0037). Start commands can use `${HOST}` and
+  `${PORT}` for servers that take their address as arguments.
 - **Deployments** follow a state machine. The supervisor (ADR-0013) spawns, restarts and stops
   process trees, with crash-loop backoff and rotating NDJSON log segments. Host ports are
   allocated automatically. Apps set to start with the computer come back after a crash or reboot.
@@ -210,8 +213,10 @@ Nothing left: the small items are done. The list continues with the missing core
 
 ### Core features still missing
 
-1. **More languages:** detectors and managed runtimes for Python, Go, Java, .NET, Ruby, PHP and
-   Rust (09-detection-pipeline, 16 "managed runtimes"). The plugin seams exist (ADR-0011).
+1. **More languages:** detectors and managed runtimes for Go, Java, .NET, Ruby, PHP and Rust
+   (09-detection-pipeline, 16 "managed runtimes"). Python is done (ADR-0037); the others follow
+   the same pattern (a detector plugin, a provider in `Runtimes`, `${PORT}` where needed). Still
+   to do for Python: Poetry and Pipenv lockfiles.
 2. **Git** (16): status, diff, stage, commit, push, pull, branches, clone. Then apps from a Git
    URL. The toolchain already reports Git and gh.
 3. **Push-to-deploy** (ADR-0034): webhook or polling, then build and deploy.

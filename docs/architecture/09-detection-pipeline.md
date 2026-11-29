@@ -39,7 +39,7 @@ interface Detection {
 | **dockerfile** | `Dockerfile` | Use as-is (docker/k8s); native driver not applicable |
 | **compose** | `compose.yaml` / `docker-compose.yml` | One service per compose service |
 | **node** | `package.json`, lockfiles | PM from lockfile/`packageManager` (npm/pnpm/yarn/bun); framework presets: Next, Nuxt, Remix/RR7, SvelteKit, Astro, Vite SPA (→ static), NestJS, Express, Fastify; Node version from `engines`/`.nvmrc`/`.node-version` |
-| **python** | `pyproject.toml`, `requirements.txt`, `Pipfile`, `uv.lock`, `poetry.lock` | uv/pip/poetry; Django, Flask, FastAPI (uvicorn/gunicorn), Streamlit; version from `.python-version`/`requires-python` |
+| **python** | `pyproject.toml`, `requirements.txt`, `Pipfile`, `uv.lock`, `poetry.lock` | Installed with a managed uv into the app's `.venv` (ADR-0037); Django, Flask, FastAPI/Starlette (uvicorn/gunicorn), Streamlit; version from `.python-version`/`requires-python` |
 | **java** | `pom.xml`, `build.gradle(.kts)`, wrapper scripts | Maven/Gradle via wrapper; Spring Boot; JDK version from build file |
 | **dotnet** | `*.csproj`, `*.sln`, `global.json` | `dotnet publish` + run; ASP.NET Core |
 | **go** | `go.mod` | `go build`; version from `go.mod` |
