@@ -488,6 +488,10 @@ try {
     await sleep(500);
     await app.click("Stop", "header button, main button");
     check("Python app stops", ok(await app.waitFor(/Stopped/, 30000, app.text)));
+    // Back to the Node app, which the rest of the walkthrough works on.
+    await app.click("hello-app", "aside a");
+    await app.waitFor("hello-app", 10000, app.main);
+    await app.waitFor("Up for", 30000, app.main);
   }
 
   // 7. Every settings page.
