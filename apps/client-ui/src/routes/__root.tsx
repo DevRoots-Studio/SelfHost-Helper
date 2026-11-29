@@ -3,6 +3,7 @@ import { RegistryContext } from "@effect/atom-react";
 import { ClientOnly, HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
 import { Suspense, type ReactNode } from "react";
 import { TooltipProvider } from "../components/ui";
+import { InviteLinkListener } from "../features/setup/invite-links";
 import { appRegistry } from "../lib/state/registry";
 import { THEME_BOOT_SCRIPT, ThemeController } from "../lib/theme/theme";
 import appCss from "../styles/app.css?url";
@@ -44,6 +45,7 @@ function RootComponent() {
       <TooltipProvider delay={400}>
         <ClientOnly fallback={null}>
           <ThemeController />
+          <InviteLinkListener />
           <Suspense fallback={null}>
             <Outlet />
           </Suspense>

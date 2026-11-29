@@ -13,6 +13,10 @@ interface SelfhostBridge {
   pickFolder(): Promise<string | null>;
   /** Mirror the theme choice to native chrome (window controls, scrollbars). */
   setTheme(preference: "light" | "dark" | "system"): void;
+  /** The invite link that opened the app, once; null if none (older clients lack it). */
+  takeInviteLink?(): Promise<string | null>;
+  /** Called when another invite link opened the app. */
+  onInviteLink?(listener: () => void): void;
 }
 
 declare global {
