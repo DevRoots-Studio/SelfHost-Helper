@@ -1,17 +1,18 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plan } from "@selfhost/domain";
-import type {
-  Driver,
-  DriverContext,
-  ExecSession,
-  LogChunk,
-  PreparedArtifact,
-  ResolvedCommand,
-  ResourceSample,
-  RunHandle,
-  RuntimeProvider,
-  RuntimeStatus,
+import {
+  fillPlaceholders,
+  type Driver,
+  type DriverContext,
+  type ExecSession,
+  type LogChunk,
+  type PreparedArtifact,
+  type ResolvedCommand,
+  type ResourceSample,
+  type RunHandle,
+  type RuntimeProvider,
+  type RuntimeStatus,
 } from "@selfhost/plugin-sdk";
 import { tailLogs, type ProcessState } from "@selfhost/supervisor-protocol";
 import { withPath } from "./env/process-env.js";
@@ -45,9 +46,14 @@ interface LaunchSpec {
   args: string[];
   cwd: string;
   pathDirs: string[];
+  /** Settings from the runtime (e.g. PYTHONUNBUFFERED); the app's own settings win. */
+  env?: Record<string, string>;
   /** Node apps run with NODE_ENV=production unless the user set it. */
   production: boolean;
 }
+
+/** Apps run here listen on this computer only; tunnels and the proxy reach them locally. */
+const NATIVE_HOST = "127.0.0.1";
 
 const STATUS: Record<ProcessState["state"], RuntimeStatus> = {
   starting: "starting",
@@ -90,10 +96,11 @@ export class NativeDriver implements Driver {
     const options = { signal: ctx.signal, log: (line: string) => ctx.log(line) };
     const runtime = await this.#opts.runtimes.ensure(plan.runtime, {
       ...options,
+      workdir,
       ...(plan.packageManager && { packageManager: plan.packageManager }),
     });
     if (plan.runtime) ctx.log(`Using ${runtime.name} ${runtime.version} (${runtime.source})`);
-    const env = withPath({ ...this.#opts.baseEnv, ...ctx.env }, runtime.pathDirs);
+    const env = withPath({ ...this.#opts.baseEnv, ...runtime.env, ...ctx.env }, runtime.pathDirs);
 
     for (const [phase, steps] of [
       ["Installing", plan.install],
@@ -129,6 +136,7 @@ export class NativeDriver implements Driver {
       ...launch,
       cwd,
       pathDirs: [...runtime.pathDirs],
+      ...(runtime.env && { env: { ...runtime.env } }),
       production: plan.runtime?.name === "node",
     };
     return { driver: "native", ref: JSON.stringify(spec) };
@@ -139,16 +147,18 @@ export class NativeDriver implements Driver {
     const env = withPath(
       {
         ...this.#opts.baseEnv,
+        ...spec.env,
         ...(spec.production && { NODE_ENV: "production" }),
         ...ctx.env,
       },
       spec.pathDirs,
     );
+    const args = fillPlaceholders(spec.args, { host: NATIVE_HOST, port: ctx.env.PORT });
     const supervisor = await this.#opts.supervisor();
     await supervisor.start({
       id: ctx.serviceId,
       command: spec.command,
-      args: spec.args,
+      args,
       cwd: spec.cwd,
       env,
       restartPolicy: ctx.restartPolicy,
