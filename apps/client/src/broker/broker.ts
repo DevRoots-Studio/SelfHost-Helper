@@ -23,6 +23,15 @@ export interface BrokerDeps {
   ): DaemonClient;
   /** Shown to other members as this device's name. */
   deviceInfo: { name: string; platform: string };
+  /** Starts the engine on this computer (ADR-0014); absent when this client can't. */
+  engine?: LocalEngine;
+}
+
+/** What the broker needs from the engine launcher. */
+export interface LocalEngine {
+  readonly canStart: boolean;
+  readonly starting: boolean;
+  start(): Promise<void>;
 }
 
 const NETWORK_CODES = new Set([
@@ -115,6 +124,8 @@ export class Broker {
         daemonVersion: hello.daemonVersion,
         ownerClaimed: setup.ownerClaimed,
         connectionId: saved?.id ?? null,
+        starting: false,
+        canStart: this.deps.engine?.canStart ?? false,
       };
     } catch (error) {
       if (!isNetworkError(error)) throw error;
@@ -123,8 +134,42 @@ export class Broker {
         daemonVersion: null,
         ownerClaimed: null,
         connectionId: saved?.id ?? null,
+        starting: this.deps.engine?.starting ?? false,
+        canStart: this.deps.engine?.canStart ?? false,
       };
     }
+  }
+
+  /** Whether the local engine answers on its pipe. */
+  async localRunning(): Promise<boolean> {
+    const client = this.deps.createClient({ kind: "local", endpoint: this.deps.localEndpoint });
+    try {
+      await client.system.hello();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Start the engine on this computer and wait until it answers (ADR-0014). */
+  async startLocal(): Promise<LocalDaemonStatus> {
+    const engine = this.deps.engine;
+    if (!engine?.canStart) {
+      throw new ORPCError("PRECONDITION_FAILED", {
+        message:
+          "This app can't start the engine here. Start it from a terminal, then check again.",
+      });
+    }
+    try {
+      await engine.start();
+    } catch (error) {
+      // Its own code: the UI shows this message as is (SERVICE_UNAVAILABLE gets a generic one).
+      throw new ORPCError("ENGINE_START_FAILED", {
+        status: 503,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return this.localStatus();
   }
 
   /** Become the owner of the local daemon without typing the setup code (04-client). */

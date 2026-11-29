@@ -109,22 +109,41 @@ function ThisComputer() {
     await navigate({ to: "/w/$connectionId", params: { connectionId: connection.id } });
   });
 
+  const startEngine = useAction(async () => {
+    await (await connectBroker()).local.start();
+    refresh(localStatusAtom);
+  });
+
   if (status.connectionId) return null; // already paired: it's in the list above
 
   if (!status.running) {
+    const starting = status.starting || startEngine.pending;
     return (
       <Section title="This computer">
         <Alert
-          tone="warning"
-          title="The engine isn't running"
+          tone={starting ? "info" : "warning"}
+          title={starting ? "Starting the engine…" : "The engine isn't running"}
           action={
-            <Button variant="outline" size="sm" onClick={() => refresh(localStatusAtom)}>
-              Check again
-            </Button>
+            starting ? null : status.canStart ? (
+              <Button size="sm" onClick={() => void startEngine.run()}>
+                Start the engine
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => refresh(localStatusAtom)}>
+                Check again
+              </Button>
+            )
           }
         >
-          It's the part that keeps your apps running, even when this window is closed.
+          {starting
+            ? "The first start takes a few seconds while it sets up."
+            : "It's the part that keeps your apps running, even when this window is closed."}
         </Alert>
+        {startEngine.error && (
+          <Alert tone="error" title="The engine didn't start">
+            <span className="whitespace-pre-wrap break-words">{startEngine.error}</span>
+          </Alert>
+        )}
       </Section>
     );
   }
