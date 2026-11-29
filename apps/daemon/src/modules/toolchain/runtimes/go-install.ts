@@ -97,7 +97,7 @@ export async function installGo(opts: {
     const archive = path.join(work, opts.file.filename);
     await downloadVerified({
       url: `${opts.mirror.replace(/\/+$/, "")}/${opts.file.filename}`,
-      sha256: opts.file.sha256,
+      digest: opts.file.sha256,
       file: archive,
       what: `Go ${opts.version}`,
       fetch: opts.fetch,

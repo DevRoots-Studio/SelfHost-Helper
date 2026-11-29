@@ -71,7 +71,7 @@ export async function installUv(opts: {
     const file = path.join(work, asset);
     await downloadVerified({
       url: `${base}/${asset}`,
-      sha256: expected,
+      digest: expected,
       file,
       what: `uv ${version}`,
       fetch: opts.fetch,
