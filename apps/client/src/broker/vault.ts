@@ -20,6 +20,8 @@ export interface SavedConnection {
   workspaceId: string;
   userId: string;
   deviceId: string;
+  /** The person named it on this device: the engine's workspace name no longer replaces it. */
+  customLabel?: boolean;
 }
 
 interface VaultFile {
@@ -80,6 +82,14 @@ export class ConnectionVault {
     const entry = this.#file.connections.find((c) => c.id === id);
     if (!entry) return;
     Object.assign(entry, this.#seal(id, refreshToken));
+    this.#write();
+  }
+
+  /** Change a connection's details (not its token). */
+  update(id: string, patch: Partial<Pick<SavedConnection, "label" | "customLabel">>): void {
+    const entry = this.#file.connections.find((c) => c.id === id);
+    if (!entry) return;
+    Object.assign(entry, patch);
     this.#write();
   }
 

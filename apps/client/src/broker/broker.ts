@@ -86,9 +86,20 @@ function joinError(error: unknown, address: string): Error {
  * The main-process connection broker (04-client): owns every daemon connection and its tokens.
  * The renderer only ever sees connection metadata and procedure results.
  */
+/**
+ * A workspace name as a connection label: without the `.local` macOS adds to computer names, and
+ * shortened if very long.
+ */
+export function workspaceLabel(name: string): string {
+  const plain = name.trim().replace(/\.local$/i, "");
+  return plain.length > 60 ? `${plain.slice(0, 59).trimEnd()}…` : plain;
+}
+
 export class Broker {
   readonly #sessions = new Map<string, DaemonSession>();
   readonly #states = new Map<string, ConnectionState>();
+  /** Remote connections whose label was checked against the engine's workspace name. */
+  readonly #labelsChecked = new Set<string>();
 
   constructor(private readonly deps: BrokerDeps) {}
 
@@ -241,7 +252,9 @@ export class Broker {
     }
     const connection: SavedConnection = {
       id: randomUUID(),
+      // The engine's workspace name is asked for below; the address does until then.
       label: input.label ?? invite.address.replace(/:\d+$/, ""),
+      ...(input.label && { customLabel: true }),
       ...target,
       workspaceId: session.workspaceId,
       userId: session.userId,
@@ -252,7 +265,39 @@ export class Broker {
     daemonSession.seed(session);
     this.#sessions.set(connection.id, daemonSession);
     this.#states.set(connection.id, "connected");
+    await this.#checkLabel(connection.id);
     return this.list().find((c) => c.id === connection.id)!;
+  }
+
+  /** Name a connection on this device; the engine's name no longer replaces it. */
+  rename(id: string, label: string): Connection {
+    if (!this.deps.vault.list().some((c) => c.id === id)) {
+      throw new ORPCError("NOT_FOUND", { message: "Unknown connection" });
+    }
+    this.deps.vault.update(id, { label, customLabel: true });
+    return this.list().find((c) => c.id === id)!;
+  }
+
+  /**
+   * Label a remote connection with its workspace's name, once per run (a joined workspace used to
+   * be named after the engine's address). Not when the person named it, and never fatal.
+   */
+  async #checkLabel(id: string): Promise<void> {
+    const saved = this.deps.vault.list().find((c) => c.id === id);
+    const session = this.#sessions.get(id);
+    if (!saved || saved.kind !== "remote" || saved.customLabel || !session) return;
+    if (this.#labelsChecked.has(id)) return;
+    this.#labelsChecked.add(id);
+    try {
+      const { workspaceName } = await session.call((client) => client.auth.whoami());
+      const name = workspaceLabel(workspaceName);
+      const current = this.deps.vault.list().find((c) => c.id === id);
+      if (name && current && !current.customLabel && current.label !== name) {
+        this.deps.vault.update(id, { label: name });
+      }
+    } catch {
+      this.#labelsChecked.delete(id); // try again on a later call
+    }
   }
 
   remove(id: string): { id: string } {
@@ -279,6 +324,7 @@ export class Broker {
         return procedure(input);
       });
       this.#states.set(connectionId, "connected");
+      void this.#checkLabel(connectionId);
       return result;
     } catch (error) {
       if (error instanceof SessionRevokedError) {
