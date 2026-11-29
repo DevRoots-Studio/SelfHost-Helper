@@ -317,6 +317,54 @@ try {
   await sleep(1500);
   await b.shot(process.env.NO_ROLE ? "05-joined-no-role" : "05-joined");
 
+  // Named after the workspace (the engine's computer), not the address it was reached at.
+  const switcher = () =>
+    b.evaluate(
+      `document.querySelector("aside [aria-haspopup=menu]")?.textContent.trim() ?? "NO SWITCHER"`,
+    );
+  const engineName = os.hostname().replace(/\.local$/i, ""); // as the app shows it
+  let label = "";
+  for (let i = 0; i < 40 && label !== engineName; i++) {
+    label = await switcher();
+    if (label !== engineName) await sleep(250);
+  }
+  check("the joined workspace has the engine's name", label === engineName, label);
+
+  // Renamed on B: kept, also after B restarts.
+  const openMenu = () =>
+    b.evaluate(
+      `(() => { const t = document.querySelector("aside [aria-haspopup=menu]"); if (!t) return "NO TRIGGER"; for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) t.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerType: "mouse" })); return "ok"; })()`,
+    );
+  console.log("menu:", await openMenu());
+  await b.waitFor("Rename this workspace");
+  console.log("rename:", await b.click("Rename this workspace", "[role=menuitem]"));
+  step("rename dialog", await b.waitFor("Only on this device"));
+  console.log("new name:", await b.fill("[role=dialog] input", "Sam's server"));
+  await sleep(200);
+  await b.shot("05b-rename");
+  console.log("save:", await b.click("Save", "[role=dialog] button[type=submit]"));
+  for (let i = 0; i < 40 && label !== "Sam's server"; i++) {
+    label = await switcher();
+    if (label !== "Sam's server") await sleep(250);
+  }
+  check("renamed", label === "Sam's server", label);
+  await sleep(400);
+  await b.shot("05c-renamed");
+
+  const bErrors = b.app.log;
+  b.ws.close();
+  const bExit = new Promise((r) => b.app.once("exit", r));
+  b.app.kill();
+  await bExit;
+  b = await client("client-b", pipeFor(`selfhost-join-${process.pid}-nobody`));
+  b.app.log = bErrors + b.app.log;
+  label = "";
+  for (let i = 0; i < 60 && label !== "Sam's server"; i++) {
+    label = await switcher();
+    if (label !== "Sam's server") await sleep(250);
+  }
+  check("the name stays after a restart", label === "Sam's server", label);
+
   // Back on A: Grace is a member now.
   console.log("a settings:", await a.click("Settings", "aside button"));
   await sleep(600);

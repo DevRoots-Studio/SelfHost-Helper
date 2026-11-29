@@ -168,6 +168,7 @@ not only through the API or CLI.
   - Settings → Engine → Remote access: on/off, address and port, status, fingerprint
   - invites come as a link to copy, with an optional address override
   - pending invites under Members: who made each one, its roles, when it expires, and Revoke
+  - a joined workspace is named after the engine's workspace (its computer's name), and can be renamed on this device from the workspace menu
   - "Join a workspace" on the start screen
   - clicking a `selfhost://join` link opens the app on the Join form, filled in (also when the app
     is already open). Packaged builds register the link type; in development set
@@ -202,49 +203,47 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 
 ### Next up (small, finishes what's there)
 
-1. **Name remote workspaces.** A joined workspace is labelled with the engine's address (for
-   example `127.0.0.1`). Use the workspace name from the engine, and let people rename it locally.
-2. **"Exited with code 1" when stopping a native app on Windows.** Stopping kills the process
+1. **"Exited with code 1" when stopping a native app on Windows.** Stopping kills the process
    tree, and the status shows it as a crash. The supervisor should record a stop it asked for as
    "Stopped".
-3. **Fewer polls now that events exist.** Slow the idle intervals (app list 4 s, deployments 5 s)
+2. **Fewer polls now that events exist.** Slow the idle intervals (app list 4 s, deployments 5 s)
    while the stream is connected. Add events for members, roles and tunnels so those pages go
    live too.
-4. **Sidebar groups live in the browser's storage.** The parity doc (16) says they belong to the
+3. **Sidebar groups live in the browser's storage.** The parity doc (16) says they belong to the
    workspace on the daemon, so every member and device sees the same groups.
 
 ### Core features still missing
 
-5. **More languages:** detectors and managed runtimes for Python, Go, Java, .NET, Ruby, PHP and
+4. **More languages:** detectors and managed runtimes for Python, Go, Java, .NET, Ruby, PHP and
    Rust (09-detection-pipeline, 16 "managed runtimes"). The plugin seams exist (ADR-0011).
-6. **Git** (16): status, diff, stage, commit, push, pull, branches, clone. Then apps from a Git
+5. **Git** (16): status, diff, stage, commit, push, pull, branches, clone. Then apps from a Git
    URL. The toolchain already reports Git and gh.
-7. **Push-to-deploy** (ADR-0034): webhook or polling, then build and deploy.
-8. **Domains and HTTPS for apps** through Caddy (ADR-0025).
-9. **One-click databases** (Postgres, MySQL, Redis…), Docker only (ADR-0027).
-10. **Logs:** compressed segments and retention (ADR-0028), search, and download.
-11. **Metrics history** (12-observability): charts over time, not just the live numbers. Health
+6. **Push-to-deploy** (ADR-0034): webhook or polling, then build and deploy.
+7. **Domains and HTTPS for apps** through Caddy (ADR-0025).
+8. **One-click databases** (Postgres, MySQL, Redis…), Docker only (ADR-0027).
+9. **Logs:** compressed segments and retention (ADR-0028), search, and download.
+10. **Metrics history** (12-observability): charts over time, not just the live numbers. Health
     checks and alerts. Notifications in the app and on external channels.
-12. **Backups and restore** (16): workspace config, app data, and a v0 importer.
-13. **Search in files** with managed ripgrep (16). **LSP** in the code editor (16): language
+11. **Backups and restore** (16): workspace config, app data, and a v0 importer.
+12. **Search in files** with managed ripgrep (16). **LSP** in the code editor (16): language
     servers run on the engine's computer.
-14. **Docker extras:** prune old images, build-time environment variables (build args), and a
+13. **Docker extras:** prune old images, build-time environment variables (build args), and a
     registry login.
-15. **Kubernetes driver** (ADR-0012, 08). The capability map already has `kubectl`.
+14. **Kubernetes driver** (ADR-0012, 08). The capability map already has `kubectl`.
 
 ### Shipping
 
-16. **Packaging** (ADR-0032, 13):
+15. **Packaging** (ADR-0032, 13):
     - client installers with the daemon bundled, declaring the `selfhost://` link type (Linux
       `.desktop` `x-scheme-handler/selfhost`, macOS `CFBundleURLTypes`, Windows registry)
     - running the daemon as a background agent or service
     - integrity checks
     - unsigned distribution (ADR-0018), including the macOS flow
-17. **Auto-update** of the client and daemon (16).
-18. **v0 → V1 bridge release** (ADR-0017): import v0 projects and settings.
-19. **Onboarding and sample apps** (ADR-0021, ADR-0033, 15-onboarding-ux).
-20. **Tray** with live controls for every workspace (16). Start minimized and launch at login.
-21. **Product analytics**, opt-in through PostHog (ADR-0016).
+16. **Auto-update** of the client and daemon (16).
+17. **v0 → V1 bridge release** (ADR-0017): import v0 projects and settings.
+18. **Onboarding and sample apps** (ADR-0021, ADR-0033, 15-onboarding-ux).
+19. **Tray** with live controls for every workspace (16). Start minimized and launch at login.
+20. **Product analytics**, opt-in through PostHog (ADR-0016).
 
 ---
 
