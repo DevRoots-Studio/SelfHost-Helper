@@ -45,7 +45,7 @@ describe("ToolchainService", () => {
           "github.com\n  ✓ Logged in to github.com account ada (keyring)\n",
         ),
         "docker --version": ok("Docker version 27.3.1, build ce12230\n"),
-        "docker info --format {{.ServerVersion}}": ok(
+        "docker version --format {{.Server.Version}}": ok(
           "",
           1,
           "Cannot connect to the Docker daemon. Is the docker daemon running?",
