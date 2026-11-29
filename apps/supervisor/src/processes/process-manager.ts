@@ -154,6 +154,13 @@ export class ProcessManager {
       });
       child.once("close", (code, signal) => {
         if (settled) return;
+        // A stop we asked for is "Stopped" however the app went: on Windows a forced stop
+        // (taskkill /F) looks like exit code 1, and apps often exit 1 on SIGTERM.
+        if (entry.stopRequested) {
+          entry.log.system("Stopped");
+          finish(null);
+          return;
+        }
         entry.log.system(signal ? `Stopped by ${signal}` : `Exited with code ${code ?? "unknown"}`);
         finish(code);
       });
