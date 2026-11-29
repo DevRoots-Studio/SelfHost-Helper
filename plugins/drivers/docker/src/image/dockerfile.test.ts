@@ -88,6 +88,35 @@ describe("generateDockerfile", () => {
     expect(DEFAULT_DOCKERIGNORE.split("\n")).toContain(".selfhost");
   });
 
+  it("builds Java in the Maven or Gradle image for the plan's tool and JDK", () => {
+    const spring = generateDockerfile(
+      plan({
+        detector: "java",
+        runtime: { name: "java", version: "17", source: "managed" },
+        packageManager: "maven@3.9.9",
+        install: [],
+        build: [{ command: "mvn", args: ["-B", "-DskipTests", "package"] }],
+        start: {
+          command: "java",
+          args: ["-jar", "target/app-1.0.jar", "--server.port=${PORT}", "--server.address=${HOST}"],
+        },
+      }),
+    );
+    const lines = spring.dockerfile.split("\n");
+    expect(lines).toContain("FROM docker.io/library/maven:3.9.9-eclipse-temurin-17");
+    expect(lines).toContain('RUN ["mvn","-B","-DskipTests","package"]');
+    expect(spring.fixedPort).toBe(8000);
+    expect(lines.filter(Boolean).at(-1)).toBe(
+      'CMD ["java","-jar","target/app-1.0.jar","--server.port=8000","--server.address=0.0.0.0"]',
+    );
+    expect(baseImage({ name: "java", version: "21", source: "managed" }, "gradle@8.14.3")).toBe(
+      "docker.io/library/gradle:8.14.3-jdk21",
+    );
+    expect(baseImage({ name: "java", version: "21", source: "managed" })).toBe(
+      "docker.io/library/eclipse-temurin:21-jdk",
+    );
+  });
+
   it("keeps arguments literal: no shell expansion", () => {
     const { dockerfile } = generateDockerfile(
       plan({ start: { command: "node", args: ["-e", 'console.log("$HOME && rm -rf /")'] } }),

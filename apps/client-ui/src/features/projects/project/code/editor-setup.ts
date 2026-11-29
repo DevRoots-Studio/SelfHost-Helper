@@ -16,6 +16,7 @@ import {
 import { css } from "@codemirror/lang-css";
 import { go } from "@codemirror/lang-go";
 import { html } from "@codemirror/lang-html";
+import { java } from "@codemirror/lang-java";
 import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { markdown } from "@codemirror/lang-markdown";
@@ -89,6 +90,8 @@ export function languageFor(path: string): Extension | null {
       return python();
     case "go":
       return go();
+    case "java":
+      return java();
     case "yml":
     case "yaml":
       return yaml();

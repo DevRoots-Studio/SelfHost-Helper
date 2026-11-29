@@ -26,12 +26,14 @@ export function unpack(archive: string, into: string, what: string, signal: Abor
 }
 
 /**
- * Download `url` to `file`, checking it against a published SHA-256 (10-toolchain "managed
+ * Download `url` to `file`, checking it against a published SHA-256 (or SHA-512) (10-toolchain "managed
  * downloads"). Progress goes to `log` in quarter steps; a mismatch deletes nothing but throws.
  */
 export async function downloadVerified(opts: {
   url: string;
-  sha256: string;
+  /** Hex digest the file must have (SHA-256 unless `algorithm` says otherwise). */
+  digest: string;
+  algorithm?: "sha256" | "sha512";
   file: string;
   /** "Node 24.11.1", for messages. */
   what: string;
@@ -44,7 +46,7 @@ export async function downloadVerified(opts: {
   if (!response.ok || !response.body) {
     throw new Error(`Couldn't download ${opts.what} (HTTP ${response.status})`);
   }
-  const hash = crypto.createHash("sha256");
+  const hash = crypto.createHash(opts.algorithm ?? "sha256");
   const total = Number(response.headers.get("content-length")) || 0;
   let received = 0;
   let reported = 0;
@@ -59,7 +61,7 @@ export async function downloadVerified(opts: {
     }
   });
   await pipeline(body, fs.createWriteStream(opts.file), { signal: opts.signal });
-  if (hash.digest("hex") !== opts.sha256.toLowerCase()) {
+  if (hash.digest("hex") !== opts.digest.toLowerCase()) {
     throw new Error(`${opts.what} download is corrupted (checksum mismatch); not installed`);
   }
 }

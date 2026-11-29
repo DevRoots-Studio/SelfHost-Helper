@@ -30,6 +30,7 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
 
   const pyServiceId = `${serviceId}-py`;
   const goServiceId = `${serviceId}-go`;
+  const javaServiceId = `${serviceId}-java`;
 
   afterAll(() => {
     docker(
@@ -38,6 +39,7 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
       `selfhost-${serviceId}`,
       `selfhost-${pyServiceId}`,
       `selfhost-${goServiceId}`,
+      `selfhost-${javaServiceId}`,
     );
     docker(
       "image",
@@ -46,6 +48,7 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
       imageName(serviceId, "d1"),
       imageName(pyServiceId, "d1"),
       imageName(goServiceId, "d1"),
+      imageName(javaServiceId, "d1"),
     );
     fs.rmSync(root, { recursive: true, force: true });
   });
@@ -248,4 +251,75 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
     await driver.stop(ctx, handle, { graceMs: 2000 });
     controller.abort();
   }, 600_000);
+
+  it("builds a Maven app in the maven image and runs its jar", async () => {
+    const app = path.join(root, "java");
+    fs.mkdirSync(path.join(app, "src", "main", "java", "demo"), { recursive: true });
+    fs.writeFileSync(
+      path.join(app, "pom.xml"),
+      [
+        "<project>",
+        "  <modelVersion>4.0.0</modelVersion>",
+        "  <groupId>demo</groupId><artifactId>hello</artifactId><version>1.0</version>",
+        "  <properties><maven.compiler.release>21</maven.compiler.release></properties>",
+        "  <build><plugins><plugin><artifactId>maven-jar-plugin</artifactId><version>3.4.2</version>",
+        "    <configuration><archive><manifest><mainClass>demo.Main</mainClass></manifest></archive></configuration>",
+        "  </plugin></plugins></build>",
+        "</project>",
+      ].join("\n"),
+    );
+    fs.writeFileSync(
+      path.join(app, "src", "main", "java", "demo", "Main.java"),
+      [
+        "package demo;",
+        "import com.sun.net.httpserver.HttpServer;",
+        "import java.net.InetSocketAddress;",
+        "public class Main {",
+        "  public static void main(String[] a) throws Exception {",
+        '    HttpServer s = HttpServer.create(new InetSocketAddress(Integer.parseInt(System.getenv("PORT"))), 0);',
+        '    s.createContext("/", x -> { byte[] b = ("java " + Runtime.version().feature()).getBytes(); x.sendResponseHeaders(200, b.length); x.getResponseBody().write(b); x.close(); });',
+        "    s.start();",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    const plan: Plan = {
+      detector: "java",
+      confidence: 1,
+      runtime: { name: "java", version: "21", source: "managed" },
+      packageManager: "maven@3.9.11",
+      install: [],
+      build: [{ command: "mvn", args: ["-B", "-DskipTests", "package"] }],
+      start: { command: "java", args: ["-jar", "target/hello-1.0.jar"] },
+      workdir: "",
+      ports: [{ name: "web", protocol: "http" }],
+      env: [],
+      notes: [],
+    };
+    const port = await freePort();
+    const controller = new AbortController();
+    const ctx: DriverContext = {
+      workspaceId: "ws-it",
+      serviceId: javaServiceId,
+      deploymentId: "d1",
+      sourceRoot: app,
+      env: { PORT: String(port) },
+      restartPolicy: "never",
+      logDir: app,
+      signal: controller.signal,
+      log: () => {},
+    };
+    const driver = new DockerDriver({ cli: createDockerCli() });
+    const handle = await driver.start(ctx, await driver.prepare(ctx, plan));
+    let body = "";
+    for (let i = 0; i < 60 && !body; i++) {
+      body = await fetch(`http://127.0.0.1:${port}`)
+        .then((r) => r.text())
+        .catch(() => "");
+      if (!body) await new Promise((r) => setTimeout(r, 500));
+    }
+    expect(body).toBe("java 21");
+    await driver.stop(ctx, handle, { graceMs: 2000 });
+    controller.abort();
+  }, 900_000);
 });
