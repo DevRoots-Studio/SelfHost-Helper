@@ -39,6 +39,7 @@ describe("daemon contract", () => {
 
   it("keeps local-only procedures to an explicit allowlist", () => {
     const localOnes = procedures.filter(([, m]) => m.access?.kind === "local").map(([p]) => p);
-    expect(localOnes).toEqual(["auth.setupStatus"]);
+    // signInLocally: the owner signs in again on the engine's own computer (ADR-0039).
+    expect(localOnes).toEqual(["auth.setupStatus", "auth.signInLocally"]);
   });
 });
