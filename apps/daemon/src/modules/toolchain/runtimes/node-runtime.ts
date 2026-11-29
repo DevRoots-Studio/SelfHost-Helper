@@ -17,6 +17,7 @@ import {
   type NodeReleaseEntry,
 } from "./node-releases.js";
 import { ensurePackageManager, type ManagedPackageManager } from "./package-managers.js";
+import { pathOnlyRuntime } from "./runtimes.js";
 
 export interface NodeRuntimeOptions {
   /** `<dataDir>`: runtimes go to `runtimes/node`, package managers to `tools`. */
@@ -212,15 +213,4 @@ export class NodeRuntimeProvider implements RuntimeProvider {
 function parsePackageManager(value: string | undefined) {
   const match = value ? /^(pnpm|yarn|npm|bun)(?:@(.+))?$/.exec(value) : null;
   return match ? { name: match[1] ?? "", version: match[2] } : undefined;
-}
-
-/** No runtime: commands come from PATH as they are (custom commands). */
-function pathOnlyRuntime(): RuntimeEnvironment {
-  return {
-    name: "system",
-    version: "",
-    source: "system",
-    pathDirs: [],
-    resolve: (step) => Promise.resolve({ command: step.command, args: [...step.args] }),
-  };
 }

@@ -14,7 +14,7 @@ import { ProjectsModule, appBaseEnv } from "../projects/projects.module.js";
 import { ServiceRemovals } from "../projects/runtime/service-removals.js";
 import { SupervisorLink } from "../projects/runtime/supervisor-link.js";
 import { SecretBox } from "../../core/secrets/secret-box.js";
-import { NodeRuntimeProvider } from "../toolchain/runtimes/node-runtime.js";
+import { Runtimes } from "../toolchain/runtimes/runtimes.js";
 import { AppContext } from "./app-context.js";
 import {
   FilesController,
@@ -72,8 +72,8 @@ class WorkbenchLifecycle implements OnApplicationBootstrap, OnApplicationShutdow
     },
     {
       provide: TerminalService,
-      inject: [AppContext, SecretBox, NodeRuntimeProvider],
-      useFactory: (ctx: AppContext, secrets: SecretBox, runtimes: NodeRuntimeProvider) =>
+      inject: [AppContext, SecretBox, Runtimes],
+      useFactory: (ctx: AppContext, secrets: SecretBox, runtimes: Runtimes) =>
         new TerminalService({ ctx, secrets, runtimes, baseEnv: appBaseEnv }),
     },
     {

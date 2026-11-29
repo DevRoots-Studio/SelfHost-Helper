@@ -167,6 +167,79 @@ describe("projects (end to end)", () => {
     await expect(fetch(svc.url!)).rejects.toThrow();
   });
 
+  it("detects a Python app and names it from pyproject.toml", async () => {
+    const root = folder("py-detect", {
+      "pyproject.toml": '[project]\nname = "notes-api"\ndependencies = ["fastapi[standard]"]\n',
+      "main.py": "from fastapi import FastAPI\napp = FastAPI()\n",
+    });
+    const result = await as(owner).projects.detect({ path: root });
+    expect(result).toMatchObject({
+      suggestedName: "notes-api",
+      plan: {
+        detector: "python",
+        runtime: { name: "python", source: "managed" },
+        start: { command: "uvicorn", args: ["main:app", "--host", "${HOST}", "--port", "${PORT}"] },
+      },
+    });
+  });
+
+  // Downloads uv, a Python and a package for real, so only where the network is allowed (CI).
+  it.runIf(process.env.SELFHOST_NETWORK_TESTS === "1")(
+    "runs a Python app in its own .venv with a managed Python",
+    async () => {
+      const root = folder("py-app", {
+        "requirements.txt": "six==1.16.0\n",
+        "main.py": [
+          "import sys, six",
+          "from http.server import BaseHTTPRequestHandler, HTTPServer",
+          "class Hello(BaseHTTPRequestHandler):",
+          "    def do_GET(self):",
+          "        body = ('hello from python %d.%d with six %s in %s' % (sys.version_info[0], sys.version_info[1], six.__version__, sys.prefix)).encode()",
+          "        self.send_response(200); self.end_headers(); self.wfile.write(body)",
+          "print('listening on', sys.argv[1], sys.argv[2])",
+          "HTTPServer((sys.argv[1], int(sys.argv[2])), Hello).serve_forever()",
+        ].join("\n"),
+        ".python-version": "3.12\n",
+      });
+      const detected = await as(owner).projects.detect({ path: root });
+      const plan: Plan = {
+        ...detected.plan!,
+        start: { command: "python", args: ["main.py", "${HOST}", "${PORT}"] },
+      };
+      expect(plan.install).toEqual([
+        { command: "uv", args: ["venv", "--allow-existing", ".venv"] },
+        { command: "uv", args: ["pip", "install", "-r", "requirements.txt"] },
+      ]);
+      const created = await as(owner).projects.create({
+        name: "Py app",
+        path: root,
+        plan,
+        env: [],
+      });
+      let last: Project | undefined;
+      for (let i = 0; i < 900; i++) {
+        last = await as(owner).projects.get({ id: created.id });
+        const state = service(last).latestDeployment?.state;
+        if (state === "running" || state === "failed") break;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      const svc = service(last!);
+      const logs = (await as(owner).services.logs({ id: svc.id })).lines.map((l) => l.text);
+      expect(svc.latestDeployment?.state, logs.join("\n")).toBe("running");
+      const body = await (await fetch(svc.url!)).text();
+      expect(body).toMatch(/^hello from python 3\.12 with six 1\.16\.0 in /);
+      // The app's own environment, not the system Python.
+      expect(fs.realpathSync(body.split(" in ")[1]!)).toBe(
+        fs.realpathSync(path.join(root, ".venv")),
+      );
+      expect(logs.some((t) => /^Using python 3\.12\.\d+ \(managed\)$/.test(t))).toBe(true);
+      // Printed lines show up without waiting for a buffer to fill.
+      expect(logs.some((t) => t.startsWith("listening on 127.0.0.1 "))).toBe(true);
+      await as(owner).services.stop({ id: svc.id });
+    },
+    240_000,
+  );
+
   it("serves a static site", async () => {
     const root = folder("static", { "index.html": "<h1>static site</h1>", ".env": "SECRET=1" });
     const detected = await as(owner).projects.detect({ path: root });
