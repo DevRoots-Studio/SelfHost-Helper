@@ -47,6 +47,13 @@ const Id = z.string().min(1).max(64);
 export const brokerContract = {
   connections: {
     list: oc.output(z.array(ConnectionSchema)),
+    /**
+     * Name a connection on this device. It then keeps that name instead of the workspace name the
+     * engine reports.
+     */
+    rename: oc
+      .input(z.object({ id: Id, label: z.string().trim().min(1).max(60) }))
+      .output(ConnectionSchema),
     /** Forget a connection on this device (its refresh token is deleted). */
     remove: oc.input(z.object({ id: Id })).output(z.object({ id: z.string() })),
     /**

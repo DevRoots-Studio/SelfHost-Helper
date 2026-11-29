@@ -9,6 +9,7 @@ export function createBrokerRouter(broker: Broker) {
     connections: {
       list: os.connections.list.handler(() => broker.list()),
       remove: os.connections.remove.handler(({ input }) => broker.remove(input.id)),
+      rename: os.connections.rename.handler(({ input }) => broker.rename(input.id, input.label)),
       join: os.connections.join.handler(({ input }) => broker.join(input)),
     },
     local: {
