@@ -64,7 +64,7 @@ export async function installNode(opts: InstallOptions): Promise<string> {
     const file = path.join(work, archive.file);
     await downloadVerified({
       url: `${base}/${archive.file}`,
-      sha256: expected,
+      digest: expected,
       file,
       what: `Node ${opts.version}`,
       fetch: opts.fetch,

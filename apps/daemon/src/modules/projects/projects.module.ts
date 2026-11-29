@@ -17,6 +17,7 @@ import { STORE } from "../../database/database.module.js";
 import { findExecutable } from "../../core/tools/find-executable.js";
 import { NodeRuntimeProvider } from "../toolchain/runtimes/node-runtime.js";
 import { GoRuntimeProvider } from "../toolchain/runtimes/go-runtime.js";
+import { JavaRuntimeProvider } from "../toolchain/runtimes/java-runtime.js";
 import { PythonRuntimeProvider } from "../toolchain/runtimes/python-runtime.js";
 import { Runtimes } from "../toolchain/runtimes/runtimes.js";
 import { ToolchainModule } from "../toolchain/toolchain.module.js";
@@ -101,6 +102,16 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
           go: new GoRuntimeProvider({
             dataDir: config.dataDir,
             ...(process.env.SELFHOST_GO_MIRROR && { mirror: process.env.SELFHOST_GO_MIRROR }),
+          }),
+          java: new JavaRuntimeProvider({
+            dataDir: config.dataDir,
+            ...(process.env.SELFHOST_JAVA_API && { api: process.env.SELFHOST_JAVA_API }),
+            ...(process.env.SELFHOST_MAVEN_MIRROR && {
+              mavenMirror: process.env.SELFHOST_MAVEN_MIRROR,
+            }),
+            ...(process.env.SELFHOST_GRADLE_MIRROR && {
+              gradleMirror: process.env.SELFHOST_GRADLE_MIRROR,
+            }),
           }),
         }),
     },

@@ -50,6 +50,29 @@ async function codeOf(promise: Promise<unknown>): Promise<string> {
   }
 }
 
+const JAVA_SERVER = [
+  "package demo;",
+  "",
+  "import com.sun.net.httpserver.HttpServer;",
+  "import java.net.InetSocketAddress;",
+  "",
+  "public class Main {",
+  "  public static void main(String[] args) throws Exception {",
+  '    int port = Integer.parseInt(System.getenv("PORT"));',
+  '    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);',
+  '    server.createContext("/", exchange -> {',
+  '      byte[] body = ("hello from java " + System.getProperty("java.specification.version") + " via " + System.getProperty("java.home")).getBytes();',
+  "      exchange.sendResponseHeaders(200, body.length);",
+  "      exchange.getResponseBody().write(body);",
+  "      exchange.close();",
+  "    });",
+  "    server.start();",
+  '    System.out.println("listening on " + port);',
+  "  }",
+  "}",
+  "",
+].join("\n");
+
 describe("projects (end to end)", () => {
   let daemon: TestDaemon;
   let owner: SessionOutput;
@@ -324,6 +347,110 @@ describe("projects (end to end)", () => {
       await as(owner).services.stop({ id: svc.id });
     },
     300_000,
+  );
+
+  it("detects a Spring Boot app built with Maven", async () => {
+    const root = folder("java-detect", {
+      "pom.xml":
+        "<project><parent><artifactId>spring-boot-starter-parent</artifactId><version>3.4.1</version></parent><artifactId>orders</artifactId><version>1.0.0</version><properties><java.version>17</java.version></properties></project>",
+    });
+    const result = await as(owner).projects.detect({ path: root });
+    expect(result).toMatchObject({
+      suggestedName: "orders",
+      plan: {
+        detector: "java",
+        runtime: { name: "java", version: "17", source: "managed" },
+        packageManager: "maven@3.9.11",
+        start: {
+          command: "java",
+          args: [
+            "-jar",
+            "target/orders-1.0.0.jar",
+            "--server.port=${PORT}",
+            "--server.address=${HOST}",
+          ],
+        },
+      },
+    });
+  });
+
+  /** Runs a project until it's running or failed, and returns its service and logs. */
+  async function runToEnd(name: string, root: string, plan: Plan) {
+    const created = await as(owner).projects.create({ name, path: root, plan, env: [] });
+    let last: Project | undefined;
+    for (let i = 0; i < 2400; i++) {
+      last = await as(owner).projects.get({ id: created.id });
+      const state = service(last).latestDeployment?.state;
+      if (state === "running" || state === "failed") break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    const svc = service(last!);
+    const logs = (await as(owner).services.logs({ id: svc.id })).lines.map((l) => l.text);
+    return { svc, logs };
+  }
+
+  // Downloads a JDK, Maven, Gradle and plugins for real, so only where the network is allowed (CI).
+  it.runIf(process.env.SELFHOST_NETWORK_TESTS === "1")(
+    "builds and runs Java apps with a managed JDK, Maven and Gradle",
+    async () => {
+      const maven = folder("java-maven", {
+        "pom.xml": [
+          "<project>",
+          "  <modelVersion>4.0.0</modelVersion>",
+          "  <groupId>demo</groupId>",
+          "  <artifactId>hello</artifactId>",
+          "  <version>1.0</version>",
+          "  <properties><maven.compiler.release>17</maven.compiler.release></properties>",
+          "  <build><plugins><plugin>",
+          "    <artifactId>maven-jar-plugin</artifactId>",
+          "    <version>3.4.2</version>",
+          "    <configuration><archive><manifest><mainClass>demo.Main</mainClass></manifest></archive></configuration>",
+          "  </plugin></plugins></build>",
+          "</project>",
+          "",
+        ].join("\n"),
+        "src/main/java/demo/Main.java": JAVA_SERVER,
+      });
+      const mavenPlan = (await as(owner).projects.detect({ path: maven })).plan!;
+      expect(mavenPlan.start).toEqual({ command: "java", args: ["-jar", "target/hello-1.0.jar"] });
+      const m = await runToEnd("Maven app", maven, mavenPlan);
+      expect(m.svc.latestDeployment?.state, m.logs.join("\n")).toBe("running");
+      const mavenBody = await (await fetch(m.svc.url!)).text();
+      expect(mavenBody).toMatch(/^hello from java 17 via /);
+      // The managed JDK, and Maven's repository in the engine's data folder.
+      expect(fs.realpathSync(mavenBody.split(" via ")[1]!)).toContain(
+        fs.realpathSync(path.join(daemon.config.dataDir, "runtimes", "java")),
+      );
+      expect(
+        fs.existsSync(path.join(daemon.config.dataDir, "cache", "maven", "repository", "org")),
+      ).toBe(true);
+      expect(m.logs.some((t) => /^Using java 17\.\S+ \(managed\)$/.test(t))).toBe(true);
+      await as(owner).services.stop({ id: m.svc.id });
+
+      const gradle = folder("java-gradle", {
+        "settings.gradle": "rootProject.name = 'greeter'\n",
+        "build.gradle": [
+          "plugins { id 'application' }",
+          "java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }",
+          "application { mainClass = 'demo.Main' }",
+          "",
+        ].join("\n"),
+        "src/main/java/demo/Main.java": JAVA_SERVER,
+      });
+      const gradlePlan = (await as(owner).projects.detect({ path: gradle })).plan!;
+      expect(gradlePlan.start).toEqual({
+        command: "java",
+        args: ["-cp", "build/install/greeter/lib/*", "demo.Main"],
+      });
+      const g = await runToEnd("Gradle app", gradle, gradlePlan);
+      expect(g.svc.latestDeployment?.state, g.logs.join("\n")).toBe("running");
+      expect(await (await fetch(g.svc.url!)).text()).toMatch(/^hello from java 21 via /);
+      expect(
+        fs.existsSync(path.join(daemon.config.dataDir, "cache", "gradle", "gradle.properties")),
+      ).toBe(true);
+      await as(owner).services.stop({ id: g.svc.id });
+    },
+    900_000,
   );
 
   it("serves a static site", async () => {

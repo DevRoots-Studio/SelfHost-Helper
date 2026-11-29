@@ -60,6 +60,7 @@ export function folderSnapshot(root: string): SourceSnapshot {
 
   return {
     files,
+    folderName: path.basename(absoluteRoot),
     readText(relativePath) {
       if (!known.has(relativePath)) return Promise.resolve(undefined);
       const file = path.join(absoluteRoot, ...relativePath.split("/"));
