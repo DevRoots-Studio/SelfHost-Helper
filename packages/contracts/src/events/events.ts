@@ -8,6 +8,8 @@ import type { PermissionName } from "../permissions/permissions.js";
  */
 export interface DomainEvents {
   "project.changed": { projectId: string; change: "created" | "updated" | "removed" };
+  /** The sidebar groups changed (created, renamed, reordered or deleted). */
+  "category.changed": { categoryId: string; change: "created" | "updated" | "removed" };
   "service.status_changed": { projectId: string; serviceId: string; status: RuntimeStatus };
   "deployment.state_changed": {
     projectId: string;
@@ -48,6 +50,7 @@ export type DomainEventOf<K extends DomainEventType> = Extract<DomainEvent, { ty
  */
 export const EVENT_PERMISSIONS: Record<DomainEventType, PermissionName> = {
   "project.changed": "PROJECT_VIEW",
+  "category.changed": "PROJECT_VIEW",
   "service.status_changed": "PROJECT_VIEW",
   "deployment.state_changed": "PROJECT_VIEW",
   "job.updated": "PROJECT_VIEW",

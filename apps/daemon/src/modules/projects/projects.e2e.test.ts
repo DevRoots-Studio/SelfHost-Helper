@@ -244,4 +244,61 @@ describe("projects (end to end)", () => {
       ),
     ).toBe("OK");
   });
+
+  it("keeps sidebar groups on the engine, the same for every member", async () => {
+    const root = folder("grouped", { "index.html": "<h1>hi</h1>" });
+    const detected = await as(owner).projects.detect({ path: root });
+    const project = await as(owner).projects.create({
+      name: "Grouped",
+      path: root,
+      plan: detected.plan!,
+      deploy: false,
+    });
+    const roles = await as(owner).roles.list();
+    const viewerInvite = await as(owner).invites.create({
+      roleIds: [roles.find((r) => r.name === "Viewer")!.id],
+      expiresInHours: 1,
+    });
+    const viewer = await daemon
+      .client()
+      .invites.redeem({ code: viewerInvite.code, displayName: "Vi", device });
+
+    const stream = await as(viewer).events.stream();
+    const next = stream.next();
+    await new Promise((r) => setTimeout(r, 200)); // let the subscription reach the daemon
+
+    // A developer makes a group and puts the app in it; everyone sees it.
+    const sites = await as(developer).categories.create({ name: "Sites", color: "indigo" });
+    expect((await next).value).toMatchObject({
+      type: "category.changed",
+      categoryId: sites.id,
+      change: "created",
+    });
+    await stream.return?.();
+    const tools = await as(developer).categories.create({ name: "Tools", color: null });
+    expect([sites.sortOrder, tools.sortOrder]).toEqual([0, 1]);
+    await as(developer).projects.update({ id: project.id, categoryId: sites.id });
+    expect((await as(viewer).categories.list()).map((c) => c.name)).toEqual(["Sites", "Tools"]);
+    expect((await as(viewer).projects.get({ id: project.id })).categoryId).toBe(sites.id);
+
+    // Viewers see groups but can't change them; unknown groups are refused.
+    expect(await codeOf(as(viewer).categories.create({ name: "Mine", color: null }))).toBe(
+      "FORBIDDEN",
+    );
+    expect(await codeOf(as(viewer).projects.update({ id: project.id, categoryId: tools.id }))).toBe(
+      "FORBIDDEN",
+    );
+    expect(
+      await codeOf(as(developer).projects.update({ id: project.id, categoryId: "nope" })),
+    ).toBe("NOT_FOUND");
+
+    // Rename and reorder, then delete: its apps become ungrouped.
+    await as(developer).categories.update({ id: sites.id, name: "Websites", sortOrder: 2 });
+    expect((await as(owner).categories.list()).map((c) => c.name)).toEqual(["Tools", "Websites"]);
+    await as(developer).categories.delete({ id: sites.id });
+    expect((await as(owner).categories.list()).map((c) => c.name)).toEqual(["Tools"]);
+    expect((await as(owner).projects.get({ id: project.id })).categoryId).toBeNull();
+    expect(await codeOf(as(developer).categories.delete({ id: sites.id }))).toBe("NOT_FOUND");
+    await as(owner).projects.delete({ id: project.id });
+  });
 });

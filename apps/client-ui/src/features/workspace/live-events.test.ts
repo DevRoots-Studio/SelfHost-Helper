@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { deploymentsAtom, projectsAtom, tunnelAtom } from "../projects/atoms";
 import { auditAtom, devicesAtom, invitesAtom, meAtom, membersAtom, rolesAtom } from "./atoms";
+import { categoriesAtom } from "../shell/sidebar-state";
 import { atomsFor } from "./live-events";
 
 describe("live events", () => {
@@ -38,6 +39,7 @@ describe("live events", () => {
       membersAtom("c1"),
       rolesAtom("c1"),
       invitesAtom("c1"),
+      categoriesAtom("c1"),
     ]);
   });
 

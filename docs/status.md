@@ -147,7 +147,8 @@ not only through the API or CLI.
     quick open) and Tunnel tabs
   - app settings dialog: name, color, icon, how it runs, restart policy, start with the computer,
     native or Docker, limits
-  - sidebar groups
+  - sidebar groups, kept on the engine so every member and device sees the same ones (folding a
+    group is remembered per device; groups made before this move to the engine on the next start)
 
 ### Toolchain (ADR-0015)
 
@@ -205,41 +206,40 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 
 ### Next up (small, finishes what's there)
 
-1. **Sidebar groups live in the browser's storage.** The parity doc (16) says they belong to the
-   workspace on the daemon, so every member and device sees the same groups.
+Nothing left: the small items are done. The list continues with the missing core features.
 
 ### Core features still missing
 
-2. **More languages:** detectors and managed runtimes for Python, Go, Java, .NET, Ruby, PHP and
+1. **More languages:** detectors and managed runtimes for Python, Go, Java, .NET, Ruby, PHP and
    Rust (09-detection-pipeline, 16 "managed runtimes"). The plugin seams exist (ADR-0011).
-3. **Git** (16): status, diff, stage, commit, push, pull, branches, clone. Then apps from a Git
+2. **Git** (16): status, diff, stage, commit, push, pull, branches, clone. Then apps from a Git
    URL. The toolchain already reports Git and gh.
-4. **Push-to-deploy** (ADR-0034): webhook or polling, then build and deploy.
-5. **Domains and HTTPS for apps** through Caddy (ADR-0025).
-6. **One-click databases** (Postgres, MySQL, Redis…), Docker only (ADR-0027).
-7. **Logs:** compressed segments and retention (ADR-0028), search, and download.
-8. **Metrics history** (12-observability): charts over time, not just the live numbers. Health
+3. **Push-to-deploy** (ADR-0034): webhook or polling, then build and deploy.
+4. **Domains and HTTPS for apps** through Caddy (ADR-0025).
+5. **One-click databases** (Postgres, MySQL, Redis…), Docker only (ADR-0027).
+6. **Logs:** compressed segments and retention (ADR-0028), search, and download.
+7. **Metrics history** (12-observability): charts over time, not just the live numbers. Health
    checks and alerts. Notifications in the app and on external channels.
-9. **Backups and restore** (16): workspace config, app data, and a v0 importer.
-10. **Search in files** with managed ripgrep (16). **LSP** in the code editor (16): language
-    servers run on the engine's computer.
-11. **Docker extras:** prune old images, build-time environment variables (build args), and a
+8. **Backups and restore** (16): workspace config, app data, and a v0 importer.
+9. **Search in files** with managed ripgrep (16). **LSP** in the code editor (16): language
+   servers run on the engine's computer.
+10. **Docker extras:** prune old images, build-time environment variables (build args), and a
     registry login.
-12. **Kubernetes driver** (ADR-0012, 08). The capability map already has `kubectl`.
+11. **Kubernetes driver** (ADR-0012, 08). The capability map already has `kubectl`.
 
 ### Shipping
 
-13. **Packaging** (ADR-0032, 13):
+12. **Packaging** (ADR-0032, 13):
     - client installers with the daemon bundled, declaring the `selfhost://` link type (Linux
       `.desktop` `x-scheme-handler/selfhost`, macOS `CFBundleURLTypes`, Windows registry)
     - running the daemon as a background agent or service
     - integrity checks
     - unsigned distribution (ADR-0018), including the macOS flow
-14. **Auto-update** of the client and daemon (16).
-15. **v0 → V1 bridge release** (ADR-0017): import v0 projects and settings.
-16. **Onboarding and sample apps** (ADR-0021, ADR-0033, 15-onboarding-ux).
-17. **Tray** with live controls for every workspace (16). Start minimized and launch at login.
-18. **Product analytics**, opt-in through PostHog (ADR-0016).
+13. **Auto-update** of the client and daemon (16).
+14. **v0 → V1 bridge release** (ADR-0017): import v0 projects and settings.
+15. **Onboarding and sample apps** (ADR-0021, ADR-0033, 15-onboarding-ux).
+16. **Tray** with live controls for every workspace (16). Start minimized and launch at login.
+17. **Product analytics**, opt-in through PostHog (ADR-0016).
 
 ---
 

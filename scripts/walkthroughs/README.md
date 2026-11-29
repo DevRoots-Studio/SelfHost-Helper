@@ -6,11 +6,11 @@ dev tooling, not tests: CI doesn't run them.
 
 Build first: `pnpm run build`.
 
-| Script       | What it does                                                                                                                                                                                                          |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `join.mjs`   | Two app profiles and one daemon: A becomes the owner, opens Tools, turns on remote access, invites. B joins with the link. Set `NO_ROLE=1` to invite without a role.                                                  |
-| `docker.mjs` | Adds an app, switches it to Docker with limits, and checks the overview and console.                                                                                                                                  |
-| `full.mjs`   | A full pass against an engine the app starts itself: set up, add and run an app, console, code, stop and start, every settings page, real Docker if `docker` works, quit and reopen, and the "Start the engine" page. |
+| Script       | What it does                                                                                                                                                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `join.mjs`   | Two app profiles and one daemon: A becomes the owner, opens Tools, turns on remote access, invites. B joins with the link. Set `NO_ROLE=1` to invite without a role.                                                                  |
+| `docker.mjs` | Adds an app, switches it to Docker with limits, and checks the overview and console.                                                                                                                                                  |
+| `full.mjs`   | A full pass against an engine the app starts itself: set up, add and run an app, console, code, stop and start, sidebar groups, every settings page, real Docker if `docker` works, quit and reopen, and the "Start the engine" page. |
 
 ```sh
 node scripts/walkthroughs/join.mjs   <repo root> <screenshots dir> <fake-docker dir>
