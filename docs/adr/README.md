@@ -51,3 +51,4 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0036](0036-app-workbench.md) | App workbench: files, console and Cloudflare tunnels | Accepted |
 | [0037](0037-python-apps-with-uv.md) | Python apps run with a managed uv, in a `.venv` inside the app | Accepted |
 | [0038](0038-go-apps.md) | Go apps are built with the newest Go that meets go.mod, into `.selfhost/bin` | Accepted |
+| [0039](0039-local-sign-in-again.md) | The engine's own computer signs its owner in again over the local pipe | Accepted |

@@ -27,7 +27,7 @@ team must be individually revocable.
 ## Consequences
 
 - No password database to leak; possession of a paired device is the credential.
-- Lost device = revoke from another device; a daemon-side recovery command (`selfhost owner reset`) requires shell access to the host.
+- Lost device = revoke from another device. On the engine's own computer, the owner signs in again over the local pipe when the app loses its token (ADR-0039).
 
 ## Alternatives considered
 
