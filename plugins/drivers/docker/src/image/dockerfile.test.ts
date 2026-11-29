@@ -1,6 +1,6 @@
 import type { Plan } from "@selfhost/domain";
 import { describe, expect, it } from "vitest";
-import { parseLogLine, parseSize, parseState, parseStats } from "../cli/parse.js";
+import { parseLogLine, parseSize, parseState, parseStats, statsContainerId } from "../cli/parse.js";
 import { baseImage, generateDockerfile } from "./dockerfile.js";
 
 const plan = (over: Partial<Plan> = {}): Plan => ({
@@ -100,6 +100,18 @@ describe("docker output parsing", () => {
       processCount: 7,
     });
     expect(parseStats('{"CPUPerc":"--","MemUsage":"-- / --","PIDs":"--"}', 5)).toEqual({ ts: 5 });
+    // Podman's docker command: numbers, and the id under ContainerID.
+    const podman =
+      '{"ContainerID":"eed4f187bdab3bd5","CPU":1.41,"MemUsage":9949184,"MemLimit":16418013184,"PIDs":7}';
+    expect(parseStats(podman, 5)).toEqual({
+      ts: 5,
+      cpuPercent: 1.41,
+      memoryBytes: 9949184,
+      processCount: 7,
+    });
+    expect(statsContainerId(podman)).toBe("eed4f187bdab3bd5");
+    expect(statsContainerId('{"ID":"abc123","CPUPerc":"1%"}')).toBe("abc123");
+    expect(statsContainerId("not json")).toBeUndefined();
     expect(parseSize("1.5GB")).toBe(1.5e9);
     expect(parseSize("??")).toBeUndefined();
   });

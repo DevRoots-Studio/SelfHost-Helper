@@ -62,7 +62,9 @@ too, so it never puts your real data behind a test pipe.
 For a throwaway engine, set `SELFHOST_DATA_DIR`, `SELFHOST_LISTEN` and `SELFHOST_SUPERVISOR_PIPE`
 to fresh values, like the walkthrough scripts do.
 
-PR screenshots come from [`scripts/walkthroughs/`](../scripts/walkthroughs/README.md). These
+PR screenshots come from [`scripts/walkthroughs/`](../scripts/walkthroughs/README.md).
+`full.mjs` there is a full pass over the app with PASS/FAIL checks; it passes on Linux (Fedora,
+Wayland, Podman). These
 scripts drive the real app; on a machine without Docker they use a stand-in `docker`.
 
 ### How we work
@@ -109,7 +111,8 @@ not only through the API or CLI.
 - **CI** on Windows, macOS and Ubuntu (ADR-0019): lint, format, build, typecheck and tests. The
   Docker driver also runs a real-Docker test on Ubuntu.
 - **Daemon** (ADR-0006): NestJS with Fastify and oRPC, and a deny-by-default access gate on every
-  procedure (ADR-0009). By default it listens only on a per-user pipe or socket.
+  procedure (ADR-0009). By default it listens only on a per-user pipe or socket (owner-only from
+  the moment it exists, without changing the process umask).
 - **Database** (ADR-0007): SQLite or Postgres through Drizzle, with migrations for both and a
   schema parity test. UUIDv7 ids (ADR-0024).
 - **Event bus and durable job queue** (ADR-0023): leases, retries, and recovery after a restart.
@@ -133,13 +136,13 @@ not only through the API or CLI.
   allocated automatically. Apps set to start with the computer come back after a crash or reboot.
 - **Native and Docker drivers** (ADR-0012): each app can run on the computer or in a container.
   The Docker driver builds images from driver-agnostic plans, and handles statuses, log following
-  and container stats. **CPU and memory limits** (ADR-0030) work in Docker only.
+  and container stats. It works with Docker and with Podman's `docker` command. **CPU and memory limits** (ADR-0030) work in Docker only.
 - **Workbench** (ADR-0036): browse and edit files in the app folder, a console that runs commands
   there (with colors), CPU and memory stats per process tree or container, and Cloudflare tunnels
   (quick or named).
 - **UI:**
   - guided Add app dialog
-  - app pages with Overview (live CPU and memory), Console, Code (Monaco, VS Code shortcuts,
+  - app pages with Overview (live CPU and memory), Console, Code (CodeMirror, VS Code shortcuts,
     quick open) and Tunnel tabs
   - app settings dialog: name, color, icon, how it runs, restart policy, start with the computer,
     native or Docker, limits
@@ -175,8 +178,10 @@ not only through the API or CLI.
   MessagePort.
 - Several workspaces with a switcher.
 - **Starts the local engine** (ADR-0014) when the app opens, unless the device only uses remote
-  workspaces. The start screen has a "Start the engine" button and shows why a start failed (the
-  end of the engine's log). The engine runs detached, so apps keep running after the app quits.
+  workspaces. The start screen, and a local workspace whose engine is stopped, have a "Start the
+  engine" button and show why a start failed (the end of the engine's log). The engine runs
+  detached, so apps keep running after the app quits. On macOS and Linux it starts with only
+  stdin, stdout and stderr open, so it never holds on to Electron's files and sockets.
   Registering it as a per-user agent that starts at login is part of packaging.
 - **Live updates:** the broker relays each connection's event stream and reconnects on its own.
   Pages reload what an event touches, with polling as a fallback. The daemon closes open

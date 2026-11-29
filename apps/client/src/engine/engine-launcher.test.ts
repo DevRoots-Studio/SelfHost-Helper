@@ -1,10 +1,17 @@
+import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EngineLauncher, EngineStartError, launchPlan, tail } from "./engine-launcher.js";
+import {
+  EngineLauncher,
+  EngineStartError,
+  launchPlan,
+  tail,
+  withoutInheritedFds,
+} from "./engine-launcher.js";
 
 let dir: string;
 beforeEach(() => {
@@ -199,5 +206,45 @@ describe("launchPlan", () => {
         daemonEntry: undefined,
       }),
     ).toMatchObject({ command: "/opt/node", args: [custom] });
+  });
+});
+
+describe("withoutInheritedFds", () => {
+  it("runs as is on Windows", () => {
+    expect(withoutInheritedFds("node", ["main.js"], "win32", () => true)).toEqual({
+      command: "node",
+      args: ["main.js"],
+    });
+  });
+
+  it("runs as is when there's no bash", () => {
+    expect(withoutInheritedFds("node", ["main.js"], "linux", () => false)).toEqual({
+      command: "node",
+      args: ["main.js"],
+    });
+  });
+
+  it.skipIf(process.platform === "win32")("leaves the engine only stdin, stdout and stderr", () => {
+    // The parent holds fd 40 open without close-on-exec, like Chromium's descriptors. bash opens
+    // it (a high number, so it can't be one Node opens for itself), then runs the parent.
+    const listFds = `console.log(require("fs").readdirSync(process.platform === "linux" ? "/proc/self/fd" : "/dev/fd").join(","))`;
+    const wrapped = withoutInheritedFds(process.execPath, ["-e", listFds]);
+    const parent = `
+        const { spawnSync } = require("child_process");
+        const run = (cmd, args) => spawnSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).stdout.trim();
+        console.log(JSON.stringify({
+          direct: run(process.execPath, ["-e", ${JSON.stringify(listFds)}]),
+          wrapped: run(${JSON.stringify(wrapped.command)}, ${JSON.stringify(wrapped.args)}),
+        }));`;
+    const result = spawnSync(
+      wrapped.command,
+      ["-c", 'exec 40</dev/null; exec "$@"', "parent", process.execPath, "-e", parent],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+    );
+    const fds = JSON.parse(result.stdout) as Record<"direct" | "wrapped", string>;
+    // The leak this guards against. (On macOS libuv already spawns with close-on-exec as the
+    // default, so a direct child is clean there too.)
+    if (process.platform === "linux") expect(fds.direct.split(",")).toContain("40");
+    expect(fds.wrapped.split(",")).not.toContain("40");
   });
 });

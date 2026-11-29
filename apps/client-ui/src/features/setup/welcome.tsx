@@ -10,6 +10,7 @@ import { refresh } from "../../lib/state/registry";
 import { useRemote } from "../../lib/state/remote";
 import { useAction } from "../../lib/state/use-action";
 import { StatusDot, type Tone } from "../projects/status";
+import { EngineStopped } from "./engine-start";
 import { JoinWorkspace } from "./join-workspace";
 
 const STATE: Record<Connection["state"], { text: string; tone: Tone }> = {
@@ -109,41 +110,12 @@ function ThisComputer() {
     await navigate({ to: "/w/$connectionId", params: { connectionId: connection.id } });
   });
 
-  const startEngine = useAction(async () => {
-    await (await connectBroker()).local.start();
-    refresh(localStatusAtom);
-  });
-
   if (status.connectionId) return null; // already paired: it's in the list above
 
   if (!status.running) {
-    const starting = status.starting || startEngine.pending;
     return (
       <Section title="This computer">
-        <Alert
-          tone={starting ? "info" : "warning"}
-          title={starting ? "Starting the engine…" : "The engine isn't running"}
-          action={
-            starting ? null : status.canStart ? (
-              <Button size="sm" onClick={() => void startEngine.run()}>
-                Start the engine
-              </Button>
-            ) : (
-              <Button variant="outline" size="sm" onClick={() => refresh(localStatusAtom)}>
-                Check again
-              </Button>
-            )
-          }
-        >
-          {starting
-            ? "The first start takes a few seconds while it sets up."
-            : "It's the part that keeps your apps running, even when this window is closed."}
-        </Alert>
-        {startEngine.error && (
-          <Alert tone="error" title="The engine didn't start">
-            <span className="whitespace-pre-wrap break-words">{startEngine.error}</span>
-          </Alert>
-        )}
+        <EngineStopped status={status} />
       </Section>
     );
   }

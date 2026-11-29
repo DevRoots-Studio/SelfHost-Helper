@@ -68,7 +68,7 @@ if (cmd === "__watch") {
   app.on("exit", (code) => process.exit(code ?? 1));
 } else if (cmd === "--version") {
   out("Docker version 27.3.1, build ce12230");
-} else if (cmd === "info") {
+} else if (cmd === "info" || cmd === "version") {
   out("27.3.1");
 } else if (cmd === "build") {
   const file = args[args.indexOf("--file") + 1];

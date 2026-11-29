@@ -46,23 +46,53 @@ export function parseSize(text: string): number | undefined {
   return match && unit ? Math.round(Number(match[1]) * unit) : undefined;
 }
 
-/** One line of `docker stats --no-stream --format {{json .}}`. */
+/**
+ * One line of `docker stats --no-stream --format {{json .}}`. Docker gives strings
+ * (`"CPUPerc":"1.41%"`, `"MemUsage":"9.5MiB / 15GiB"`, `"PIDs":"7"`); Podman's docker command
+ * gives numbers (`"CPU":1.41`, `"MemUsage":9949184` bytes, `"PIDs":7`).
+ */
 export function parseStats(json: string, ts: number): ResourceSample {
-  let row: { CPUPerc?: string; MemUsage?: string; PIDs?: string };
+  let row: StatsRow;
   try {
-    row = JSON.parse(json.trim().split(/\r?\n/)[0] ?? "") as typeof row;
+    row = JSON.parse(json.trim().split(/\r?\n/)[0] ?? "") as StatsRow;
   } catch {
     return { ts };
   }
-  const cpu = Number.parseFloat(row.CPUPerc ?? "");
-  const memory = parseSize((row.MemUsage ?? "").split("/")[0] ?? "");
-  const pids = Number.parseInt(row.PIDs ?? "", 10);
+  const cpu = typeof row.CPU === "number" ? row.CPU : Number.parseFloat(String(row.CPUPerc ?? ""));
+  const memory =
+    typeof row.MemUsage === "number"
+      ? Math.round(row.MemUsage)
+      : parseSize(String(row.MemUsage ?? "").split("/")[0] ?? "");
+  const pids =
+    typeof row.PIDs === "number" ? row.PIDs : Number.parseInt(String(row.PIDs ?? ""), 10);
   return {
     ts,
     ...(Number.isFinite(cpu) && { cpuPercent: cpu }),
-    ...(memory !== undefined && { memoryBytes: memory }),
+    ...(memory !== undefined && Number.isFinite(memory) && { memoryBytes: memory }),
     ...(Number.isFinite(pids) && { processCount: pids }),
   };
+}
+
+interface StatsRow {
+  /** Docker: the container id. */
+  ID?: unknown;
+  /** Podman: the full container id. */
+  ContainerID?: unknown;
+  CPUPerc?: unknown;
+  CPU?: unknown;
+  MemUsage?: unknown;
+  PIDs?: unknown;
+}
+
+/** The container id of one stats line (Docker `ID`, Podman `ContainerID`). */
+export function statsContainerId(json: string): string | undefined {
+  try {
+    const row = JSON.parse(json) as StatsRow;
+    const id = row.ID ?? row.ContainerID;
+    return typeof id === "string" ? id : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** `2024-11-28T10:00:00.123456789Z text` (docker logs --timestamps). */
