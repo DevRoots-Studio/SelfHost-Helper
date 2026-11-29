@@ -55,6 +55,7 @@ export const InviteSchema = z.object({
   createdAt: z.number().int(),
   expiresAt: z.number().int(),
 });
+export type Invite = z.infer<typeof InviteSchema>;
 
 export const DeviceSchema = z.object({
   id: z.string(),
