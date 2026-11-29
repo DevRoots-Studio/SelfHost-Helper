@@ -112,13 +112,15 @@ async function client(name, localPipe, extraArgs = []) {
     ws,
     evaluate,
     text,
-    async waitFor(needle, ms = 20000) {
+    /** Wait until `read()` (the page text by default) contains `needle` (a string or RegExp). */
+    async waitFor(needle, ms = 20000, read = text) {
+      let s = "";
       for (let t = 0; t < ms; t += 200) {
-        const s = await text();
-        if (s.includes(needle)) return s;
+        s = (await read()) ?? "";
+        if (typeof needle === "string" ? s.includes(needle) : needle.test(s)) return s;
         await sleep(200);
       }
-      return `TIMEOUT waiting for "${needle}":\n` + (await text());
+      return `TIMEOUT waiting for "${needle}":\n` + s;
     },
     click: (label, sel = "button, a") =>
       evaluate(
@@ -206,6 +208,53 @@ try {
   check("invite link", link.startsWith("selfhost://join?code="), link.slice(0, 40));
   await sleep(300);
   await a.shot("03-invite-link");
+
+  // Pending invites: listed, and one revoked.
+  const pendingRows = () => a.evaluate(`document.querySelectorAll("[data-invite]").length`);
+  const waitRows = async (n, ms = 15000) => {
+    let rows = -1;
+    for (let t = 0; t < ms && rows !== n; t += 250) {
+      rows = await pendingRows();
+      if (rows !== n) await sleep(250);
+    }
+    return rows;
+  };
+  check("the new invite is listed as pending", (await waitRows(1)) === 1);
+  const pendingText = await a.evaluate(
+    `document.querySelector("[data-setting=pending-invites]")?.innerText ?? ""`,
+  );
+  check(
+    "it says who made it and when it expires",
+    /Made by you/.test(pendingText) && /expires/.test(pendingText),
+    pendingText,
+  );
+  console.log("create another:", await a.click("Create another invite"));
+  let link2 = link;
+  for (let i = 0; i < 40 && link2 === link; i++) {
+    await sleep(250);
+    link2 = await a.evaluate(
+      `[...document.querySelectorAll("code")].map(c => c.textContent).find(t => t.startsWith("selfhost://join")) ?? ""`,
+    );
+  }
+  check("a second invite", link2 !== link && (await waitRows(2)) === 2);
+  // Newest first: the first row is the second invite.
+  console.log(
+    "revoke:",
+    await a.click("Revoke", "[data-invite] button[aria-label='Revoke this invite']"),
+  );
+  step("confirm revoke", await a.waitFor("Revoke this invite?"));
+  await a.shot("03b-revoke-invite");
+  console.log("confirm:", await a.click("Revoke", "[role=alertdialog] button"));
+  check("the revoked invite is gone from the list", (await waitRows(1)) === 1);
+  const stillShown = await a.evaluate(
+    `[...document.querySelectorAll("code")].some(c => c.textContent === ${JSON.stringify(link2)})`,
+  );
+  check("its link is no longer shown to copy", stillShown === false);
+  await a.evaluate(
+    `document.querySelector("[data-setting=pending-invites]")?.scrollIntoView({ block: "center" })`,
+  );
+  await sleep(300);
+  await a.shot("03c-pending-invites");
   await a.evaluate(
     `document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`,
   );
@@ -244,6 +293,17 @@ try {
       sleep(10000).then(() => again.exitCode !== null),
     ]),
   );
+  // The revoked link no longer works.
+  console.log("revoked link:", await b.fill("input[placeholder^='selfhost://join']", link2));
+  console.log("name:", await b.fill("input[placeholder='e.g. Sam']", "Grace"));
+  await sleep(300);
+  console.log("join (revoked):", await b.click("Join workspace", "button[type=submit]"));
+  const refused = await b.waitFor(/invite|code|expired|no longer/i, 15000, () =>
+    b.evaluate(`document.querySelector("[role=alert]")?.innerText ?? ""`),
+  );
+  step("revoked link", refused);
+  check("a revoked link is refused", !refused.startsWith("TIMEOUT"), refused);
+  await b.shot("04b-revoked-link");
   // And pasting works as before.
   console.log("link:", await b.fill("input[placeholder^='selfhost://join']", link));
   console.log("name:", await b.fill("input[placeholder='e.g. Sam']", "Grace"));
@@ -263,6 +323,12 @@ try {
   console.log("members:", await a.click("Members", "nav[aria-label='Settings sections'] button"));
   const members = await a.waitFor("Grace");
   check("owner sees the new member", members.includes("Grace"), "");
+  const emptied = await a.waitFor("No pending invites", 20000);
+  check(
+    "the used invite leaves the pending list",
+    !emptied.startsWith("TIMEOUT"),
+    emptied.slice(-400),
+  );
   await sleep(600);
   await a.shot("06-members");
 } finally {
