@@ -100,6 +100,8 @@ export class Broker {
   readonly #states = new Map<string, ConnectionState>();
   /** Remote connections whose label was checked against the engine's workspace name. */
   readonly #labelsChecked = new Set<string>();
+  /** Local sign-ins in flight, so parallel calls share one. */
+  readonly #signingIn = new Map<string, Promise<DaemonSession | undefined>>();
 
   constructor(private readonly deps: BrokerDeps) {}
 
@@ -308,8 +310,20 @@ export class Broker {
   }
 
   /** Forward one daemon procedure on a connection. */
-  async call(connectionId: string, path: readonly string[], input: unknown): Promise<unknown> {
-    const session = this.#sessions.get(connectionId);
+  async call(
+    connectionId: string,
+    path: readonly string[],
+    input: unknown,
+    retried = false,
+  ): Promise<unknown> {
+    let session: DaemonSession | undefined;
+    try {
+      session = await this.#sessionFor(connectionId);
+    } catch (error) {
+      if (!isNetworkError(error)) throw error;
+      this.#states.set(connectionId, "unreachable");
+      throw new ORPCError("SERVICE_UNAVAILABLE", { message: "The daemon is not reachable" });
+    }
     if (!session) {
       if (this.deps.vault.list().some((c) => c.id === connectionId)) {
         throw new ORPCError("UNAUTHORIZED", { message: "This device must be paired again" });
@@ -330,6 +344,10 @@ export class Broker {
       if (error instanceof SessionRevokedError) {
         this.#states.set(connectionId, "unauthorized");
         this.#sessions.delete(connectionId);
+        // This computer's engine: sign in again over its pipe, then try once more.
+        if (!retried && (await this.#sessionFor(connectionId))) {
+          return this.call(connectionId, path, input, true);
+        }
         throw new ORPCError("UNAUTHORIZED", { message: error.message });
       }
       if (isNetworkError(error)) {
@@ -348,7 +366,17 @@ export class Broker {
   async *events(connectionId: string, signal: AbortSignal): AsyncGenerator<LiveEvent> {
     let delay = 1000;
     while (!signal.aborted) {
-      const session = this.#sessions.get(connectionId);
+      let session: DaemonSession | undefined;
+      try {
+        session = await this.#sessionFor(connectionId);
+      } catch (error) {
+        if (signal.aborted) return;
+        if (!isNetworkError(error)) throw error;
+        this.#states.set(connectionId, "unreachable");
+        await sleep(delay, signal);
+        delay = Math.min(delay * 2, 30_000);
+        continue;
+      }
       if (!session) {
         if (this.deps.vault.list().some((c) => c.id === connectionId)) {
           throw new ORPCError("UNAUTHORIZED", { message: "This device must be paired again" });
@@ -368,6 +396,9 @@ export class Broker {
         if (error instanceof SessionRevokedError) {
           this.#states.set(connectionId, "unauthorized");
           this.#sessions.delete(connectionId);
+          if (this.deps.vault.list().find((c) => c.id === connectionId)?.kind === "local") {
+            continue; // signs in again over the pipe at the top of the loop
+          }
           throw new ORPCError("UNAUTHORIZED", { message: error.message });
         }
         if (isNetworkError(error)) this.#states.set(connectionId, "unreachable");
@@ -375,6 +406,51 @@ export class Broker {
         delay = Math.min(delay * 2, 30_000);
       }
     }
+  }
+
+  /**
+   * The connection's session. This computer's engine signs its owner in again over the local pipe
+   * when the saved token is gone: the keychain was reset or locked, or there is none and tokens
+   * only lived in memory (ADR-0039). Remote engines need a new invite instead.
+   */
+  async #sessionFor(connectionId: string): Promise<DaemonSession | undefined> {
+    const existing = this.#sessions.get(connectionId);
+    if (existing) return existing;
+    const saved = this.deps.vault.list().find((c) => c.id === connectionId);
+    if (saved?.kind !== "local") return undefined;
+    let pending = this.#signingIn.get(connectionId);
+    if (!pending) {
+      pending = this.#signInLocally(saved).finally(() => this.#signingIn.delete(connectionId));
+      this.#signingIn.set(connectionId, pending);
+    }
+    return pending;
+  }
+
+  async #signInLocally(saved: SavedConnection): Promise<DaemonSession | undefined> {
+    const client = this.deps.createClient({ kind: "local", endpoint: saved.endpoint });
+    let session: Awaited<ReturnType<DaemonClient["auth"]["signInLocally"]>>;
+    try {
+      session = await client.auth.signInLocally({
+        deviceId: saved.deviceId,
+        device: this.deps.deviceInfo,
+      });
+    } catch (error) {
+      if (isNetworkError(error)) throw error;
+      return undefined; // no owner, or an engine that can't do this yet
+    }
+    // Another workspace answers there now (the engine was reset): that's a new setup.
+    if (session.workspaceId !== saved.workspaceId) return undefined;
+    const connection: SavedConnection = {
+      ...saved,
+      userId: session.userId,
+      deviceId: session.deviceId,
+    };
+    this.deps.vault.save(connection, session.refreshToken);
+    const daemonSession = this.#session(connection, session.refreshToken);
+    daemonSession.seed(session);
+    this.#sessions.set(connection.id, daemonSession);
+    this.#states.set(connection.id, "connected");
+    return daemonSession;
   }
 
   #session(connection: SavedConnection, refreshToken: string): DaemonSession {

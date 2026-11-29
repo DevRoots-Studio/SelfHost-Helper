@@ -54,6 +54,38 @@ describe("auth over the local pipe", () => {
     });
   });
 
+  it("signs the owner back in on this computer when the app lost its token", async () => {
+    expect(await codeOf(daemon.client().auth.signInLocally({ device }))).toBe("UNAUTHORIZED");
+    const { setupCode } = await daemon.client().auth.setupStatus();
+    const first = await daemon
+      .client()
+      .auth.redeemSetup({ code: setupCode!, displayName: "Ada", device });
+
+    // The same device again: same identity, a working token, and the lost one only expires.
+    const again = await daemon.client().auth.signInLocally({ deviceId: first.deviceId, device });
+    expect(again).toMatchObject({ userId: first.userId, deviceId: first.deviceId });
+    expect((await daemon.client(again.accessToken).auth.whoami()).isOwner).toBe(true);
+    expect(await codeOf(daemon.client().auth.refresh({ refreshToken: first.refreshToken }))).toBe(
+      "UNAUTHORIZED",
+    );
+    // Not taken for a stolen copy: the device isn't revoked, its new token still works.
+    const next = await daemon.client().auth.refresh({ refreshToken: again.refreshToken });
+    expect(next.deviceId).toBe(first.deviceId);
+
+    // A revoked device stays signed out; without a device the owner gets a new one.
+    await daemon.client(next.accessToken).devices.revoke({ id: first.deviceId });
+    expect(
+      await codeOf(daemon.client().auth.signInLocally({ deviceId: first.deviceId, device })),
+    ).toBe("UNAUTHORIZED");
+    const fresh = await daemon.client().auth.signInLocally({ device });
+    expect(fresh.deviceId).not.toBe(first.deviceId);
+    expect(fresh.userId).toBe(first.userId);
+    const devices = await daemon.client(fresh.accessToken).devices.list({});
+    expect(devices.map((d) => d.id)).toEqual([fresh.deviceId]);
+    const audit = await daemon.client(fresh.accessToken).audit.list({ limit: 10 });
+    expect(audit.map((e) => e.action)).toContain("device.signed_in_locally");
+  });
+
   it("requires a valid access token for authenticated procedures", async () => {
     expect(await codeOf(daemon.client().auth.whoami())).toBe("UNAUTHORIZED");
     expect(await codeOf(daemon.client("sha_forged").auth.whoami())).toBe("UNAUTHORIZED");
@@ -75,6 +107,10 @@ describe("auth over TCP (network)", () => {
 
   it("never reveals the setup code off the local pipe", async () => {
     expect(await codeOf(daemon.client().auth.setupStatus())).toBe("FORBIDDEN");
+  });
+
+  it("never signs anyone in without a token off the local pipe", async () => {
+    expect(await codeOf(daemon.client().auth.signInLocally({ device }))).toBe("FORBIDDEN");
   });
 
   it("rejects a wrong setup code", async () => {

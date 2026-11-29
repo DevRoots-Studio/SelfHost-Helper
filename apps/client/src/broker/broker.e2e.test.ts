@@ -35,9 +35,9 @@ describe("broker with a real local daemon", () => {
   let daemon: ChildProcess | undefined;
 
   /** A client device: `name` gives it its own saved connections. */
-  const makeBroker = (name = "client") => {
+  const makeBroker = (name = "client", secrets: SecretBox = box) => {
     const broker = new Broker({
-      vault: new ConnectionVault(path.join(dir, name, "connections.json"), box),
+      vault: new ConnectionVault(path.join(dir, name, "connections.json"), secrets),
       localEndpoint: endpoint,
       createClient: (target, token) => {
         const auth = token ? { headers: () => ({ authorization: `Bearer ${token}` }) } : {};
@@ -147,6 +147,37 @@ describe("broker with a real local daemon", () => {
     expect(roles.map((r) => r.name)).toContain("Admin");
     // Restarts the daemon in the test itself, which takes seconds on slower CI machines.
   }, 30_000);
+
+  it("signs in again on its own when the keychain can't open the saved token", async () => {
+    const first = makeBroker();
+    const { id, deviceId } = await first.claimLocal({ displayName: "Ada" });
+
+    // A new login session replaced the keychain's key: the saved token can't be read any more.
+    const resetKeychain: SecretBox = {
+      ...box,
+      decrypt: () => {
+        throw new Error("Error while decrypting the ciphertext provided to safeStorage");
+      },
+    };
+    const second = makeBroker("client", resetKeychain);
+    expect(second.list()[0]?.state).toBe("unauthorized");
+    const me = (await second.call(id, ["auth", "whoami"], undefined)) as { deviceId: string };
+    // The same device, not a new one, and the connection works again.
+    expect(me.deviceId).toBe(deviceId);
+    expect(second.list()[0]).toMatchObject({ id, deviceId, state: "connected" });
+    const stream = second.events(id, new AbortController().signal);
+    expect((await stream.next()).value).toMatchObject({ type: "stream.connected" });
+    await stream.return(undefined);
+  });
+
+  it("keeps working across restarts without a keychain (tokens only in memory)", async () => {
+    const noKeychain: SecretBox = { ...box, available: false };
+    const first = makeBroker("client", noKeychain);
+    const { id } = await first.claimLocal({ displayName: "Ada" });
+    const second = makeBroker("client", noKeychain);
+    const roles = (await second.call(id, ["roles", "list"], undefined)) as { name: string }[];
+    expect(roles.map((r) => r.name)).toContain("Admin");
+  });
 
   it("reports an unreachable daemon without forgetting the connection", async () => {
     const broker = makeBroker();
