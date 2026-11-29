@@ -146,6 +146,43 @@ describe("native driver", () => {
     expect(logged.every((l) => l.deploymentId === ctx.deploymentId)).toBe(true);
   });
 
+  it("fills ${HOST} and ${PORT} into the start command, and runs with the runtime's settings", async () => {
+    const source = path.join(tmp, "args-app");
+    fs.mkdirSync(source, { recursive: true });
+    fs.writeFileSync(
+      path.join(source, "server.js"),
+      `const [host, port] = process.argv.slice(2); require("http").createServer((q,s)=>s.end(host+" "+process.env.FROM_RUNTIME+" "+process.env.SHARED)).listen(Number(port), host);`,
+    );
+    let asked: string | undefined;
+    const withEnv = new NativeDriver({
+      supervisor: () => Promise.resolve(supervisor),
+      runtimes: {
+        ensure: async (runtime, opts) => {
+          asked = opts.workdir;
+          return {
+            ...(await runtimes.ensure(runtime, opts)),
+            env: { FROM_RUNTIME: "venv", SHARED: "runtime" },
+          };
+        },
+      },
+      baseEnv: definedEnv(process.env),
+    });
+    const port = freePort();
+    // The app's own settings win over the runtime's.
+    const ctx = context(source, { PORT: String(port), SHARED: "app" });
+    const artifact = await withEnv.prepare(ctx, {
+      ...basePlan,
+      start: { command: "node", args: ["server.js", "${HOST}", "${PORT}"] },
+    });
+    expect(asked).toBe(source);
+    const handle = await withEnv.start(ctx, artifact);
+    expect(await waitForHttp(`http://127.0.0.1:${port}/`)).toBe("127.0.0.1 venv app");
+    await withEnv.stop(ctx, handle, { graceMs: 2000 });
+
+    // No port to give it: say so instead of starting the app on "${PORT}".
+    await expect(withEnv.start(context(source), artifact)).rejects.toThrow(/no port/);
+  });
+
   it("serves static output without exposing dotfiles", async () => {
     const source = path.join(tmp, "site");
     fs.mkdirSync(path.join(source, "dist"), { recursive: true });
