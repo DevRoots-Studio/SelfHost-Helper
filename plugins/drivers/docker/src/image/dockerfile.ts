@@ -1,10 +1,15 @@
 import path from "node:path";
 import type { Plan, PlanRuntime, Step } from "@selfhost/domain";
+import { fillPlaceholders, usesPlaceholders } from "@selfhost/plugin-sdk";
 
 /** Serves static sites (ADR-0025) inside containers. */
 export const STATIC_IMAGE = "nginx:1.27-alpine";
 const STATIC_ROOT = "/usr/share/nginx/html";
 const APP_ROOT = "/app";
+/** Port a container listens on when its start command takes the port as an argument. */
+export const PLACEHOLDER_PORT = 8000;
+/** The uv Python images install, the same release the native runtime uses (ADR-0037). */
+export const DOCKER_UV_VERSION = "0.12.24";
 
 export interface GeneratedDockerfile {
   dockerfile: string;
@@ -16,6 +21,8 @@ export interface GeneratedDockerfile {
 export const DEFAULT_DOCKERIGNORE = [
   "# Written by SelfHost Helper for its generated Dockerfile; add a .dockerignore to the project to replace it.",
   "node_modules",
+  ".venv",
+  "__pycache__",
   ".git",
   ".env",
   ".env.*",
@@ -51,7 +58,16 @@ function command(step: Step): string {
 }
 
 /** Installs the package manager a plan names, where the base image doesn't ship it. */
-function packageManagerSetup(plan: Plan): string[] {
+function packageManagerSetup(plan: Plan, workdir: string): string[] {
+  if (plan.runtime?.name === "python") {
+    // The image's own Python, never a download; the app's .venv comes first on PATH.
+    const venv = posix(workdir, ".venv");
+    return [
+      `RUN ${json(["pip", "install", "--no-cache-dir", `uv==${DOCKER_UV_VERSION}`])}`,
+      "ENV UV_NO_MANAGED_PYTHON=1 UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy UV_NO_CACHE=1 \\",
+      `    PYTHONUNBUFFERED=1 VIRTUAL_ENV=${venv} PATH=${venv}/bin:$PATH`,
+    ];
+  }
   if (plan.runtime?.name !== "node" || !plan.packageManager) return [];
   const [name, version] = plan.packageManager.split("@");
   if (name === "pnpm") {
@@ -108,7 +124,7 @@ export function generateDockerfile(plan: Plan): GeneratedDockerfile {
         `FROM ${baseImage(plan.runtime)} AS build`,
         `WORKDIR ${APP_ROOT}`,
         "COPY . .",
-        ...packageManagerSetup(plan),
+        ...packageManagerSetup(plan, workdir),
         ...(workdir === APP_ROOT ? [] : [`WORKDIR ${workdir}`]),
         ...stepLines(workdir, steps),
         "",
@@ -122,19 +138,30 @@ export function generateDockerfile(plan: Plan): GeneratedDockerfile {
   }
 
   if (!plan.start) throw new Error("The plan has no start command and no static files to serve");
+  // `${HOST}`/`${PORT}` in the start command: bind every interface on a known port.
+  const placeholders = usesPlaceholders(plan.start.args);
+  const port = plan.ports[0]?.target ?? PLACEHOLDER_PORT;
+  const start: Step = placeholders
+    ? {
+        ...plan.start,
+        args: fillPlaceholders(plan.start.args, { host: "0.0.0.0", port: String(port) }),
+      }
+    : plan.start;
   return {
     dockerfile: [
       ...header,
       `FROM ${baseImage(plan.runtime)}`,
       `WORKDIR ${APP_ROOT}`,
       "COPY . .",
-      ...packageManagerSetup(plan),
+      ...packageManagerSetup(plan, workdir),
       ...(workdir === APP_ROOT ? [] : [`WORKDIR ${workdir}`]),
       ...stepLines(workdir, steps),
       ...(plan.runtime?.name === "node" ? ["ENV NODE_ENV=production"] : []),
       ...(plan.start.cwd ? [`WORKDIR ${posix(workdir, plan.start.cwd)}`] : []),
-      `CMD ${command(plan.start)}`,
+      ...(placeholders ? [`EXPOSE ${port}`] : []),
+      `CMD ${command(start)}`,
       "",
     ].join("\n"),
+    ...(placeholders && { fixedPort: port }),
   };
 }
