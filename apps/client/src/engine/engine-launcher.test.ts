@@ -225,8 +225,8 @@ describe("withoutInheritedFds", () => {
   });
 
   it.skipIf(process.platform === "win32")("leaves the engine only stdin, stdout and stderr", () => {
-    // fd 40 of this parent is inherited (not close-on-exec), like Chromium's descriptors are.
-    // A high number, so it can't be one Node opens for itself at startup.
+    // The parent holds fd 40 open without close-on-exec, like Chromium's descriptors. bash opens
+    // it (a high number, so it can't be one Node opens for itself), then runs the parent.
     const listFds = `console.log(require("fs").readdirSync(process.platform === "linux" ? "/proc/self/fd" : "/dev/fd").join(","))`;
     const wrapped = withoutInheritedFds(process.execPath, ["-e", listFds]);
     const parent = `
@@ -236,12 +236,15 @@ describe("withoutInheritedFds", () => {
           direct: run(process.execPath, ["-e", ${JSON.stringify(listFds)}]),
           wrapped: run(${JSON.stringify(wrapped.command)}, ${JSON.stringify(wrapped.args)}),
         }));`;
-    const result = spawnSync(process.execPath, ["-e", parent], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "inherit", ...Array<"ignore">(37).fill("ignore"), "pipe"],
-    });
+    const result = spawnSync(
+      wrapped.command,
+      ["-c", 'exec 40</dev/null; exec "$@"', "parent", process.execPath, "-e", parent],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+    );
     const fds = JSON.parse(result.stdout) as Record<"direct" | "wrapped", string>;
-    expect(fds.direct.split(",")).toContain("40"); // the leak this guards against
+    // The leak this guards against. (On macOS libuv already spawns with close-on-exec as the
+    // default, so a direct child is clean there too.)
+    if (process.platform === "linux") expect(fds.direct.split(",")).toContain("40");
     expect(fds.wrapped.split(",")).not.toContain("40");
   });
 });
