@@ -10,6 +10,7 @@
     },
     "test": {
       "dependsOn": ["^build"],
+      "env": ["SELFHOST_NETWORK_TESTS"],
       "outputs": []
     },
     "dev": {

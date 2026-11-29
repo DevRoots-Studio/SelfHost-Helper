@@ -49,5 +49,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - run: pnpm run typecheck
-      # Includes the named-pipe (Windows) / unix-socket (macOS, Linux) transport tests.
+      # Includes the named-pipe (Windows) / unix-socket (macOS, Linux) transport tests, and
+      # tests that download real runtimes (uv, Python) the way users' computers do.
       - run: pnpm run test
+        env:
+          SELFHOST_NETWORK_TESTS: "1"
