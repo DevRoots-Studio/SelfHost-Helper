@@ -1,7 +1,7 @@
 # V1 status and roadmap
 
 Where the V1 rebuild stands, what's left, and what to do next. **Living document:** update it in
-the same PR as the work it describes. Last updated 2026-11-28, after PR #43.
+the same PR as the work it describes. Last updated 2026-11-29.
 
 The design itself is in the [architecture docs](architecture/) and [ADRs](adr/README.md). This
 page only tracks progress against them.
@@ -20,13 +20,17 @@ pnpm run build                  # everything, through turbo
 pnpm turbo run typecheck test   # all checks; CI also runs `pnpm lint` and `pnpm format:check`
 ```
 
-Running it by hand (the client doesn't start the engine by itself yet, see §3):
+Running it by hand:
 
 ```sh
-node apps/daemon/dist/main.js                 # the engine; prints "listening on …"
-pnpm --filter @selfhost/client start          # the desktop app; finds the local engine
+pnpm --filter @selfhost/client start          # the desktop app; starts the local engine if needed
+node apps/daemon/dist/main.js                 # or run the engine yourself; prints "listening on …"
 node apps/cli/dist/main.js status             # the CLI (`selfhost`)
 ```
+
+The app starts the built daemon with the system `node` (Electron's own Node can't load
+`better-sqlite3`), detached, logging to `engine.log` in the app's logs folder. It stays running
+after the app quits.
 
 UI hot reload: `pnpm --filter @selfhost/client-ui dev`, then `pnpm --filter @selfhost/client dev`.
 
@@ -42,6 +46,18 @@ The useful environment variables are read in
 | `SELFHOST_SECRET_KEY`      | the key for encrypted settings                 |
 | `SELFHOST_SECRET_STORE`    | where that key is kept                         |
 | `SELFHOST_SUPERVISOR_PIPE` | the supervisor's pipe (tests use their own)    |
+
+The desktop app reads a few of its own:
+
+| Variable                   | What it does                                                     |
+| -------------------------- | ---------------------------------------------------------------- |
+| `SELFHOST_LOCAL_PIPE`      | where the app looks for the local engine                         |
+| `SELFHOST_NO_ENGINE_START` | `1`: don't start the engine when the app opens                   |
+| `SELFHOST_DAEMON_NODE`     | the Node used to start the engine (default `node` on the `PATH`) |
+| `SELFHOST_DAEMON_ENTRY`    | the engine's `main.js` (default: the monorepo build)             |
+
+With a custom `SELFHOST_LOCAL_PIPE`, the app only starts an engine if `SELFHOST_DATA_DIR` is set
+too, so it never puts your real data behind a test pipe.
 
 For a throwaway engine, set `SELFHOST_DATA_DIR`, `SELFHOST_LISTEN` and `SELFHOST_SUPERVISOR_PIPE`
 to fresh values, like the walkthrough scripts do.
@@ -158,6 +174,10 @@ not only through the API or CLI.
   with the OS keychain and refreshed single-flight. The renderer talks to the broker over a
   MessagePort.
 - Several workspaces with a switcher.
+- **Starts the local engine** (ADR-0014) when the app opens, unless the device only uses remote
+  workspaces. The start screen has a "Start the engine" button and shows why a start failed (the
+  end of the engine's log). The engine runs detached, so apps keep running after the app quits.
+  Registering it as a per-user agent that starts at login is part of packaging.
 - **Live updates:** the broker relays each connection's event stream and reconnects on its own.
   Pages reload what an event touches, with polling as a fallback. The daemon closes open
   connections on shutdown, so connected apps never block SIGTERM.
@@ -172,55 +192,52 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 
 ### Next up (small, finishes what's there)
 
-1. **The client starts the local engine by itself** (ADR-0014). Today you run
-   `node apps/daemon/dist/main.js` by hand. The start screen shows "The engine isn't running"
-   with no way to start it.
-2. **Register `selfhost://` as a system protocol**, so clicking an invite link opens the app on
+1. **Register `selfhost://` as a system protocol**, so clicking an invite link opens the app on
    the Join form, already filled in. The Electron single-instance handler receives the URL.
-3. **Pending invites in the UI:** list them with who made them and when they expire, plus a
+2. **Pending invites in the UI:** list them with who made them and when they expire, plus a
    revoke button. The API exists (`invites.list` / `invites.revoke`).
-4. **Name remote workspaces.** A joined workspace is labelled with the engine's address (for
+3. **Name remote workspaces.** A joined workspace is labelled with the engine's address (for
    example `127.0.0.1`). Use the workspace name from the engine, and let people rename it locally.
-5. **"Exited with code 1" when stopping a native app on Windows.** Stopping kills the process
+4. **"Exited with code 1" when stopping a native app on Windows.** Stopping kills the process
    tree, and the status shows it as a crash. The supervisor should record a stop it asked for as
    "Stopped".
-6. **Fewer polls now that events exist.** Slow the idle intervals (app list 4 s, deployments 5 s)
+5. **Fewer polls now that events exist.** Slow the idle intervals (app list 4 s, deployments 5 s)
    while the stream is connected. Add events for members, roles and tunnels so those pages go
    live too.
-7. **Sidebar groups live in the browser's storage.** The parity doc (16) says they belong to the
+6. **Sidebar groups live in the browser's storage.** The parity doc (16) says they belong to the
    workspace on the daemon, so every member and device sees the same groups.
 
 ### Core features still missing
 
-8. **More languages:** detectors and managed runtimes for Python, Go, Java, .NET, Ruby, PHP and
+7. **More languages:** detectors and managed runtimes for Python, Go, Java, .NET, Ruby, PHP and
    Rust (09-detection-pipeline, 16 "managed runtimes"). The plugin seams exist (ADR-0011).
-9. **Git** (16): status, diff, stage, commit, push, pull, branches, clone. Then apps from a Git
+8. **Git** (16): status, diff, stage, commit, push, pull, branches, clone. Then apps from a Git
    URL. The toolchain already reports Git and gh.
-10. **Push-to-deploy** (ADR-0034): webhook or polling, then build and deploy.
-11. **Domains and HTTPS for apps** through Caddy (ADR-0025).
-12. **One-click databases** (Postgres, MySQL, Redis…), Docker only (ADR-0027).
-13. **Logs:** compressed segments and retention (ADR-0028), search, and download.
-14. **Metrics history** (12-observability): charts over time, not just the live numbers. Health
+9. **Push-to-deploy** (ADR-0034): webhook or polling, then build and deploy.
+10. **Domains and HTTPS for apps** through Caddy (ADR-0025).
+11. **One-click databases** (Postgres, MySQL, Redis…), Docker only (ADR-0027).
+12. **Logs:** compressed segments and retention (ADR-0028), search, and download.
+13. **Metrics history** (12-observability): charts over time, not just the live numbers. Health
     checks and alerts. Notifications in the app and on external channels.
-15. **Backups and restore** (16): workspace config, app data, and a v0 importer.
-16. **Search in files** with managed ripgrep (16). **LSP** in the code editor (16): language
+14. **Backups and restore** (16): workspace config, app data, and a v0 importer.
+15. **Search in files** with managed ripgrep (16). **LSP** in the code editor (16): language
     servers run on the engine's computer.
-17. **Docker extras:** prune old images, build-time environment variables (build args), and a
+16. **Docker extras:** prune old images, build-time environment variables (build args), and a
     registry login.
-18. **Kubernetes driver** (ADR-0012, 08). The capability map already has `kubectl`.
+17. **Kubernetes driver** (ADR-0012, 08). The capability map already has `kubectl`.
 
 ### Shipping
 
-19. **Packaging** (ADR-0032, 13):
+18. **Packaging** (ADR-0032, 13):
     - client installers with the daemon bundled
     - running the daemon as a background agent or service
     - integrity checks
     - unsigned distribution (ADR-0018), including the macOS flow
-20. **Auto-update** of the client and daemon (16).
-21. **v0 → V1 bridge release** (ADR-0017): import v0 projects and settings.
-22. **Onboarding and sample apps** (ADR-0021, ADR-0033, 15-onboarding-ux).
-23. **Tray** with live controls for every workspace (16). Start minimized and launch at login.
-24. **Product analytics**, opt-in through PostHog (ADR-0016).
+19. **Auto-update** of the client and daemon (16).
+20. **v0 → V1 bridge release** (ADR-0017): import v0 projects and settings.
+21. **Onboarding and sample apps** (ADR-0021, ADR-0033, 15-onboarding-ux).
+22. **Tray** with live controls for every workspace (16). Start minimized and launch at login.
+23. **Product analytics**, opt-in through PostHog (ADR-0016).
 
 ---
 
