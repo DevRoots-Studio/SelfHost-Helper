@@ -24,6 +24,7 @@
     "@selfhost/db": "workspace:*",
     "@selfhost/detector-node": "workspace:*",
     "@selfhost/detector-go": "workspace:*",
+    "@selfhost/detector-java": "workspace:*",
     "@selfhost/detector-python": "workspace:*",
     "@selfhost/detector-static": "workspace:*",
     "@selfhost/domain": "workspace:*",
