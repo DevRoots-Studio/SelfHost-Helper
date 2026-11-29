@@ -6,23 +6,23 @@ dev tooling, not tests: CI doesn't run them.
 
 Build first: `pnpm run build`.
 
-| Script       | What it does                                                                                                                                                                                                                                                                              |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `join.mjs`   | Two app profiles and one daemon: A becomes the owner, opens Tools, turns on remote access, invites. B joins with the link. Set `NO_ROLE=1` to invite without a role.                                                                                                                      |
-| `docker.mjs` | Adds an app, switches it to Docker with limits, and checks the overview and console.                                                                                                                                                                                                      |
-| `full.mjs`   | A full pass against an engine the app starts itself: set up, add and run an app, console, code, stop and start, sidebar groups, a FastAPI app on a managed Python (real downloads), every settings page, real Docker if `docker` works, quit and reopen, and the "Start the engine" page. |
+| Script       | What it does                                                                                                                                                                                                                                                                                                            |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `join.mjs`   | Two app profiles and one daemon: A becomes the owner, opens Tools, turns on remote access, invites. B joins with the link. Set `NO_ROLE=1` to invite without a role.                                                                                                                                                    |
+| `docker.mjs` | Adds an app, switches it to Docker with limits, and checks the overview and console.                                                                                                                                                                                                                                    |
+| `full.mjs`   | A full pass against an engine the app starts itself: set up, add and run an app, console, code, stop and start, sidebar groups, a FastAPI app on a managed Python and a chi app on a managed Go (real downloads), every settings page, real Docker if `docker` works, quit and reopen, and the "Start the engine" page. |
 
 ```sh
 node scripts/walkthroughs/join.mjs   <repo root> <screenshots dir> <fake-docker dir>
 node scripts/walkthroughs/docker.mjs <repo root> <screenshots dir> <fake-docker dir>
-node scripts/walkthroughs/full.mjs   <repo root> <screenshots dir>      # SKIP_DOCKER=1 / SKIP_PYTHON=1 to skip those parts
+node scripts/walkthroughs/full.mjs   <repo root> <screenshots dir>      # SKIP_DOCKER=1 / SKIP_PYTHON=1 / SKIP_GO=1 to skip those parts
 ```
 
 `full.mjs` prints a PASS/FAIL line per check and exits non-zero if any failed. It also records
-GIFs of flows (`03-add-app.gif`: adding and launching an app) with the DevTools screencast and
-ImageMagick's `magick`. Wrap a new flow in `const stop = await app.record("name")` … `await stop()`.
-Frames arrive only when the page changes; long waits are cut to 3 s. Without `magick` the frames
-are kept as JPEGs. It uses the real
+GIFs of flows (`03-add-app.gif`: adding and launching an app; `06d-go-app.gif`: adding a Go app)
+from screenshots taken about 8 times a second, put together by ImageMagick's `magick`. Wrap a new
+flow in `const stop = await app.record("name")` … `await stop()`. Unchanged frames are merged and
+long waits are cut to 3 s. Without `magick` the frames are kept as JPEGs. It uses the real
 `docker` on the machine (Docker or Podman), and removes the containers it created.
 
 Each run uses its own temp data folder and pipe names, and only stops processes it started.
