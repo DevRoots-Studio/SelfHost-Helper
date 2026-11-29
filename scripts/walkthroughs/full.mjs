@@ -2,7 +2,7 @@
 // set up, add and run an app, console, code, stop/start, every settings page, quit and reopen,
 // the "Start the engine" button, and (when `docker` works here) running the app in Docker.
 // node scripts/walkthroughs/full.mjs <repo> <shots dir>
-// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 to skip those apps.
+// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 to skip those apps.
 // Besides the screenshots it records GIFs of the flows (needs ImageMagick's `magick`).
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -102,6 +102,63 @@ fs.writeFileSync(
     '\tport := os.Getenv("PORT")',
     '\tfmt.Println("listening on :" + port)',
     '\tpanic(http.ListenAndServe("127.0.0.1:"+port, r))',
+    "}",
+    "",
+  ].join("\n"),
+);
+
+// A Spring Boot app built with Maven: the engine gets a JDK, Maven and the libraries itself.
+const javaDir = path.join(tmp, "spring-api");
+fs.mkdirSync(path.join(javaDir, "src", "main", "java", "demo"), { recursive: true });
+fs.writeFileSync(
+  path.join(javaDir, "pom.xml"),
+  [
+    "<project>",
+    "  <modelVersion>4.0.0</modelVersion>",
+    "  <parent>",
+    "    <groupId>org.springframework.boot</groupId>",
+    "    <artifactId>spring-boot-starter-parent</artifactId>",
+    "    <version>3.4.1</version>",
+    "  </parent>",
+    "  <groupId>demo</groupId>",
+    "  <artifactId>spring-api</artifactId>",
+    "  <version>0.1.0</version>",
+    "  <properties><java.version>21</java.version></properties>",
+    "  <dependencies>",
+    "    <dependency>",
+    "      <groupId>org.springframework.boot</groupId>",
+    "      <artifactId>spring-boot-starter-web</artifactId>",
+    "    </dependency>",
+    "  </dependencies>",
+    "  <build><plugins><plugin>",
+    "    <groupId>org.springframework.boot</groupId>",
+    "    <artifactId>spring-boot-maven-plugin</artifactId>",
+    "  </plugin></plugins></build>",
+    "</project>",
+    "",
+  ].join("\n"),
+);
+fs.writeFileSync(
+  path.join(javaDir, "src", "main", "java", "demo", "Application.java"),
+  [
+    "package demo;",
+    "",
+    "import org.springframework.boot.SpringApplication;",
+    "import org.springframework.boot.autoconfigure.SpringBootApplication;",
+    "import org.springframework.web.bind.annotation.GetMapping;",
+    "import org.springframework.web.bind.annotation.RestController;",
+    "",
+    "@SpringBootApplication",
+    "@RestController",
+    "public class Application {",
+    '  @GetMapping("/")',
+    "  public String hello() {",
+    '    return "hello from spring boot on java " + Runtime.version().feature();',
+    "  }",
+    "",
+    "  public static void main(String[] args) {",
+    "    SpringApplication.run(Application.class, args);",
+    "  }",
     "}",
     "",
   ].join("\n"),
@@ -257,6 +314,11 @@ async function openApp(name, extraEnv = {}) {
       await sleep(150);
   };
   const shot = async (file) => {
+    // A window behind others may get no frames, so CSS transitions freeze halfway (a tab's
+    // underline on two tabs). Show where they end; endless ones (spinners) keep going.
+    await evaluate(
+      `document.getAnimations().forEach((a) => { if (a.effect?.getTiming().iterations !== Infinity) a.finish(); })`,
+    );
     const m = await send("Page.captureScreenshot", { format: "png" });
     if (m.result?.data) fs.writeFileSync(path.join(shots, file + ".png"), m.result.data, "base64");
   };
@@ -668,6 +730,92 @@ try {
     await sleep(500);
     await app.click("Stop", "header button, main button");
     check("Go app stops", ok(await app.waitFor(/Stopped/, 30000, app.text)));
+    await app.click("hello-app", "aside a");
+    await app.waitFor("hello-app", 10000, app.main);
+    await app.waitFor("Up for", 30000, app.main);
+  }
+
+  // 6e. A Spring Boot app: detected from pom.xml, built with a managed JDK and Maven (recorded).
+  if (!process.env.SKIP_JAVA) {
+    const stopJava = await app.record("06e-java-app");
+    let opened = await app.click("New app");
+    if (opened !== "ok") {
+      await app.evaluate(
+        `(() => { const t = document.querySelector("aside [aria-label=Add]"); for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) t.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerType: "mouse" })); })()`,
+      );
+      await sleep(300);
+      opened = await app.click("New app", "[role=menuitem]");
+    }
+    await app.waitFor("Where's your app?");
+    await sleep(600);
+    await app.fillLabel("path", javaDir);
+    await sleep(600);
+    await app.click("Look", "button[type=submit]");
+    const javaDetected = await app.waitFor("Looks right", 20000);
+    check(
+      "Java app detected as Spring Boot with Maven, on Java 21",
+      ok(javaDetected) &&
+        javaDetected.includes("Spring Boot app, built with Maven") &&
+        javaDetected.includes("Java 21"),
+      javaDetected,
+    );
+    await app.shot("06e-java-detected");
+    await sleep(1500);
+    await app.click("Looks right");
+    await app.waitFor("Make it yours");
+    await sleep(800);
+    await app.click("Launch", "button[type=submit]");
+    const javaLaunched = await app.waitFor("It keeps running", 600000);
+    check(
+      "Java app launched (JDK, Maven and libraries downloaded, then built)",
+      ok(javaLaunched),
+      javaLaunched,
+    );
+    await app.click("Open app");
+    const javaOverview = await app.waitFor("Up for", 60000, app.main);
+    check("Java app overview shows it running", ok(javaOverview), javaOverview);
+    const javaPort = appPort(javaOverview);
+    let javaBody = "";
+    for (let i = 0; i < 60 && !javaBody.startsWith("hello"); i++) {
+      javaBody = javaPort ? await httpGet(`http://127.0.0.1:${javaPort}/`) : "no port shown";
+      if (!javaBody.startsWith("hello")) await sleep(500);
+    }
+    check(
+      "Spring Boot answers over HTTP",
+      javaBody === "hello from spring boot on java 21",
+      javaBody,
+    );
+    await sleep(1500);
+    await stopJava();
+    await app.shot("06e-java-overview");
+    await app.click("Code", "nav a");
+    await app.waitFor("src", 15000, app.main);
+    await app.click("pom.xml", "[role=treeitem]");
+    await app.waitFor("spring-boot-starter-parent", 15000, () =>
+      app.evaluate(`document.querySelector(".cm-content")?.textContent ?? ""`),
+    );
+    await app.click("Console", "nav a");
+    // textContent: a long log's rows aren't all in innerText (they render lazily).
+    const javaOut = await app.waitFor("Started Application", 30000, () =>
+      app.evaluate(`document.querySelector("main")?.textContent ?? ""`),
+    );
+    check("console shows Spring Boot's output", ok(javaOut), javaOut);
+    await app.click("Commands", "[aria-label='Console view'] button, [role=radio], button");
+    await sleep(500);
+    await app.focus("input[aria-label='Run a command']");
+    await app.typeText("mvn -v");
+    await app.key("Enter", "Enter", 13);
+    const mvnOut = await app.waitFor(
+      /Apache Maven 3\.9\.11[\s\S]*Java version: 21[\s\S]*selfhost-full-\S*runtimes[\\/]java/,
+      60000,
+      () => app.evaluate(`document.querySelector("main")?.textContent ?? ""`),
+    );
+    check("console's mvn is the managed Maven on the managed JDK", ok(mvnOut), mvnOut);
+    await app.shot("06e-java-console");
+    await app.click("Overview", "nav a");
+    await sleep(500);
+    await app.click("Stop", "header button, main button");
+    check("Java app stops", ok(await app.waitFor(/Stopped/, 30000, app.text)));
     await app.click("hello-app", "aside a");
     await app.waitFor("hello-app", 10000, app.main);
     await app.waitFor("Up for", 30000, app.main);
