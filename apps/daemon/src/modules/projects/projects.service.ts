@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/server";
 import {
   Permission,
   hasAll,
+  type Category,
   type Deployment,
   type DetectionResult,
   type EnvVar,
@@ -17,6 +18,7 @@ import {
   identityQueries,
   projectQueries,
   uuidv7,
+  type CategoryRow,
   type DeploymentRow,
   type Db,
   type EnvVarRow,
@@ -36,6 +38,14 @@ import type { ServiceRemovals } from "./runtime/service-removals.js";
 import type { SecretBox } from "../../core/secrets/secret-box.js";
 
 const notFound = (what: string) => new ORPCError("NOT_FOUND", { message: `${what} not found` });
+
+const toCategory = (row: CategoryRow): Category => ({
+  id: row.id,
+  name: row.name,
+  color: row.color,
+  sortOrder: row.sortOrder,
+  createdAt: row.createdAt,
+});
 const MASK = "••••••";
 
 export interface EnvInput {
@@ -103,6 +113,75 @@ export class ProjectsService {
 
   #changed(caller: Caller, projectId: string, change: "created" | "updated" | "removed"): void {
     this.events?.emit("project.changed", caller.workspaceId, { projectId, change });
+  }
+
+  // ---- sidebar groups ------------------------------------------------------------------------
+
+  async listCategories(caller: Caller): Promise<Category[]> {
+    const rows = await this.store.run((db) => this.#q.listCategories(db, caller.workspaceId));
+    return rows.map(toCategory);
+  }
+
+  async createCategory(
+    caller: Caller,
+    input: { name: string; color: string | null },
+  ): Promise<Category> {
+    const row = await this.store.tx(async (db) => {
+      const created: CategoryRow = {
+        id: uuidv7(),
+        workspaceId: caller.workspaceId,
+        name: input.name,
+        color: input.color,
+        sortOrder: await this.#q.nextCategoryOrder(db, caller.workspaceId),
+        createdAt: this.now(),
+      };
+      await this.#q.insertCategory(db, created);
+      await this.#audit(db, caller, "category.created", created.id, { name: created.name });
+      return created;
+    });
+    this.events?.emit("category.changed", caller.workspaceId, {
+      categoryId: row.id,
+      change: "created",
+    });
+    return toCategory(row);
+  }
+
+  async updateCategory(
+    caller: Caller,
+    input: { id: string; name?: string; color?: string | null; sortOrder?: number },
+  ): Promise<Category> {
+    const { id, ...patch } = input;
+    const row = await this.store.tx(async (db) => {
+      const current = await this.#q.getCategory(db, caller.workspaceId, id);
+      if (!current) throw notFound("Group");
+      await this.#q.updateCategory(db, caller.workspaceId, id, patch);
+      await this.#audit(db, caller, "category.updated", id, { changes: Object.keys(patch) });
+      return { ...current, ...patch };
+    });
+    this.events?.emit("category.changed", caller.workspaceId, {
+      categoryId: id,
+      change: "updated",
+    });
+    return toCategory(row);
+  }
+
+  async deleteCategory(caller: Caller, id: string): Promise<{ id: string }> {
+    const ungrouped = await this.store.tx(async (db) => {
+      const current = await this.#q.getCategory(db, caller.workspaceId, id);
+      if (!current) throw notFound("Group");
+      const members = (await this.#q.listProjects(db, caller.workspaceId)).filter(
+        (p) => p.categoryId === id,
+      );
+      await this.#q.deleteCategory(db, caller.workspaceId, id);
+      await this.#audit(db, caller, "category.deleted", id, { name: current.name });
+      return members;
+    });
+    this.events?.emit("category.changed", caller.workspaceId, {
+      categoryId: id,
+      change: "removed",
+    });
+    for (const p of ungrouped) this.#changed(caller, p.id, "updated");
+    return { id };
   }
 
   // ---- projects ------------------------------------------------------------------------------
@@ -183,6 +262,7 @@ export class ProjectsService {
       color: null,
       icon: null,
       sortOrder: 0,
+      categoryId: null,
       createdAt: at,
       updatedAt: at,
     };
@@ -230,7 +310,13 @@ export class ProjectsService {
 
   async update(
     caller: Caller,
-    input: { id: string; name?: string; color?: string | null; icon?: string | null },
+    input: {
+      id: string;
+      name?: string;
+      color?: string | null;
+      icon?: string | null;
+      categoryId?: string | null;
+    },
   ): Promise<Project> {
     const project = await this.store.run((db) =>
       this.#q.getProject(db, caller.workspaceId, input.id),
@@ -240,8 +326,14 @@ export class ProjectsService {
       ...(input.name !== undefined && { name: input.name }),
       ...(input.color !== undefined && { color: input.color }),
       ...(input.icon !== undefined && { icon: input.icon }),
+      ...(input.categoryId !== undefined && { categoryId: input.categoryId }),
     };
     await this.store.tx(async (db) => {
+      if (
+        input.categoryId &&
+        !(await this.#q.getCategory(db, caller.workspaceId, input.categoryId))
+      )
+        throw notFound("Group");
       await this.#q.updateProject(db, caller.workspaceId, project.id, {
         ...patch,
         updatedAt: this.now(),
@@ -488,6 +580,7 @@ export class ProjectsService {
       description: row.description,
       color: row.color,
       icon: row.icon,
+      categoryId: row.categoryId,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       services,

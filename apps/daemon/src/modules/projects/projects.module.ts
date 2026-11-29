@@ -18,7 +18,11 @@ import { findExecutable } from "../../core/tools/find-executable.js";
 import { NodeRuntimeProvider } from "../toolchain/runtimes/node-runtime.js";
 import { ToolchainModule } from "../toolchain/toolchain.module.js";
 import { ToolchainService } from "../toolchain/toolchain.service.js";
-import { ProjectsController, ServicesController } from "./controllers/index.js";
+import {
+  CategoriesController,
+  ProjectsController,
+  ServicesController,
+} from "./controllers/index.js";
 import { ProjectsService } from "./projects.service.js";
 import { DeploymentRunner } from "./runtime/deployment-runner.js";
 import { currentDriverProblem } from "./runtime/driver-problems.js";
@@ -154,7 +158,7 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
     },
     ProjectsLifecycle,
   ],
-  controllers: [ProjectsController, ServicesController],
+  controllers: [ProjectsController, ServicesController, CategoriesController],
   exports: [SupervisorLink, DeploymentRunner, DockerDriver, NodeRuntimeProvider, ServiceRemovals],
 })
 export class ProjectsModule {}
