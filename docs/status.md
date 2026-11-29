@@ -134,11 +134,13 @@ not only through the API or CLI.
 ### Apps (projects, services, deployments)
 
 - **Detection** (09): Node.js (package managers, frameworks), Python (uv.lock, requirements.txt,
-  pyproject.toml; Django, FastAPI, Flask, Streamlit), Go (go.mod; Gin, Echo, Fiber, chi) and
-  static sites.
-- **Managed runtimes**, downloaded on demand: Node, Python through a managed uv, and Go. Each
-  Python app gets its own `.venv` in its folder (ADR-0037); Go apps are built into
-  `.selfhost/bin` with modules cached in the engine's data folder (ADR-0038). Start commands can use `${HOST}` and
+  pyproject.toml; Django, FastAPI, Flask, Streamlit), Go (go.mod; Gin, Echo, Fiber, chi), Java
+  (Maven and Gradle; Spring Boot, Quarkus) and static sites.
+- **Managed runtimes**, downloaded on demand: Node, Python through a managed uv, Go, and Java
+  (a Temurin JDK with Maven or Gradle). Each Python app gets its own `.venv` in its folder
+  (ADR-0037); Go apps are built into `.selfhost/bin` with modules cached in the engine's data
+  folder (ADR-0038); Maven and Gradle run at the wrapper's version, started with `java`
+  (ADR-0040). Start commands can use `${HOST}` and
   `${PORT}` for servers that take their address as arguments.
 - **Deployments** follow a state machine. The supervisor (ADR-0013) spawns, restarts and stops
   process trees, with crash-loop backoff and rotating NDJSON log segments. Host ports are
@@ -218,9 +220,9 @@ Nothing left: the small items are done. The list continues with the missing core
 
 ### Core features still missing
 
-1. **More languages:** detectors and managed runtimes for Java, .NET, Ruby, PHP and Rust
-   (09-detection-pipeline, 16 "managed runtimes"). Python (ADR-0037) and Go (ADR-0038) are done;
-   the others follow
+1. **More languages:** detectors and managed runtimes for .NET, Ruby, PHP and Rust
+   (09-detection-pipeline, 16 "managed runtimes"). Python (ADR-0037), Go (ADR-0038) and Java
+   (ADR-0040) are done; the others follow
    the same pattern (a detector plugin, a provider in `Runtimes`, `${PORT}` where needed). Still
    to do for Python: Poetry and Pipenv lockfiles.
 2. **Git** (16): status, diff, stage, commit, push, pull, branches, clone. Then apps from a Git
