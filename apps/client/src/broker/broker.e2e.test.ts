@@ -11,7 +11,7 @@ import net from "node:net";
 import { createLocalDaemonClient, createRemoteDaemonClient } from "@selfhost/client-sdk/node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineLauncher, launchPlan } from "../engine/engine-launcher.js";
-import { Broker } from "./broker.js";
+import { Broker, workspaceLabel } from "./broker.js";
 import { ConnectionVault, type SecretBox } from "./vault.js";
 
 const require = createRequire(import.meta.url);
@@ -200,7 +200,11 @@ describe("broker with a real local daemon", () => {
 
     const joined = await laptop.join({ link, displayName: "Grace" });
     // Named after the workspace (the engine's computer), not the address it was reached at.
-    expect(joined).toMatchObject({ kind: "remote", label: os.hostname(), state: "connected" });
+    expect(joined).toMatchObject({
+      kind: "remote",
+      label: workspaceLabel(os.hostname()),
+      state: "connected",
+    });
     const me = (await laptop.call(joined.id, ["auth", "whoami"], undefined)) as {
       displayName: string;
       isOwner: boolean;
@@ -225,7 +229,7 @@ describe("broker with a real local daemon", () => {
     const older = makeBroker("laptop");
     expect(older.list()[0]?.label).toBe("127.0.0.1");
     await older.call(joined.id, ["auth", "whoami"], undefined);
-    await vi.waitFor(() => expect(older.list()[0]?.label).toBe(os.hostname()));
+    await vi.waitFor(() => expect(older.list()[0]?.label).toBe(workspaceLabel(os.hostname())));
 
     // Named on this device: that name stays, across restarts and calls.
     expect(older.rename(joined.id, "Sam's server")).toMatchObject({ label: "Sam's server" });

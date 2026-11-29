@@ -86,6 +86,15 @@ function joinError(error: unknown, address: string): Error {
  * The main-process connection broker (04-client): owns every daemon connection and its tokens.
  * The renderer only ever sees connection metadata and procedure results.
  */
+/**
+ * A workspace name as a connection label: without the `.local` macOS adds to computer names, and
+ * shortened if very long.
+ */
+export function workspaceLabel(name: string): string {
+  const plain = name.trim().replace(/\.local$/i, "");
+  return plain.length > 60 ? `${plain.slice(0, 59).trimEnd()}…` : plain;
+}
+
 export class Broker {
   readonly #sessions = new Map<string, DaemonSession>();
   readonly #states = new Map<string, ConnectionState>();
@@ -281,7 +290,7 @@ export class Broker {
     this.#labelsChecked.add(id);
     try {
       const { workspaceName } = await session.call((client) => client.auth.whoami());
-      const name = workspaceName.trim().slice(0, 60);
+      const name = workspaceLabel(workspaceName);
       const current = this.deps.vault.list().find((c) => c.id === id);
       if (name && current && !current.customLabel && current.label !== name) {
         this.deps.vault.update(id, { label: name });
