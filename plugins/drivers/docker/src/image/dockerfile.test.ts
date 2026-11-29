@@ -29,6 +29,45 @@ describe("generateDockerfile", () => {
     expect(dockerfile.trimEnd().split("\n").at(-1)).toBe('CMD ["node","server.js"]');
   });
 
+  it("turns a Python plan into an image with uv and its .venv on PATH", () => {
+    const { dockerfile, fixedPort } = generateDockerfile(
+      plan({
+        detector: "python",
+        runtime: { name: "python", version: "3.12", source: "managed" },
+        packageManager: "uv",
+        install: [
+          { command: "uv", args: ["venv", "--allow-existing", ".venv"] },
+          { command: "uv", args: ["pip", "install", "-r", "requirements.txt"] },
+        ],
+        build: [],
+        start: { command: "uvicorn", args: ["main:app", "--host", "${HOST}", "--port", "${PORT}"] },
+        workdir: "api",
+      }),
+    );
+    // The port is an argument, so the container listens on a fixed one.
+    expect(fixedPort).toBe(8000);
+    const lines = dockerfile.split("\n");
+    expect(lines).toContain("FROM python:3.12-slim");
+    expect(lines).toContain('RUN ["pip","install","--no-cache-dir","uv==0.12.24"]');
+    expect(dockerfile).toContain("VIRTUAL_ENV=/app/api/.venv PATH=/app/api/.venv/bin:$PATH");
+    expect(lines).toContain('RUN ["uv","pip","install","-r","requirements.txt"]');
+    expect(lines).toContain("EXPOSE 8000");
+    expect(dockerfile).not.toContain("NODE_ENV");
+    expect(lines.filter(Boolean).at(-1)).toBe(
+      'CMD ["uvicorn","main:app","--host","0.0.0.0","--port","8000"]',
+    );
+    // A port the plan names wins over the default.
+    const custom = generateDockerfile(
+      plan({
+        runtime: { name: "python", version: "3.12", source: "managed" },
+        start: { command: "gunicorn", args: ["app:app", "--bind", "${HOST}:${PORT}"] },
+        ports: [{ name: "web", target: 5000, protocol: "http" }],
+      }),
+    );
+    expect(custom.fixedPort).toBe(5000);
+    expect(custom.dockerfile).toContain('CMD ["gunicorn","app:app","--bind","0.0.0.0:5000"]');
+  });
+
   it("keeps arguments literal: no shell expansion", () => {
     const { dockerfile } = generateDockerfile(
       plan({ start: { command: "node", args: ["-e", 'console.log("$HOME && rm -rf /")'] } }),
