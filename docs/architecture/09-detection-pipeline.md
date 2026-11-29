@@ -42,7 +42,7 @@ interface Detection {
 | **python** | `pyproject.toml`, `requirements.txt`, `Pipfile`, `uv.lock`, `poetry.lock` | Installed with a managed uv into the app's `.venv` (ADR-0037); Django, Flask, FastAPI/Starlette (uvicorn/gunicorn), Streamlit; version from `.python-version`/`requires-python` |
 | **java** | `pom.xml`, `build.gradle(.kts)`, wrapper scripts | Maven/Gradle via wrapper; Spring Boot; JDK version from build file |
 | **dotnet** | `*.csproj`, `*.sln`, `global.json` | `dotnet publish` + run; ASP.NET Core |
-| **go** | `go.mod` | `go build`; version from `go.mod` |
+| **go** | `go.mod` | Built with a managed Go into `.selfhost/bin` (ADR-0038): the root `main` package, else `cmd/<name>`; Gin, Echo, Fiber, chi, Gorilla mux named; the newest Go that meets the `go`/`toolchain` lines |
 | **php** | `composer.json` | Laravel, Symfony; PHP built-in server or FrankenPHP (proposed) |
 | **ruby** | `Gemfile` | Rails, Sinatra |
 | **rust** | `Cargo.toml` | `cargo build --release` |

@@ -50,3 +50,4 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0035](0035-client-ui-foundation.md) | Client UI foundation: Base UI, T3 Code–style design, Effect atoms, React Compiler | Accepted |
 | [0036](0036-app-workbench.md) | App workbench: files, console and Cloudflare tunnels | Accepted |
 | [0037](0037-python-apps-with-uv.md) | Python apps run with a managed uv, in a `.venv` inside the app | Accepted |
+| [0038](0038-go-apps.md) | Go apps are built with the newest Go that meets go.mod, into `.selfhost/bin` | Accepted |
