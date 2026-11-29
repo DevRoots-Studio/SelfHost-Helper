@@ -344,6 +344,68 @@ try {
   const restarted = await app.waitFor("Up for", 60000, app.main);
   check("start brings it back", ok(restarted), restarted);
 
+  // 6b. Sidebar groups live on the engine, shared by every device.
+  const [connId, projId] = await app.evaluate(
+    `(() => { const m = /\\/w\\/([^/]+)\\/p\\/([^/?#]+)/.exec(location.href); return m ? [m[1], m[2]] : ["", ""]; })()`,
+  );
+  const appName = await app.evaluate(
+    `document.querySelector(${JSON.stringify(`aside a[href*="${projId}"]`)})?.textContent.trim() ?? ""`,
+  );
+  const groupText = (name) =>
+    app.evaluate(
+      `[...document.querySelectorAll("aside [data-group]")].map((g) => g.innerText).find((t) => t.includes(${JSON.stringify(name)})) ?? ""`,
+    );
+  const waitGroup = async (name, present = true) => {
+    for (let i = 0; i < 60; i++) {
+      const t = await groupText(name);
+      if (present ? t.includes(appName) : !t) return true;
+      await sleep(250);
+    }
+    return false;
+  };
+  const rightClick = (selector) =>
+    app.evaluate(
+      `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return "NO " + ${JSON.stringify(selector)}; const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: r.x + 5, clientY: r.y + 5 })); return "ok"; })()`,
+    );
+  // A new group from the + menu, and the app moved into it from its own menu.
+  console.log(
+    "add menu:",
+    await app.evaluate(
+      `(() => { const t = document.querySelector("aside [aria-label=Add]"); if (!t) return "NO ADD"; for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) t.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerType: "mouse" })); return "ok"; })()`,
+    ),
+  );
+  await sleep(300);
+  console.log("new group:", await app.click("New group", "[role=menuitem]"));
+  step(
+    "group dialog",
+    await app.waitFor("Everyone in this workspace sees the same groups", 5000, app.dialog),
+  );
+  console.log("name:", await app.fillLabel("Name", "Websites"));
+  await sleep(200);
+  console.log("create:", await app.click("Create group", "[role=dialog] button[type=submit]"));
+  for (
+    let i = 0;
+    i < 40 && !(await app.evaluate(`!!document.querySelector("aside [data-group]")`));
+    i++
+  )
+    await sleep(250);
+  console.log("app menu:", await rightClick(`aside a[href*="${projId}"]`));
+  await sleep(300);
+  console.log("move:", await app.click("Move to Websites", "[role=menuitem]"));
+  check("an app moves into a new group", await waitGroup("Websites"));
+  await sleep(300);
+  await app.shot("06b-groups");
+  console.log("group menu:", await rightClick("aside [data-group] button"));
+  await sleep(300);
+  console.log("remove:", await app.click("Remove group", "[role=menuitem]"));
+  check(
+    "removing a group ungroups its app",
+    (await waitGroup("Websites", false)) &&
+      (await app.evaluate(
+        `!!document.querySelector(${JSON.stringify(`aside a[href*="${projId}"]`)})`,
+      )),
+  );
+
   // 7. Every settings page.
   await app.click("Settings", "aside button");
   await app.waitFor("Color scheme");
@@ -432,6 +494,11 @@ try {
     console.log("\n(docker isn't usable here: Docker part skipped)");
   }
 
+  // Groups made on this device by an older version: the next start moves them to the engine.
+  await app.evaluate(
+    `localStorage.setItem("selfhost:sidebar-groups", JSON.stringify({ ${JSON.stringify(connId)}: [{ id: "old", name: "Old group", color: null, collapsed: false, projectIds: [${JSON.stringify(projId)}] }] })); "ok"`,
+  );
+
   // 9. Quit: the engine keeps running, and so does the app.
   const pidBefore = enginePid();
   const errs1 = app.errors();
@@ -445,6 +512,19 @@ try {
   const back = await app.waitFor("hello-app", 20000);
   check("no second engine started", enginePid() === pidBefore);
   check("workspace opens with the app in it", ok(back), back);
+  const imported = await waitGroup("Old group");
+  check(
+    "a device-only group from an older version is moved to the engine",
+    imported,
+    await app.evaluate(
+      `document.querySelector("aside")?.innerText + " | " + localStorage.getItem("selfhost:sidebar-groups")`,
+    ),
+  );
+  check(
+    "and this device's copy is gone (the sidebar shows the engine's)",
+    // Compared in the page: evaluate() turns null into undefined.
+    (await app.evaluate(`localStorage.getItem("selfhost:sidebar-groups") === null`)) === true,
+  );
   const errs2 = app.errors();
 
   // 11. Stop the app and the engine, reopen without auto-start, use the button.

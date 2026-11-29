@@ -59,6 +59,8 @@ export function MenuLabel({ children }: { children: ReactNode }) {
 
 /** A right-click menu on its children. */
 export function ContextMenu({ menu, children }: { menu: ReactNode; children: ReactNode }) {
+  // Nothing to offer (e.g. no permission): no menu at all, not an empty one.
+  if (menu === null || menu === undefined || menu === false) return <div>{children}</div>;
   return (
     <BaseContextMenu.Root>
       <BaseContextMenu.Trigger render={<div />}>{children}</BaseContextMenu.Trigger>
