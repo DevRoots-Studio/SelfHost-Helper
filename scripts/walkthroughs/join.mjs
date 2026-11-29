@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const [root, shots, fakeDocker] = process.argv.slice(2);
+const [root, shots, fakeDocker] = process.argv.slice(2).map((p) => path.resolve(p));
 fs.mkdirSync(shots, { recursive: true });
 const require = createRequire(path.join(root, "apps/client/package.json"));
 const electron = require("electron");
