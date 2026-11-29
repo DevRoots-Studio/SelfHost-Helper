@@ -126,6 +126,23 @@ export function identityQueries(t: Tables) {
         .where(and(eq(t.devices.workspaceId, workspaceId), eq(t.devices.id, deviceId)));
     },
 
+    /**
+     * End a device's unused refresh tokens by expiring them (not marking them used: a copy that
+     * comes back later is then just expired, not a theft that revokes the device).
+     */
+    async expireRefreshTokens(db: Db, workspaceId: string, deviceId: string, at: number) {
+      await db
+        .update(t.refreshTokens)
+        .set({ expiresAt: at })
+        .where(
+          and(
+            eq(t.refreshTokens.workspaceId, workspaceId),
+            eq(t.refreshTokens.deviceId, deviceId),
+            isNull(t.refreshTokens.rotatedAt),
+          ),
+        );
+    },
+
     async revokeDevice(db: Db, workspaceId: string, deviceId: string, at: number) {
       await db
         .update(t.devices)

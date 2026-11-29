@@ -256,6 +256,72 @@ export class AuthService {
     });
   }
 
+  /**
+   * The local pipe only reaches this computer's own user, who can read the engine's data anyway
+   * (ADR-0039). The owner's device keeps its identity when it can; its old tokens expire.
+   */
+  async signInLocally(input: { deviceId?: string; device: DeviceInfo }): Promise<SessionOutput> {
+    const now = this.#now();
+    const refreshToken = generateToken("refresh");
+    const result = await this.store.tx(async (db) => {
+      const ws = await this.#q.getWorkspace(db);
+      const ownerId = ws?.ownerUserId;
+      if (!ws || !ownerId) return undefined;
+      const owner = await this.#q.getUser(db, ws.id, ownerId);
+      if (!owner || owner.disabledAt !== null) return undefined;
+      const known = input.deviceId
+        ? await this.#team.getDevice(db, ws.id, input.deviceId)
+        : undefined;
+      // A revoked device stays signed out, and only the owner's devices sign in this way.
+      if (known && (known.revokedAt !== null || known.userId !== ownerId))
+        return "refused" as const;
+      const reuse = known !== undefined;
+      const deviceId = known?.id ?? uuidv7();
+      if (reuse) {
+        await this.#q.expireRefreshTokens(db, ws.id, deviceId, now);
+      } else {
+        await this.#q.insertDevice(db, {
+          id: deviceId,
+          workspaceId: ws.id,
+          userId: ownerId,
+          name: input.device.name,
+          platform: input.device.platform,
+          createdAt: now,
+        });
+      }
+      await this.#q.insertRefreshToken(db, {
+        id: uuidv7(),
+        workspaceId: ws.id,
+        deviceId,
+        tokenHash: hashSecret(refreshToken),
+        createdAt: now,
+        expiresAt: now + REFRESH_TOKEN_TTL_MS,
+      });
+      await this.#q.touchDevice(db, ws.id, deviceId, now);
+      await this.#q.appendAudit(db, {
+        id: uuidv7(),
+        workspaceId: ws.id,
+        actorUserId: ownerId,
+        actorDeviceId: deviceId,
+        action: "device.signed_in_locally",
+        target: deviceId,
+        metadata: { device: input.device.name, newDevice: !reuse },
+        at: now,
+      });
+      return { workspaceId: ws.id, userId: ownerId, deviceId, newDevice: !reuse };
+    });
+    if (!result) {
+      throw new ORPCError("UNAUTHORIZED", { message: "This engine has no owner to sign in as" });
+    }
+    if (result === "refused") {
+      throw new ORPCError("UNAUTHORIZED", { message: "This device was signed out of the engine" });
+    }
+    if (result.newDevice)
+      this.#events?.emit("team.changed", result.workspaceId, { change: "members" });
+    this.#log(`The owner signed in again on this computer (device "${input.device.name}")`);
+    return this.#session(result, refreshToken, now);
+  }
+
   async refresh(refreshToken: string): Promise<SessionOutput> {
     const now = this.#now();
     const token = await this.store.run((db) =>

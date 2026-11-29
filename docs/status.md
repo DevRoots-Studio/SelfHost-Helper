@@ -125,7 +125,8 @@ not only through the API or CLI.
 ### Identity and team (ADR-0008, ADR-0009)
 
 - Owner setup code (`selfhost pair`) and device pairing. Rotating refresh tokens with reuse
-  detection; in-memory access tokens with instant revocation.
+  detection; in-memory access tokens with instant revocation. On the engine's own computer the
+  app signs the owner in again by itself when the keychain lost its token (ADR-0039).
 - Roles (Admin, Developer, Operator, Viewer, plus custom ones) with bitwise permissions and
   hierarchy rules. Also members, invites, devices and the audit log.
 - **UI:** settings pages for members, roles (role editor), devices and activity.
