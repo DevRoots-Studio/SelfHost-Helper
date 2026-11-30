@@ -117,6 +117,44 @@ describe("generateDockerfile", () => {
     );
   });
 
+  it("builds .NET in the SDK image for the plan's channel or pinned SDK", () => {
+    const api = generateDockerfile(
+      plan({
+        detector: "dotnet",
+        runtime: { name: "dotnet", version: "8.0", source: "managed" },
+        install: [{ command: "dotnet", args: ["restore", "Api.csproj"] }],
+        build: [
+          {
+            command: "dotnet",
+            args: [
+              "publish",
+              "Api.csproj",
+              "-c",
+              "Release",
+              "-o",
+              ".selfhost/publish",
+              "--no-restore",
+            ],
+          },
+        ],
+        start: {
+          command: "dotnet",
+          args: [".selfhost/publish/Api.dll", "--urls", "http://${HOST}:${PORT}"],
+        },
+      }),
+    );
+    const lines = api.dockerfile.split("\n");
+    expect(lines).toContain("FROM mcr.microsoft.com/dotnet/sdk:8.0");
+    expect(lines).toContain('RUN ["dotnet","restore","Api.csproj"]');
+    expect(lines.filter(Boolean).at(-1)).toBe(
+      'CMD ["dotnet",".selfhost/publish/Api.dll","--urls","http://0.0.0.0:8000"]',
+    );
+    expect(baseImage({ name: "dotnet", version: "9.0.100", source: "managed" })).toBe(
+      "mcr.microsoft.com/dotnet/sdk:9.0.100",
+    );
+    expect(DEFAULT_DOCKERIGNORE.split("\n")).toContain("**/obj");
+  });
+
   it("keeps arguments literal: no shell expansion", () => {
     const { dockerfile } = generateDockerfile(
       plan({ start: { command: "node", args: ["-e", 'console.log("$HOME && rm -rf /")'] } }),
