@@ -5,6 +5,7 @@ import {
   ContainerIcon,
   Code2Icon,
   ExternalLinkIcon,
+  GitBranchIcon,
   HistoryIcon,
   LayoutGridIcon,
   PlayIcon,
@@ -41,6 +42,7 @@ const TABS: readonly {
     needs: "LOGS_VIEW",
   },
   { to: "/w/$connectionId/p/$projectId/code", label: "Code", icon: Code2Icon, needs: "FILES_READ" },
+  { to: "/w/$connectionId/p/$projectId/git", label: "Git", icon: GitBranchIcon, needs: "GIT_READ" },
   {
     to: "/w/$connectionId/p/$projectId/tunnel",
     label: "Tunnel",
