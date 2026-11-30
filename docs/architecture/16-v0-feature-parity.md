@@ -17,7 +17,7 @@ over are listed under "Don't lose".
 | LSP | `lspBridge.js` | daemon `editor` (LSP over WS) | Language servers run on the daemon host |
 | File tree, create/rename/delete, watcher, ignore patterns | `FileTree.jsx`, `filesWatcher.js`, `ignorePatterns.js` | daemon `files` | Path validation hardened |
 | Ripgrep search (case, whole word, globs) | `searchService.js`, `SearchPanel.jsx` | daemon `search` | Managed ripgrep |
-| Git: status, diff, stage, commit, push, pull, branches, checkout, clone, init, remotes | `gitService.js`, `GitPanel.jsx` | daemon `git` + toolchain | Conflict handling added (v0 TODO) |
+| Git: status, diff, stage, commit, push, pull, branches, checkout, clone, init, remotes | `gitService.js`, `GitPanel.jsx` | daemon `git` (workbench) + Git tab (ADR-0042) | Conflict handling added (v0 TODO). Done |
 | Cloudflare tunnels (quick, token/named, autostart, tunnel logs) | `tunnelManager.js`, `TunnelView.jsx` | `network` + cloudflare provider | Tunnel tokens in daemon secrets |
 | Managed runtimes (Node, Python versions) | `runtimeService.js`, `RuntimesSection.jsx` | daemon `runtimes` | Extended to Java, .NET, Go, … |
 | Secret storage | `secretStore.js` | daemon `core/secrets` + client keychain | |

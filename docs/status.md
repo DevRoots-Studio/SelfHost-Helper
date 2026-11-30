@@ -153,10 +153,14 @@ not only through the API or CLI.
 - **Workbench** (ADR-0036): browse and edit files in the app folder, a console that runs commands
   there (with colors), CPU and memory stats per process tree or container, and Cloudflare tunnels
   (quick or named).
+- **Git** (ADR-0042): status, diffs, stage, unstage and discard, commit (with the repository's
+  own name and email), branches, history, fetch, pull and push with ahead and behind counts,
+  merge conflicts (shown, then finished or stopped), init, remotes, and cloning an app from a
+  Git address. It runs the computer's own Git and never asks for anything on a terminal.
 - **UI:**
   - guided Add app dialog
   - app pages with Overview (live CPU and memory), Console, Code (CodeMirror, VS Code shortcuts,
-    quick open) and Tunnel tabs
+    quick open), Git and Tunnel tabs
   - app settings dialog: name, color, icon, how it runs, restart policy, start with the computer,
     native or Docker, limits
   - sidebar groups, kept on the engine so every member and device sees the same ones (folding a
@@ -227,8 +231,8 @@ Nothing left: the small items are done. The list continues with the missing core
    (ADR-0040) and .NET (ADR-0041) are done; the others follow
    the same pattern (a detector plugin, a provider in `Runtimes`, `${PORT}` where needed). Still
    to do for Python: Poetry and Pipenv lockfiles.
-2. **Git** (16): status, diff, stage, commit, push, pull, branches, clone. Then apps from a Git
-   URL. The toolchain already reports Git and gh.
+2. **Git, the rest** (16): rebase, stash, tags, per-line staging. The basics are done
+   (ADR-0042).
 3. **Push-to-deploy** (ADR-0034): webhook or polling, then build and deploy.
 4. **Domains and HTTPS for apps** through Caddy (ADR-0025).
 5. **One-click databases** (Postgres, MySQL, Redis…), Docker only (ADR-0027).
