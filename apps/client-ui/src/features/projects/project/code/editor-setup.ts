@@ -21,6 +21,7 @@ import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { markdown } from "@codemirror/lang-markdown";
 import { python } from "@codemirror/lang-python";
+import { xml } from "@codemirror/lang-xml";
 import { yaml } from "@codemirror/lang-yaml";
 import {
   HighlightStyle,
@@ -28,8 +29,10 @@ import {
   foldGutter,
   foldKeymap,
   indentOnInput,
+  StreamLanguage,
   syntaxHighlighting,
 } from "@codemirror/language";
+import { csharp } from "@codemirror/legacy-modes/mode/clike";
 import {
   gotoLine,
   highlightSelectionMatches,
@@ -53,6 +56,9 @@ import { tags as t } from "@lezer/highlight";
 import { completionExtensions } from "./completions";
 
 /** The language support for a file, by its extension. */
+/** C# has no Lezer grammar: CodeMirror's stream mode, made once. */
+const csharpLanguage = StreamLanguage.define(csharp);
+
 export function languageFor(path: string): Extension | null {
   const name = path.split("/").pop()?.toLowerCase() ?? "";
   const ext = name.includes(".") ? name.split(".").pop()! : name;
@@ -92,6 +98,20 @@ export function languageFor(path: string): Extension | null {
       return go();
     case "java":
       return java();
+    case "cs":
+    case "csx":
+      return csharpLanguage;
+    // Project files (.csproj, pom.xml) and other XML.
+    case "xml":
+    case "csproj":
+    case "fsproj":
+    case "vbproj":
+    case "props":
+    case "targets":
+    case "config":
+    case "xaml":
+    case "svg":
+      return xml();
     case "yml":
     case "yaml":
       return yaml();
