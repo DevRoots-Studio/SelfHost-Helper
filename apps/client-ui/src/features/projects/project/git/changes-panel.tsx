@@ -53,6 +53,7 @@ export function ChangesPanel({
   write,
   selection,
   onSelect,
+  className,
 }: {
   connectionId: string;
   service: Service;
@@ -60,6 +61,7 @@ export function ChangesPanel({
   write: boolean;
   selection: Selection | null;
   onSelect(selection: Selection): void;
+  className?: string;
 }) {
   const id = service.id;
   const conflicts = status.files.filter((f) => f.conflicted);
@@ -77,7 +79,13 @@ export function ChangesPanel({
   const unstage = (paths: string[]) => void call.run((g) => g.unstage({ id, paths }));
 
   return (
-    <aside className="flex w-80 shrink-0 flex-col border-r border-border bg-sidebar/60 xl:w-96">
+    <aside
+      data-changes
+      className={cn(
+        "flex w-80 shrink-0 flex-col border-r border-border bg-sidebar/60 xl:w-96 @max-[40rem]:w-full @max-[40rem]:border-r-0",
+        className,
+      )}
+    >
       {write && (
         <CommitBox
           connectionId={connectionId}

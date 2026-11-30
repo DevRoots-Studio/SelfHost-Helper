@@ -1,10 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { HouseIcon, PanelLeftIcon, PlusIcon, SettingsIcon } from "lucide-react";
-import { Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Button, Skeleton, Tooltip } from "../../components/ui";
 import { cn } from "../../lib/cn";
 import { isMac, TRAFFIC_LIGHTS_INSET } from "../../lib/platform";
+import { useMediaQuery } from "../../lib/use-media-query";
 import { AddAppDialog } from "../projects/add-app/add-app-dialog";
 import { AppSettingsDialog } from "../projects/app-settings/app-settings-dialog";
 import { openAddApp } from "../projects/add-app/add-app-state";
@@ -40,11 +41,28 @@ export function AppShell({
   connectionId: string;
   children: ReactNode;
 }) {
-  const open = useAtomValue(sidebarOpenAtom);
+  const pinned = useAtomValue(sidebarOpenAtom);
   // From the keyboard the sidebar just goes; from the button it slides, showing where it went.
   const [instant, setInstant] = useState(false);
+  // In a narrow window (the smallest one at 200% zoom is 430 CSS px) the sidebar is an overlay
+  // that starts closed, so the page keeps its width. The wide window's choice is left alone (F4).
+  const narrow = useMediaQuery("(max-width: 639.98px)");
+  const [overlay, setOverlay] = useState(false);
+  const open = narrow ? overlay : pinned;
+  const toggle = narrow ? () => setOverlay((o) => !o) : toggleSidebar;
+  const toggleButton = useRef<HTMLButtonElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const closeOverlay = () => {
+    setOverlay(false);
+    toggleButton.current?.focus();
+  };
   const mac = isMac();
   useLiveEvents(connectionId);
+
+  // Opening the overlay moves focus into it.
+  useEffect(() => {
+    if (narrow && overlay) sidebar.current?.querySelector<HTMLElement>("a, button")?.focus();
+  }, [narrow, overlay]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -53,7 +71,7 @@ export function AppShell({
       if (key === "b") {
         event.preventDefault();
         setInstant(true);
-        toggleSidebar();
+        toggle();
       } else if (key === "n") {
         event.preventDefault();
         openAddApp();
@@ -61,18 +79,28 @@ export function AppShell({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [toggle]);
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
+      {narrow && overlay && (
+        <div aria-hidden="true" className="fixed inset-0 z-30 bg-black/24" onClick={closeOverlay} />
+      )}
       <aside
+        ref={sidebar}
         aria-label="Sidebar"
         data-instant={instant || undefined}
         className={cn(
           "flex w-(--sidebar-width) shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[margin] duration-200 ease-drawer data-instant:transition-none motion-reduce:transition-none",
+          narrow && "fixed inset-y-0 start-0 z-40 shadow-xl",
           !open && "-ml-(--sidebar-width)",
         )}
         inert={!open}
+        onKeyDown={(e) => narrow && e.key === "Escape" && closeOverlay()}
+        onClick={(e) => {
+          // Choosing a place closes the overlay; the page is what the user wanted to see.
+          if (narrow && (e.target as HTMLElement).closest("a")) setOverlay(false);
+        }}
       >
         <div
           className="app-drag flex h-(--titlebar-height) shrink-0 items-center gap-1 px-2"
@@ -118,7 +146,7 @@ export function AppShell({
           className="app-drag flex h-(--titlebar-height) shrink-0 items-center gap-2 px-2"
           style={{
             ...controlsInset,
-            ...(mac && !open ? { paddingLeft: TRAFFIC_LIGHTS_INSET } : {}),
+            ...(mac && (!open || narrow) ? { paddingLeft: TRAFFIC_LIGHTS_INSET } : {}),
           }}
         >
           <Tooltip
@@ -126,14 +154,16 @@ export function AppShell({
             side="bottom"
           >
             <Button
+              ref={toggleButton}
               variant="ghost-muted"
               size="icon-sm"
               className="app-no-drag"
               onClick={() => {
                 setInstant(false);
-                toggleSidebar();
+                toggle();
               }}
               aria-label="Toggle sidebar"
+              aria-expanded={open}
             >
               <PanelLeftIcon />
             </Button>

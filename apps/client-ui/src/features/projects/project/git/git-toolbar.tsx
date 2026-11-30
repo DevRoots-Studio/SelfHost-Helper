@@ -74,7 +74,7 @@ export function GitToolbar({
 
   return (
     <div className="shrink-0 border-b border-border">
-      <div className="flex h-11 items-center gap-2 px-4">
+      <div className="flex min-h-11 flex-wrap items-center gap-2 px-4 py-1.5">
         <Suspense fallback={<BranchButton label={status.branch ?? "…"} />}>
           <BranchMenu connectionId={connectionId} service={service} status={status} write={write} />
         </Suspense>

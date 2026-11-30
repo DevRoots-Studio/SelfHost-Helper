@@ -1,5 +1,5 @@
 import type { PermissionName, Project, Service } from "@selfhost/contracts";
-import { Link, Outlet } from "@tanstack/react-router";
+import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import {
   CloudIcon,
   ContainerIcon,
@@ -15,12 +15,13 @@ import {
   SquareTerminalIcon,
   type LucideIcon,
 } from "lucide-react";
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Badge, Button, Empty, Skeleton, Tooltip } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
+import { cn } from "../../../lib/cn";
 import { useMe } from "../../workspace/use-me";
 import { openAppSettings } from "../app-settings/app-settings-state";
 import { AppIcon } from "../app-icon";
@@ -72,12 +73,14 @@ export function ProjectLayout({
     );
   }
   return (
-    <div className="flex h-full flex-col">
+    // In a short window (280 CSS px at 200% zoom) the header scrolls away with the page, the
+    // tab bar sticks, and the tab gets the whole height under it (F4).
+    <div className="flex h-full flex-col short:h-auto">
       <div className="shrink-0 px-6 pt-2">
         <ProjectHeader connectionId={connectionId} project={project} />
       </div>
       <ProjectTabs connectionId={connectionId} projectId={projectId} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto short:h-[calc(100dvh-var(--titlebar-height)-2.5rem)] short:flex-none">
         <Suspense fallback={<TabSkeleton />}>
           <Outlet />
         </Suspense>
@@ -88,10 +91,51 @@ export function ProjectLayout({
 
 function ProjectTabs({ connectionId, projectId }: { connectionId: string; projectId: string }) {
   const { can } = useMe(connectionId);
+  const nav = useRef<HTMLElement>(null);
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  // Which edges have more tabs past them, so the bar can fade there (F4).
+  const [more, setMore] = useState({ start: false, end: false });
+  const measure = useCallback(() => {
+    const el = nav.current;
+    if (!el) return;
+    const start = el.scrollLeft > 1;
+    const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setMore((m) => (m.start === start && m.end === end ? m : { start, end }));
+  }, []);
+  useEffect(() => {
+    const el = nav.current;
+    if (!el) return;
+    // Keep the active tab in view. Found by href: when the path changes, the links haven't
+    // moved aria-current yet. Scrolled by hand, after layout, so only the bar moves.
+    const frame = requestAnimationFrame(() => {
+      const current = [...el.querySelectorAll("a")].find((a) => a.pathname === path);
+      if (!current) return;
+      const tab = current.getBoundingClientRect();
+      const bar = el.getBoundingClientRect();
+      const room = 40; // past the faded edge
+      if (tab.right > bar.right - room) el.scrollLeft += tab.right - bar.right + room;
+      else if (tab.left < bar.left + room) el.scrollLeft -= bar.left + room - tab.left;
+      measure();
+    });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [path, measure]);
   return (
     <nav
+      ref={nav}
       aria-label="App sections"
-      className="mt-3 flex shrink-0 gap-1 overflow-x-auto border-b border-border px-4"
+      onScroll={measure}
+      className={cn(
+        "mt-3 flex shrink-0 gap-1 overflow-x-auto border-b border-border bg-background px-4 [scrollbar-width:none] short:sticky short:top-0 short:z-10",
+        more.end && !more.start && "mask-r-from-[calc(100%-2.5rem)]",
+        more.start && !more.end && "mask-l-from-[calc(100%-2.5rem)]",
+        more.start && more.end && "mask-x-from-[calc(100%-2.5rem)]",
+      )}
     >
       {TABS.filter((t) => !t.needs || can(t.needs)).map(({ to, label, icon: Icon, exact }) => (
         <Link
@@ -120,8 +164,8 @@ function ProjectHeader({ connectionId, project }: { connectionId: string; projec
       <div className="flex min-w-0 items-center gap-3">
         <AppIcon project={project} className="size-6" />
         <div className="flex min-w-0 flex-col gap-0.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <h1 className="truncate font-heading text-2xl leading-tight tracking-tight">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h1 className="min-w-0 font-heading text-2xl leading-tight tracking-tight wrap-anywhere">
               {project.name}
             </h1>
             <StatusPill service={service} />
