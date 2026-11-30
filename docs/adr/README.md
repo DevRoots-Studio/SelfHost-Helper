@@ -56,3 +56,4 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0041](0041-dotnet-apps.md) | .NET apps are published with a managed .NET SDK | Accepted |
 | [0042](0042-git.md) | Git runs the computer's own Git, never interactively | Accepted |
 | [0043](0043-ruby-apps.md) | Ruby apps run on a pinned, verified Ruby build | Accepted |
+| [0044](0044-php-apps.md) | PHP apps run on a managed PHP and Composer | Accepted |
