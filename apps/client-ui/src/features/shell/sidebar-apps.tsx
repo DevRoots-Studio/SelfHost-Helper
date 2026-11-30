@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import type { Project } from "@selfhost/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
@@ -64,7 +65,6 @@ export function SidebarApps({ connectionId }: { connectionId: string }) {
   const { can } = useMe(connectionId);
   const canEdit = can("PROJECT_EDIT");
   const [dialog, setDialog] = useState<GroupDialog | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   // Groups made on this device before they were shared move to the engine, once.
   const imported = useRef(false);
@@ -72,7 +72,9 @@ export function SidebarApps({ connectionId }: { connectionId: string }) {
     if (!canEdit || imported.current) return;
     imported.current = true;
     importLocalGroups(connectionId, categories, projects).catch((e: unknown) =>
-      setError(errorMessage(e)),
+      toast.error("Couldn't move this device's groups to the engine", {
+        description: errorMessage(e),
+      }),
     );
   }, [canEdit, connectionId, categories, projects]);
 
@@ -80,10 +82,11 @@ export function SidebarApps({ connectionId }: { connectionId: string }) {
   const byId = new Map(projects.map((p) => [p.id, p]));
   const known = new Set(categories.map((c) => c.id));
   const ungrouped = projects.filter((p) => p.categoryId === null || !known.has(p.categoryId));
-  /** Run a group change; say so in the sidebar if it fails. */
+  /** Run a group change; the menu that started it has closed, so a failure is a toast. */
   const act = (work: Promise<void>) => {
-    setError(null);
-    work.catch((e: unknown) => setError(errorMessage(e)));
+    work.catch((e: unknown) =>
+      toast.error("Couldn't change the groups", { description: errorMessage(e) }),
+    );
   };
   const rowProps = {
     connectionId,
@@ -120,16 +123,6 @@ export function SidebarApps({ connectionId }: { connectionId: string }) {
         </Menu>
       </div>
 
-      {error && (
-        <button
-          type="button"
-          onClick={() => setError(null)}
-          title="Dismiss"
-          className="mx-2 rounded-md px-1 py-0.5 text-start text-xs text-destructive-foreground"
-        >
-          {error}
-        </button>
-      )}
       {groups.map((group) => (
         <SidebarGroup
           key={group.id}
