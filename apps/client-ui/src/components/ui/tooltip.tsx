@@ -19,7 +19,7 @@ export function Tooltip({
       <BaseTooltip.Trigger render={children} />
       <BaseTooltip.Portal>
         <BaseTooltip.Positioner side={side} sideOffset={6} className="z-[60]">
-          <BaseTooltip.Popup className="origin-(--transform-origin) rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md transition-[scale,opacity] duration-100 data-starting-style:scale-98 data-starting-style:opacity-0 data-ending-style:opacity-0 data-instant:duration-0">
+          <BaseTooltip.Popup className="origin-(--transform-origin) rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md transition-[scale,opacity] duration-125 ease-out data-starting-style:scale-98 data-starting-style:opacity-0 data-ending-style:opacity-0 data-instant:duration-0">
             {content}
           </BaseTooltip.Popup>
         </BaseTooltip.Positioner>
