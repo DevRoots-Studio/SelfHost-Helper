@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Header and tabs</title>
+    <script src="theme.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+  </head>
+  <body>
+    <main class="mx-auto flex max-w-6xl flex-col gap-12 px-6 py-8">
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-sm font-semibold">Focus on the section tabs (T1, K1)</h2>
+          <p class="max-w-prose text-sm text-muted-foreground">
+            Click into a box, then press Tab. Today focus only darkens the text, so the active tab,
+            already dark, shows nothing. With the rule, every tab shows a ring.
+          </p>
+        </div>
+        <div class="grid gap-6 lg:grid-cols-2">
+          <figure class="flex flex-col gap-2">
+            <figcaption class="text-xs font-medium text-destructive-foreground">Today</figcaption>
+            <nav
+              aria-label="App sections (today)"
+              class="flex gap-1 overflow-x-auto rounded-lg border border-border bg-card px-3"
+            >
+              <a
+                href="#"
+                aria-current="page"
+                class="relative -mb-px flex h-10 shrink-0 items-center border-b-2 border-primary px-2.5 text-sm font-medium text-foreground outline-none"
+                >Overview</a
+              >
+              <a
+                href="#"
+                class="relative -mb-px flex h-10 shrink-0 items-center border-b-2 border-transparent px-2.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground"
+                >Console</a
+              >
+              <a
+                href="#"
+                class="relative -mb-px flex h-10 shrink-0 items-center border-b-2 border-transparent px-2.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground"
+                >Code</a
+              >
+              <a
+                href="#"
+                class="relative -mb-px flex h-10 shrink-0 items-center border-b-2 border-transparent px-2.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground"
+                >Git</a
+              >
+            </nav>
+          </figure>
+          <figure class="flex flex-col gap-2">
+            <figcaption class="text-xs font-medium text-success-foreground">The rule</figcaption>
+            <nav
+              aria-label="App sections (rule)"
+              class="flex gap-1 overflow-x-auto rounded-lg border border-border bg-card px-3 py-1"
+            >
+              <a
+                href="#"
+                aria-current="page"
+                class="relative flex h-9 shrink-0 items-center rounded-md px-2.5 text-sm font-medium text-foreground outline-none after:absolute after:inset-x-2.5 after:-bottom-1 after:h-0.5 after:rounded-full after:bg-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                >Overview</a
+              >
+              <a
+                href="#"
+                class="relative flex h-9 shrink-0 items-center rounded-md px-2.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                >Console</a
+              >
+              <a
+                href="#"
+                class="relative flex h-9 shrink-0 items-center rounded-md px-2.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                >Code</a
+              >
+              <a
+                href="#"
+                class="relative flex h-9 shrink-0 items-center rounded-md px-2.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                >Git</a
+              >
+            </nav>
+          </figure>
+        </div>
+      </section>
+
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-sm font-semibold">The header at full width and at 430 CSS px (F3, F4)</h2>
+          <p class="max-w-prose text-sm text-muted-foreground">
+            430×280 is the smallest window (860×560) at 200% zoom. The header and tab bar below use
+            container queries, so the same markup adapts to the room it has. Narrow: the name wraps,
+            the actions fold into the primary one and <b>More</b>, and the tab bar scrolls with a
+            fade.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-start gap-6">
+          <figure class="flex min-w-0 basis-full flex-col gap-2">
+            <figcaption class="text-xs text-muted-foreground">Wide</figcaption>
+            <div
+              class="app-frame @container overflow-hidden rounded-lg border border-border bg-background"
+            ></div>
+          </figure>
+          <figure class="flex flex-col gap-2">
+            <figcaption class="text-xs text-muted-foreground">430 × 280 CSS px</figcaption>
+            <div
+              class="app-frame @container h-[280px] w-[430px] overflow-auto rounded-lg border border-border bg-background"
+            ></div>
+          </figure>
+          <figure class="flex flex-col gap-2">
+            <figcaption class="text-xs font-medium text-destructive-foreground">
+              Today at 430 × 280 (captured from the app)
+            </figcaption>
+            <img
+              src="img/today-430.png"
+              width="430"
+              height="280"
+              alt="Today at 430 by 280: the sidebar keeps its width, the app name is cut to one letter, Restart is cut off and the tabs are clipped."
+              class="rounded-lg border border-border"
+            />
+          </figure>
+        </div>
+      </section>
+    </main>
+
+    <template id="app-header">
+      <div class="flex flex-col">
+        <div
+          class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 px-6 pt-5 @max-[40rem]:px-4"
+        >
+          <div class="flex min-w-0 items-start gap-3">
+            <span
+              aria-hidden="true"
+              class="mt-1 size-7 shrink-0 rounded-md bg-primary/12 ring-1 ring-primary/20"
+            ></span>
+            <div class="flex min-w-0 flex-col gap-0.5">
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h3
+                  class="font-heading text-2xl leading-tight tracking-tight [overflow-wrap:anywhere]"
+                >
+                  orders-api-staging
+                </h3>
+                <span
+                  class="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success-foreground"
+                >
+                  <span aria-hidden="true" class="size-1.5 rounded-full bg-success"></span>Running
+                </span>
+              </div>
+              <a
+                href="#"
+                class="w-fit truncate rounded-sm font-mono text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >127.0.0.1:41003</a
+              >
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="h-8 rounded-lg border border-input bg-popover px-3 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring @max-[40rem]:hidden"
+            >
+              Open
+            </button>
+            <button
+              type="button"
+              class="h-8 rounded-lg border border-input bg-popover px-3 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring @max-[40rem]:hidden"
+            >
+              Stop app
+            </button>
+            <button
+              type="button"
+              class="h-8 rounded-lg border border-primary bg-primary px-3 text-sm font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+            >
+              Restart
+            </button>
+            <button
+              type="button"
+              aria-label="More actions"
+              class="size-8 rounded-lg text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              ⋯
+            </button>
+          </div>
+        </div>
+        <div class="relative mt-3 border-b border-border">
+          <nav
+            aria-label="App sections"
+            class="flex gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none] @max-[40rem]:px-2 @max-[40rem]:[mask-image:linear-gradient(to_right,black_85%,transparent)]"
+          >
+            <a
+              href="#"
+              aria-current="page"
+              class="relative flex h-9 shrink-0 items-center rounded-md px-2.5 text-sm font-medium outline-none after:absolute after:inset-x-2.5 after:-bottom-1 after:h-0.5 after:rounded-full after:bg-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              >Overview</a
+            >
+            <a
+              href="#"
+              class="flex h-9 shrink-0 items-center rounded-md px-2.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              >Console</a
+            >
+            <a
+              href="#"
+              class="flex h-9 shrink-0 items-center rounded-md px-2.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              >Code</a
+            >
+            <a
+              href="#"
+              class="flex h-9 shrink-0 items-center rounded-md px-2.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              >Git</a
+            >
+            <a
+              href="#"
+              class="flex h-9 shrink-0 items-center rounded-md px-2.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              >Tunnel</a
+            >
+            <a
+              href="#"
+              class="flex h-9 shrink-0 items-center rounded-md px-2.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              >Deployments</a
+            >
+          </nav>
+        </div>
+        <p class="px-6 py-5 text-sm text-muted-foreground @max-[40rem]:px-4">
+          The tab's content goes here.
+        </p>
+      </div>
+    </template>
+
+    <script>
+      examplePage({ title: "Header and tabs", rules: "F3 F4 T1 K1" });
+      for (const frame of document.querySelectorAll(".app-frame")) {
+        frame.append(document.getElementById("app-header").content.cloneNode(true));
+      }
+      for (const a of document.querySelectorAll('a[href="#"]')) {
+        a.addEventListener("click", (e) => e.preventDefault());
+      }
+    </script>
+  </body>
+</html>

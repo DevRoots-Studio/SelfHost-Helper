@@ -230,7 +230,9 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 
 ### Next up (small, finishes what's there)
 
-Nothing left: the small items are done. The list continues with the missing core features.
+- **Rebuild the app tabs** (Overview, Console, Code, Git, Tunnel, Deployments) from the rules in
+  [docs/design/app-tabs](design/app-tabs/README.md). The review there lists 7 HIGH findings, and
+  each rule names the finding it answers.
 
 ### Core features still missing
 
