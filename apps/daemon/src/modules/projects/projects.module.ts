@@ -16,6 +16,7 @@ import { JobQueue } from "../../core/jobs/job-queue.js";
 import { STORE } from "../../database/database.module.js";
 import { findExecutable } from "../../core/tools/find-executable.js";
 import { NodeRuntimeProvider } from "../toolchain/runtimes/node-runtime.js";
+import { DotnetRuntimeProvider } from "../toolchain/runtimes/dotnet-runtime.js";
 import { GoRuntimeProvider } from "../toolchain/runtimes/go-runtime.js";
 import { JavaRuntimeProvider } from "../toolchain/runtimes/java-runtime.js";
 import { PythonRuntimeProvider } from "../toolchain/runtimes/python-runtime.js";
@@ -111,6 +112,12 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
             }),
             ...(process.env.SELFHOST_GRADLE_MIRROR && {
               gradleMirror: process.env.SELFHOST_GRADLE_MIRROR,
+            }),
+          }),
+          dotnet: new DotnetRuntimeProvider({
+            dataDir: config.dataDir,
+            ...(process.env.SELFHOST_DOTNET_METADATA && {
+              metadata: process.env.SELFHOST_DOTNET_METADATA,
             }),
           }),
         }),
