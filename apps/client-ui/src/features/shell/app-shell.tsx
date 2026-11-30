@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { HouseIcon, PanelLeftIcon, PlusIcon, SettingsIcon } from "lucide-react";
-import { Suspense, useEffect, type CSSProperties, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Button, Skeleton, Tooltip } from "../../components/ui";
 import { cn } from "../../lib/cn";
 import { isMac, TRAFFIC_LIGHTS_INSET } from "../../lib/platform";
@@ -41,6 +41,8 @@ export function AppShell({
   children: ReactNode;
 }) {
   const open = useAtomValue(sidebarOpenAtom);
+  // From the keyboard the sidebar just goes; from the button it slides, showing where it went.
+  const [instant, setInstant] = useState(false);
   const mac = isMac();
   useLiveEvents(connectionId);
 
@@ -50,6 +52,7 @@ export function AppShell({
       const key = event.key.toLowerCase();
       if (key === "b") {
         event.preventDefault();
+        setInstant(true);
         toggleSidebar();
       } else if (key === "n") {
         event.preventDefault();
@@ -64,8 +67,9 @@ export function AppShell({
     <div className="flex h-screen overflow-hidden bg-background">
       <aside
         aria-label="Sidebar"
+        data-instant={instant || undefined}
         className={cn(
-          "flex w-(--sidebar-width) shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[margin] duration-200 ease-drawer",
+          "flex w-(--sidebar-width) shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[margin] duration-200 ease-drawer data-instant:transition-none motion-reduce:transition-none",
           !open && "-ml-(--sidebar-width)",
         )}
         inert={!open}
@@ -125,7 +129,10 @@ export function AppShell({
               variant="ghost-muted"
               size="icon-sm"
               className="app-no-drag"
-              onClick={toggleSidebar}
+              onClick={() => {
+                setInstant(false);
+                toggleSidebar();
+              }}
               aria-label="Toggle sidebar"
             >
               <PanelLeftIcon />
