@@ -607,6 +607,87 @@ describe("projects (end to end)", () => {
     900_000,
   );
 
+  // Downloads rustup, a toolchain and a crate for real, so only where the network is allowed (CI).
+  it.runIf(process.env.SELFHOST_NETWORK_TESTS === "1")(
+    "builds a Rust program in release mode with a managed toolchain and runs it",
+    async () => {
+      const root = folder("rust-app", {
+        "Cargo.toml": [
+          "[package]",
+          'name = "hello-rust"',
+          'version = "0.1.0"',
+          'edition = "2021"',
+          "",
+          "[dependencies]",
+          'itoa = "=1.0.11"',
+          "",
+        ].join("\n"),
+        "src/main.rs": [
+          "use std::io::{Read, Write};",
+          "use std::net::TcpListener;",
+          "",
+          "fn main() {",
+          '    let port = std::env::var("PORT").unwrap_or_else(|_| "8080".into());',
+          '    let listener = TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();',
+          '    println!("listening on {port}");',
+          "    for stream in listener.incoming() {",
+          "        let mut stream = stream.unwrap();",
+          "        let mut buf = [0u8; 1024];",
+          "        let _ = stream.read(&mut buf);",
+          "        let mut n = itoa::Buffer::new();",
+          '        let body = format!("hello from rust, {} via {}", n.format(42), std::env::current_exe().unwrap().display());',
+          '        let _ = write!(stream, "HTTP/1.1 200 OK\\r\\ncontent-length: {}\\r\\nconnection: close\\r\\n\\r\\n{}", body.len(), body);',
+          "    }",
+          "}",
+          "",
+        ].join("\n"),
+      });
+      const detection = await as(owner).projects.detect({ path: root });
+      const plan = detection.plan!;
+      expect(detection.suggestedName).toBe("hello-rust");
+      expect(plan.runtime).toEqual({
+        name: "rust",
+        version: "stable",
+        source: "managed",
+        flexible: true,
+      });
+      expect(plan.start).toEqual({ command: "./.selfhost/target/release/hello-rust", args: [] });
+      const r = await runToEnd("Rust program", root, plan);
+      expect(r.svc.latestDeployment?.state, r.logs.join("\n")).toBe("running");
+      const body = await (await fetch(r.svc.url!)).text();
+      expect(body).toMatch(/^hello from rust, 42 via /);
+      expect(fs.realpathSync(body.split(" via ")[1]!)).toBe(
+        fs.realpathSync(
+          path.join(
+            root,
+            ".selfhost",
+            "target",
+            "release",
+            process.platform === "win32" ? "hello-rust.exe" : "hello-rust",
+          ),
+        ),
+      );
+      // The crate came through the managed cargo's registry, in the engine's data folder.
+      const registry = path.join(
+        daemon.config.dataDir,
+        "runtimes",
+        "rust",
+        "cargo",
+        "registry",
+        "src",
+      );
+      expect(
+        fs.readdirSync(registry).flatMap((d) => fs.readdirSync(path.join(registry, d))),
+      ).toContain("itoa-1.0.11");
+      expect(
+        r.logs.some((t) => /^Using rust 1\.\d+\.\d+ \(managed\)$/.test(t)),
+        r.logs.join("\n"),
+      ).toBe(true);
+      await as(owner).services.stop({ id: r.svc.id });
+    },
+    900_000,
+  );
+
   it("serves a static site", async () => {
     const root = folder("static", { "index.html": "<h1>static site</h1>", ".env": "SECRET=1" });
     const detected = await as(owner).projects.detect({ path: root });
