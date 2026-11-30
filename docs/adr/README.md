@@ -53,3 +53,4 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0038](0038-go-apps.md) | Go apps are built with the newest Go that meets go.mod, into `.selfhost/bin` | Accepted |
 | [0039](0039-local-sign-in-again.md) | The engine's own computer signs its owner in again over the local pipe | Accepted |
 | [0040](0040-java-apps.md) | Java apps run on a managed Temurin JDK, built by a managed Maven or Gradle | Accepted |
+| [0041](0041-dotnet-apps.md) | .NET apps are published with a managed .NET SDK | Accepted |
