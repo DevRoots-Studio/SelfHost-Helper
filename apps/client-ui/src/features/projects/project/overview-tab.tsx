@@ -2,8 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import type { Service, ServiceStats } from "@selfhost/contracts";
 import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon } from "lucide-react";
-import { Suspense, type ReactNode } from "react";
-import { AreaChart } from "../../../components/charts/area-chart";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { AreaChart, overTheLast } from "../../../components/charts/area-chart";
 import { Alert, Button, Panel, Skeleton } from "../../../components/ui";
 import { ansiCss, hasAnsi, parseAnsi } from "../../../lib/ansi";
 import { cn } from "../../../lib/cn";
@@ -37,6 +37,8 @@ export function formatDuration(ms: number): string {
 }
 
 const formatCpu = (v: number) => `${v >= 10 ? v.toFixed(0) : v.toFixed(1)}%`;
+const plural = new Intl.PluralRules(undefined);
+const cores = (n: number) => `${n} ${plural.select(n) === "one" ? "core" : "cores"}`;
 
 /** The app right now: live CPU and memory, what it printed last, and recent deployments. */
 export function OverviewTab({
@@ -125,34 +127,44 @@ function Usage({ connectionId, service }: { connectionId: string; service: Servi
   const memoryShare = stats.memory !== null ? stats.memory / memoryCap : null;
   const cpuCap = docker && service.limits.cpus !== null ? service.limits.cpus : null;
   const capLabel = memoryCap === stats.host.memory ? "" : " limit";
+  // S1: the status decides what a live value may say, the moment it changes; the stats poll
+  // can lag behind it by a few seconds.
+  const live = service.status === "running";
+  const idle = service.status === "starting" ? "Starting…" : "Not running";
   return (
     <div className="flex flex-col gap-8">
       <dl className="grid grid-cols-2 border-y border-border sm:grid-cols-5 sm:divide-x sm:divide-border">
         <Stat
           label="CPU"
           hint={
-            cpuCap !== null
-              ? `Limited to ${cpuCap} ${cpuCap === 1 ? "core" : "cores"}`
-              : `${stats.host.cores} cores on this computer`
+            !live
+              ? idle
+              : cpuCap !== null
+                ? `Limited to ${cores(cpuCap)}`
+                : `${cores(stats.host.cores)} on this computer`
           }
         >
-          {stats.cpu !== null ? formatCpu(stats.cpu) : "—"}
+          {live && stats.cpu !== null ? formatCpu(stats.cpu) : "—"}
         </Stat>
         <Stat
           label="Memory"
           hint={
-            memoryShare !== null
-              ? `${(memoryShare * 100).toFixed(1)}% of ${formatBytes(memoryCap)}${capLabel}`
-              : capLabel
-                ? `Limited to ${formatBytes(memoryCap)}`
-                : `${formatBytes(stats.host.memory)} on this computer`
+            !live
+              ? idle
+              : memoryShare !== null
+                ? `${(memoryShare * 100).toFixed(1)}% of ${formatBytes(memoryCap)}${capLabel}`
+                : capLabel
+                  ? `Limited to ${formatBytes(memoryCap)}`
+                  : `${formatBytes(stats.host.memory)} on this computer`
           }
-          tone={memoryShare !== null && capLabel && memoryShare > 0.9 ? "warning" : undefined}
+          tone={
+            live && memoryShare !== null && capLabel && memoryShare > 0.9 ? "warning" : undefined
+          }
         >
-          {stats.memory !== null ? formatBytes(stats.memory) : "—"}
+          {live && stats.memory !== null ? formatBytes(stats.memory) : "—"}
         </Stat>
-        <Stat label="Up for" hint={stats.startedAt ? "Since it last started" : "Not running"}>
-          {stats.startedAt ? formatDuration(Date.now() - stats.startedAt) : "—"}
+        <Stat label="Up for" hint={live && stats.startedAt ? "Since it last started" : idle}>
+          {live && stats.startedAt ? <Uptime since={stats.startedAt} /> : "—"}
         </Stat>
         <Stat
           label="Restarts"
@@ -164,14 +176,14 @@ function Usage({ connectionId, service }: { connectionId: string; service: Servi
         <Stat
           label="Processes"
           hint={
-            !stats.running
-              ? "Not running"
+            !live || !stats.running
+              ? idle
               : docker
                 ? "In its Docker container"
                 : `Main process ${stats.pid}`
           }
         >
-          {stats.running ? stats.processes : "—"}
+          {live && stats.running ? stats.processes : "—"}
         </Stat>
       </dl>
       <div className="grid gap-8 lg:grid-cols-2">
@@ -205,17 +217,48 @@ function Stat({
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd
         className={cn(
-          "font-heading text-3xl leading-none tabular-nums",
+          "font-sans text-2xl leading-none font-medium tabular-nums",
           tone === "warning" && "text-warning-foreground",
         )}
       >
-        {children}
+        {typeof children === "string" ? <Measure text={children} /> : children}
       </dd>
       <dd className="truncate text-xs text-muted-foreground" title={hint}>
         {hint}
       </dd>
     </div>
   );
+}
+
+/**
+ * A value with its units set smaller and muted, so the number reads first (N2):
+ * "111 MB", "1m 26s", "0.5%".
+ */
+function Measure({ text }: { text: string }) {
+  if (!/\d/.test(text)) return <>{text}</>;
+  return (
+    <>
+      {text.split(/(\d[\d.,]*)/).map((part, i) =>
+        !part ? null : /^\d/.test(part) ? (
+          <span key={i}>{part}</span>
+        ) : (
+          <span key={i} className="text-sm font-normal text-muted-foreground">
+            {part}
+          </span>
+        ),
+      )}
+    </>
+  );
+}
+
+/** "Up for" moves on its own, every second, between stats polls (S2). */
+function Uptime({ since }: { since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <Measure text={formatDuration(now - since)} />;
 }
 
 function UsageChart({
@@ -237,13 +280,15 @@ function UsageChart({
   return (
     <Panel
       title={title}
-      description={`Last ${Math.max(1, Math.round((stats.history.length * stats.intervalMs) / 60000))} min, while this page is open`}
+      description={`${capitalize(overTheLast(stats.history.length * stats.intervalMs))}, while this page is open`}
       bodyClassName="pt-4"
     >
       <AreaChart points={points} label={title} format={format} minMax={minMax} bytes={bytes} />
     </Panel>
   );
 }
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 function RecentOutput({ connectionId, serviceId }: { connectionId: string; serviceId: string }) {
   const { lines } = useAtomValue(logTailAtom(`${connectionId}:${serviceId}`));
