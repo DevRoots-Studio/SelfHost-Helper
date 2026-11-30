@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tab contents examples</title>
+    <script src="../../app-tabs/examples/theme.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+  </head>
+  <body>
+    <main class="mx-auto flex max-w-3xl flex-col gap-8 px-6 py-10">
+      <div class="flex flex-col gap-2">
+        <h1 class="font-heading text-3xl leading-tight tracking-tight">Tab contents examples</h1>
+        <p class="text-sm text-muted-foreground">
+          Standalone pages for the rules in <code>docs/design/tab-contents/guidelines.md</code>.
+          They share the first round's tokens (<a
+            class="underline underline-offset-2"
+            href="../../app-tabs/examples/index.html"
+            >app tabs examples</a
+          >) and nothing in the app loads them. Open them in a browser, from the file or any static
+          server.
+        </p>
+      </div>
+      <ul class="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
+        <li>
+          <a
+            class="flex items-baseline gap-3 px-4 py-3 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            href="lists.html"
+            ><span class="text-sm font-medium">Lists</span
+            ><span class="text-xs text-muted-foreground">A row is one control; status in words</span
+            ><span class="ms-auto shrink-0 text-xs text-muted-foreground">L1–L3</span></a
+          >
+        </li>
+        <li>
+          <a
+            class="flex items-baseline gap-3 px-4 py-3 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            href="panes.html"
+            ><span class="text-sm font-medium">Panes</span
+            ><span class="text-xs text-muted-foreground">One pane at a time in 430 CSS px</span
+            ><span class="ms-auto shrink-0 text-xs text-muted-foreground">P1 P2</span></a
+          >
+        </li>
+        <li>
+          <a
+            class="flex items-baseline gap-3 px-4 py-3 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            href="unsaved.html"
+            ><span class="text-sm font-medium">Unsaved work</span
+            ><span class="text-xs text-muted-foreground"
+              >Save, Don't save, Cancel; changes from elsewhere</span
+            ><span class="ms-auto shrink-0 text-xs text-muted-foreground">W1 W2</span></a
+          >
+        </li>
+        <li>
+          <a
+            class="flex items-baseline gap-3 px-4 py-3 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            href="errors.html"
+            ><span class="text-sm font-medium">Errors inside a tab</span
+            ><span class="text-xs text-muted-foreground"
+              >Whole errors with the way out; failures aren't content</span
+            ><span class="ms-auto shrink-0 text-xs text-muted-foreground">E1 E2</span></a
+          >
+        </li>
+        <li>
+          <a
+            class="flex items-baseline gap-3 px-4 py-3 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            href="prompt.html"
+            ><span class="text-sm font-medium">Inputs and results</span
+            ><span class="text-xs text-muted-foreground"
+              >The prompt's mode; enabled submit; said results</span
+            ><span class="ms-auto shrink-0 text-xs text-muted-foreground">I1–I3</span></a
+          >
+        </li>
+        <li>
+          <a
+            class="flex items-baseline gap-3 px-4 py-3 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            href="chart.html"
+            ><span class="text-sm font-medium">Charts</span
+            ><span class="text-xs text-muted-foreground">A text summary and a keyboard path</span
+            ><span class="ms-auto shrink-0 text-xs text-muted-foreground">D1 D2</span></a
+          >
+        </li>
+        <li>
+          <a
+            class="flex items-baseline gap-3 px-4 py-3 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            href="forms.html"
+            ><span class="text-sm font-medium">Settings forms</span
+            ><span class="text-xs text-muted-foreground">One save model per kind of control</span
+            ><span class="ms-auto shrink-0 text-xs text-muted-foreground">W3 I2</span></a
+          >
+        </li>
+      </ul>
+    </main>
+  </body>
+</html>

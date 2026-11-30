@@ -1,5 +1,5 @@
-import { FileDiffIcon } from "lucide-react";
-import { Empty } from "../../../../components/ui";
+import { ChevronLeftIcon, FileDiffIcon } from "lucide-react";
+import { Button, Empty } from "../../../../components/ui";
 import { cn } from "../../../../lib/cn";
 import { useRemote } from "../../../../lib/state/remote";
 import type { Selection } from "./changes-panel";
@@ -22,10 +22,13 @@ export function DiffView({
   connectionId,
   serviceId,
   selection,
+  onBack,
 }: {
   connectionId: string;
   serviceId: string;
   selection: Selection;
+  /** Shown only when the diff has the whole width to itself (under 40rem). */
+  onBack(button: HTMLElement): void;
 }) {
   const diff = useRemote(
     gitDiffAtom(
@@ -37,7 +40,16 @@ export function DiffView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-3 border-b border-border px-4 text-sm">
+      <div className="flex h-9 shrink-0 items-center gap-3 border-b border-border px-4 text-sm @max-[40rem]:ps-1.5">
+        <Button
+          variant="ghost-muted"
+          size="sm"
+          className="hidden shrink-0 @max-[40rem]:inline-flex"
+          onClick={(e) => onBack(e.currentTarget)}
+        >
+          <ChevronLeftIcon />
+          Back to changes
+        </Button>
         <span className="truncate font-mono text-xs">{selection.path}</span>
         <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
           {selection.staged ? "Staged" : "Not staged"}

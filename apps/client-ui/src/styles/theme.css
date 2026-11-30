@@ -5,6 +5,8 @@
  * Components only use the semantic names below, never raw palette colours.
  */
 @custom-variant dark (&:is(.dark, .dark *));
+/* Windows under 30rem tall: 560 px at 200% zoom is 280 CSS px (docs/design/app-tabs, F4). */
+@custom-variant short (@media (max-height: 30rem));
 
 @theme {
   /* Overridden at runtime by Settings → Appearance (lib/theme/typography.ts). */
@@ -14,7 +16,21 @@
     "Geist Mono Variable", ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
   --font-heading: "Instrument Serif", Georgia, serif;
   --color-zinc-25: oklch(99.2% 0 0);
+  /* Motion: a strong ease-out for things entering and leaving, ease-in-out for things moving
+     on screen, and an iOS-like curve for panels. Tailwind's ease-out / ease-in-out use these. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* Transitions that don't say otherwise are hovers and colour changes: plain ease. */
+  --default-transition-timing-function: ease;
+  /* A wizard step coming in: from the right going forward, from the left going back. */
+  --animate-step-in: step-in 220ms var(--ease-out) both;
+  @keyframes step-in {
+    from {
+      opacity: 0;
+      translate: var(--step-from, 12px) 0;
+    }
+  }
 }
 
 @theme inline {
@@ -182,12 +198,12 @@
     background: var(--scrollbar-thumb-hover);
   }
 
+  /* Reduced motion: fewer and gentler, not none. Popups and dialogs still fade but don't
+     zoom; spinners and status pulses keep going, since they say something is working. */
   @media (prefers-reduced-motion: reduce) {
-    *,
-    ::after,
-    ::before {
-      animation-duration: 0.01ms !important;
-      transition-duration: 0.01ms !important;
+    [data-starting-style],
+    [data-ending-style] {
+      scale: 1 !important;
     }
   }
 }

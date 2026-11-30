@@ -105,7 +105,8 @@ function TargetScroller({ children }: { children: ReactNode }) {
       const el = box.current?.querySelector<HTMLElement>(`[data-setting="${CSS.escape(target)}"]`);
       if (el || ++tries > 30) clearInterval(timer);
       if (!el) return;
-      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
       el.animate(
         [
           { backgroundColor: "color-mix(in srgb, var(--primary) 14%, transparent)" },

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rows and errors</title>
+    <script src="theme.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+  </head>
+  <body>
+    <main class="mx-auto flex max-w-5xl flex-col gap-12 px-6 py-8">
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-sm font-semibold">Deployment rows (R1, R2, R3, N4, A6)</h2>
+          <p class="max-w-prose text-sm text-muted-foreground">
+            Today a row lights up on hover but does nothing, and the error is cut to one line with
+            no way to read the rest. With the rules, the whole row opens the deployment, the error
+            shows two lines and a disclosure, and times come from <code>Intl</code>.
+          </p>
+        </div>
+        <div class="grid gap-6 lg:grid-cols-2">
+          <figure class="flex min-w-0 flex-col gap-2">
+            <figcaption class="text-xs font-medium text-destructive-foreground">Today</figcaption>
+            <ul class="flex flex-col rounded-lg border border-border bg-card p-2">
+              <li
+                class="flex items-center gap-3 rounded-lg px-2.5 py-2.5 text-sm hover:bg-accent/50"
+              >
+                <span aria-hidden="true" class="size-2 shrink-0 rounded-full bg-destructive"></span>
+                <div class="flex min-w-0 flex-1 flex-col">
+                  <span class="truncate"
+                    ><span class="font-medium tabular-nums">#3</span>
+                    <span class="text-muted-foreground">· Failed</span></span
+                  >
+                  <span class="truncate text-xs text-muted-foreground"
+                    >Started by hand — Error: Cannot find module 'express' Require stack: -
+                    /home/you/orders/server.js. Run npm install, then start the app again.</span
+                  >
+                </div>
+                <span class="shrink-0 text-xs text-muted-foreground tabular-nums"
+                  >just now · 2s</span
+                >
+              </li>
+              <li
+                class="flex items-center gap-3 rounded-lg px-2.5 py-2.5 text-sm hover:bg-accent/50"
+              >
+                <span aria-hidden="true" class="size-2 shrink-0 rounded-full bg-success"></span>
+                <div class="flex min-w-0 flex-1 flex-col">
+                  <span class="truncate"
+                    ><span class="font-medium tabular-nums">#2</span>
+                    <span class="text-muted-foreground">· Running</span></span
+                  >
+                  <span class="truncate text-xs text-muted-foreground">Started automatically</span>
+                </div>
+                <span class="shrink-0 text-xs text-muted-foreground tabular-nums">3 h ago</span>
+              </li>
+            </ul>
+          </figure>
+          <figure class="flex min-w-0 flex-col gap-2">
+            <figcaption class="text-xs font-medium text-success-foreground">The rules</figcaption>
+            <ul class="flex flex-col rounded-lg border border-border bg-card p-2" id="rows"></ul>
+          </figure>
+        </div>
+      </section>
+
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-sm font-semibold">Paths truncate in the middle (N4)</h2>
+          <p class="max-w-prose text-sm text-muted-foreground">
+            The end of a path is what tells files apart, so it's the part that stays.
+          </p>
+        </div>
+        <div class="grid max-w-md gap-2 text-sm">
+          <div
+            class="flex min-w-0 items-center gap-2 rounded-md border border-border bg-card px-3 py-2"
+          >
+            <span class="text-xs font-medium text-destructive-foreground">Today</span>
+            <span class="truncate font-mono text-xs"
+              >apps/client-ui/src/features/projects/project/code/file-tree.tsx</span
+            >
+          </div>
+          <div
+            class="flex min-w-0 items-center gap-2 rounded-md border border-border bg-card px-3 py-2"
+          >
+            <span class="text-xs font-medium text-success-foreground">Rule</span>
+            <span
+              class="flex min-w-0 font-mono text-xs"
+              title="apps/client-ui/src/features/projects/project/code/file-tree.tsx"
+            >
+              <span class="truncate">apps/client-ui/src/features/projects/project/</span
+              ><span class="shrink-0">code/file-tree.tsx</span>
+            </span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      examplePage({ title: "Rows and errors", rules: "R1 R2 R3 N4 A6" });
+      const now = Date.now();
+      const deployments = [
+        {
+          n: 3,
+          state: "Failed",
+          dot: "bg-destructive",
+          trigger: "Started by hand",
+          at: now - 40_000,
+          took: "2s",
+          error:
+            "Error: Cannot find module 'express'\nRequire stack:\n- /home/you/orders/server.js\nRun npm install, then start the app again.",
+        },
+        {
+          n: 2,
+          state: "Running",
+          dot: "bg-success",
+          trigger: "Started automatically",
+          at: now - 3 * 3600_000,
+        },
+        {
+          n: 1,
+          state: "Stopped",
+          dot: "bg-muted-foreground/50",
+          trigger: "Started by hand",
+          at: now - 26 * 3600_000,
+          took: "1m 4s",
+        },
+      ];
+      const full = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+      document.getElementById("rows").innerHTML = deployments
+        .map(
+          (d) => `
+        <li class="flex flex-col">
+          <a href="#" class="group flex items-center gap-3 rounded-lg px-2.5 py-2.5 text-sm outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+            <span aria-hidden="true" class="size-2 shrink-0 rounded-full ${d.dot}"></span>
+            <span class="flex min-w-0 flex-1 flex-col">
+              <span class="truncate"><span class="font-medium tabular-nums">#${d.n}</span> <span class="text-muted-foreground">· ${d.state}</span></span>
+              <span class="truncate text-xs text-muted-foreground">${d.trigger}</span>
+            </span>
+            <time datetime="${new Date(d.at).toISOString()}" title="${full.format(d.at)}" class="shrink-0 text-xs text-muted-foreground tabular-nums">${relative(d.at)}${d.took ? ` · ${d.took}` : ""}</time>
+            <span aria-hidden="true" class="text-muted-foreground transition-transform group-hover:translate-x-0.5">›</span>
+          </a>
+          ${
+            d.error
+              ? `<details class="group/err mx-2.5 mb-2 rounded-md bg-destructive/6 px-3 py-2 text-xs text-destructive-foreground">
+                  <summary class="cursor-pointer list-none rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <span class="line-clamp-2 whitespace-pre-line group-open/err:hidden">${d.error}</span>
+                    <span class="mt-1 block font-medium underline underline-offset-2 group-open/err:hidden">Show full error</span>
+                    <span class="hidden font-medium underline underline-offset-2 group-open/err:block">Show less</span>
+                  </summary>
+                  <pre class="mt-2 font-mono whitespace-pre-wrap">${d.error}</pre>
+                </details>`
+              : ""
+          }
+        </li>`,
+        )
+        .join("");
+      for (const a of document.querySelectorAll('a[href="#"]'))
+        a.addEventListener("click", (e) => e.preventDefault());
+    </script>
+  </body>
+</html>

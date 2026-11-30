@@ -14,6 +14,23 @@ export const appSettingsAtom = Atom.make<AppSettingsState>({
   section: "general",
 }).pipe(Atom.keepAlive, Atom.withLabel("appSettings"));
 
+/**
+ * W1: a section with edits that only save together (environment variables) holds them here
+ * while they're unsaved, so leaving the section or closing the window asks first.
+ */
+export interface UnsavedWork {
+  name: string;
+  /** True when it saved. */
+  save(): Promise<boolean>;
+}
+let unsaved: UnsavedWork | null = null;
+export function holdUnsaved(work: UnsavedWork | null) {
+  unsaved = work;
+}
+export function unsavedWork(): UnsavedWork | null {
+  return unsaved;
+}
+
 export function openAppSettings(projectId: string, section: AppSettingsSection = "general") {
   appRegistry.set(appSettingsAtom, { projectId, section });
 }

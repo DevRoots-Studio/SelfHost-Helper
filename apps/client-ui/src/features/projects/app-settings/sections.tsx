@@ -1,7 +1,7 @@
 import type { EnvVar, Project, Service } from "@selfhost/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { CopyIcon, LockIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
@@ -23,7 +23,8 @@ import { useMe } from "../../workspace/use-me";
 import { colorValue } from "../../../lib/palette";
 import { APP_ICONS, AppIcon } from "../app-icon";
 import { envAtom, projectsAtom } from "../atoms";
-import { closeAppSettings } from "./app-settings-state";
+import { closeAppSettings, holdUnsaved } from "./app-settings-state";
+import { Titled, useSavedNote } from "./saved-note";
 import { RuntimeRows } from "./runtime-rows";
 
 /** Name, color and icon: how the app shows in the sidebar and around the app. */
@@ -35,46 +36,63 @@ export function GeneralSection({
   project: Project;
 }) {
   const [name, setName] = useState(project.name);
+  const saved = useSavedNote();
   const save = useAction(
-    async (patch: { name?: string; color?: string | null; icon?: string | null }) => {
+    async (
+      setting: string,
+      patch: { name?: string; color?: string | null; icon?: string | null },
+    ) => {
       await (await daemon(connectionId)).projects.update({ id: project.id, ...patch });
       refresh(projectsAtom(connectionId));
+      saved.show(setting);
     },
   );
+  const [nameMissing, setNameMissing] = useState(false);
+  // W3: typed text saves on Enter or when it loses focus, and says so.
   const commitName = () => {
-    if (name.trim() && name.trim() !== project.name) void save.run({ name: name.trim() });
+    setNameMissing(!name.trim());
+    if (name.trim() && name.trim() !== project.name) void save.run("name", { name: name.trim() });
   };
   return (
     <SettingsSection>
       <SettingsRow
         data-setting="name"
-        title="Name"
+        title={<Titled saved={saved.is("name")}>Name</Titled>}
         control={
           <Input
             size="sm"
             className="w-64"
             value={name}
             maxLength={80}
-            onChange={(e) => setName(e.target.value)}
+            aria-invalid={nameMissing || undefined}
+            onChange={(e) => {
+              setName(e.target.value);
+              setNameMissing(false);
+            }}
             onBlur={commitName}
             onKeyDown={(e) => e.key === "Enter" && commitName()}
             start={<AppIcon project={project} />}
           />
         }
-      />
+      >
+        {nameMissing && <p className="text-xs text-destructive-foreground">Give the app a name.</p>}
+      </SettingsRow>
       <SettingsRow
         data-setting="color"
-        title="Color"
+        title={<Titled saved={saved.is("color")}>Color</Titled>}
         description="Shown on its icon in the sidebar."
       >
-        <ColorPicker value={project.color} onChange={(color) => void save.run({ color })} />
+        <ColorPicker
+          value={project.color}
+          onChange={(color) => void save.run("color", { color })}
+        />
       </SettingsRow>
-      <SettingsRow data-setting="icon" title="Icon">
+      <SettingsRow data-setting="icon" title={<Titled saved={saved.is("icon")}>Icon</Titled>}>
         <IconPicker
           icons={APP_ICONS}
           value={project.icon}
           color={colorValue(project.color, "var(--foreground)")}
-          onChange={(icon) => void save.run({ icon })}
+          onChange={(icon) => void save.run("icon", { icon })}
         />
       </SettingsRow>
       {save.error && (
@@ -104,6 +122,13 @@ const toRows = (vars: readonly EnvVar[]): Row[] =>
 
 const KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+const same = (a: readonly Row[], b: readonly Row[]) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Environment variables: a set that's only valid together, so one form with one Save (W3).
+ * Leaving it with unsaved rows asks first (W1); someone else's save never replaces the rows
+ * being edited (W2); what's wrong is said on Save, not by a disabled button (I2).
+ */
 export function EnvSection({ connectionId, service }: { connectionId: string; service: Service }) {
   const atom = envAtom(`${connectionId}:${service.id}`);
   const saved = useRemote(atom);
@@ -112,12 +137,23 @@ export function EnvSection({ connectionId, service }: { connectionId: string; se
   const [rows, setRows] = useState<Row[]>(() => toRows(saved));
   const [base, setBase] = useState(saved);
   const [done, setDone] = useState(false);
-  // Someone else saved: start from their version (render-time sync, no effect).
+  const [theirs, setTheirs] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const form = useRef<HTMLDivElement>(null);
+  const ours = useRef(false);
+  const dirty = !same(rows, toRows(base));
+  // A new saved copy: ours (just saved) or nobody's edits in the way → take it quietly.
   if (saved !== base) {
     setBase(saved);
-    setRows(toRows(saved));
+    if (ours.current || !dirty) {
+      ours.current = false;
+      setRows(toRows(saved));
+    } else {
+      setTheirs(true);
+    }
   }
   const save = useAction(async () => {
+    ours.current = true;
     await (
       await daemon(connectionId)
     ).services.setEnv({
@@ -127,40 +163,101 @@ export function EnvSection({ connectionId, service }: { connectionId: string; se
         .map((r) => ({ key: r.key.trim(), value: r.keep ? null : r.value, secret: r.secret })),
     });
     refresh(atom);
+    setTheirs(false);
     setDone(true);
+    return true;
+  });
+  const restart = useAction(async () => {
+    await (await daemon(connectionId)).services.deploy({ id: service.id });
+    refresh(projectsAtom(connectionId));
+    setDone(false);
   });
   const update = (i: number, patch: Partial<Row>) => {
     setDone(false);
+    setProblem(null);
     setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   };
-  const invalid = rows.some((r) => r.key.trim() && !KEY.test(r.key.trim()));
 
+  /** I2: say what's wrong next to the rows and focus the first bad name; else save. */
+  const submit = async (): Promise<boolean> => {
+    const bad = rows.findIndex(
+      (r) => (r.key.trim() && !KEY.test(r.key.trim())) || (!r.key.trim() && r.value),
+    );
+    if (bad !== -1) {
+      const r = rows[bad]!;
+      setProblem(
+        r.key.trim()
+          ? `"${r.key.trim()}" can't be a name: use letters, digits and _, not starting with a digit.`
+          : `Give setting ${bad + 1} a name, or remove it.`,
+      );
+      form.current?.querySelectorAll<HTMLInputElement>("input[data-env-key]")[bad]?.focus();
+      return false;
+    }
+    setProblem(null);
+    return (await save.run()) === true;
+  };
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
+  useEffect(() => {
+    holdUnsaved(dirty ? { name: "environment variables", save: () => submitRef.current() } : null);
+  }, [dirty]);
+  useEffect(() => () => holdUnsaved(null), []);
+
+  const running = service.status === "running" || service.status === "starting";
   return (
     <SettingsSection>
-      <div className="flex flex-col gap-2 py-3">
+      <div ref={form} className="flex flex-col gap-2 py-3">
+        {theirs && (
+          <Alert
+            tone="warning"
+            action={
+              <div className="flex flex-wrap gap-1.5">
+                <Button size="sm" variant="outline" onClick={() => setTheirs(false)}>
+                  Keep editing
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setRows(toRows(saved));
+                    setTheirs(false);
+                  }}
+                >
+                  Load theirs
+                </Button>
+              </div>
+            }
+          >
+            Someone else saved these variables. Saving yours replaces theirs.
+          </Alert>
+        )}
         {rows.length === 0 && (
-          <p className="px-1 py-2 text-sm text-muted-foreground">No settings yet.</p>
+          <p className="px-1 py-2 text-sm text-muted-foreground">
+            Settings you add here reach the app as environment variables, like PORT.
+          </p>
         )}
         {rows.map((r, i) => (
           <div key={i} className="flex items-center gap-2">
             <Input
-              aria-label="Name"
+              data-env-key
+              aria-label={`Name of setting ${i + 1}`}
               size="sm"
               className="w-48 shrink-0 font-mono"
               value={r.key}
               disabled={!editable}
               placeholder="NAME"
               aria-invalid={!!r.key.trim() && !KEY.test(r.key.trim())}
+              aria-describedby="env-problem"
               onChange={(e) => update(i, { key: e.target.value })}
             />
             <Input
-              aria-label="Value"
+              aria-label={`Value of ${r.key.trim() || `setting ${i + 1}`}`}
               size="sm"
               type={r.secret ? "password" : "text"}
               autoComplete="off"
               className="font-mono"
               value={r.value}
-              placeholder={r.keep ? "Hidden — type to replace" : "value"}
+              placeholder={r.keep ? "Hidden. Type to replace it" : "value"}
               disabled={!editable}
               start={r.secret ? <LockIcon /> : undefined}
               onChange={(e) => update(i, { value: e.target.value, keep: false })}
@@ -168,7 +265,7 @@ export function EnvSection({ connectionId, service }: { connectionId: string; se
             <Tooltip content={r.secret ? "Secret: encrypted, hidden in logs" : "Mark as secret"}>
               <span className="flex items-center">
                 <Switch
-                  aria-label="Secret"
+                  aria-label={`Keep ${r.key.trim() || `setting ${i + 1}`} secret`}
                   checked={r.secret}
                   disabled={!editable || r.keep}
                   onCheckedChange={(secret) => update(i, { secret })}
@@ -190,15 +287,33 @@ export function EnvSection({ connectionId, service }: { connectionId: string; se
             )}
           </div>
         ))}
-        {invalid && (
-          <Alert tone="error">
-            Names may use letters, digits and _ and can't start with a digit.
-          </Alert>
-        )}
+        <p id="env-problem" className="text-xs text-destructive-foreground empty:hidden">
+          {problem}
+        </p>
         {save.error && <Alert tone="error">{save.error}</Alert>}
-        {done && !save.pending && (
-          <Alert tone="success">Saved. Restart the app to use the new values.</Alert>
-        )}
+        <div role="status">
+          {done && !save.pending && (
+            // W3: the notice that says a restart is needed has the Restart button in it.
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-success/24 bg-success/6 px-3 py-2 text-sm">
+              <span className="min-w-0 flex-1">
+                {running
+                  ? "Saved. The app uses the new values after a restart."
+                  : "Saved. The app uses them the next time it starts."}
+              </span>
+              {running && can("SERVICE_DEPLOY") && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={restart.pending}
+                  onClick={() => void restart.run()}
+                >
+                  {restart.pending ? "Restarting…" : "Restart app"}
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+        {restart.error && <Alert tone="error">{restart.error}</Alert>}
         {editable && (
           <div className="flex justify-between gap-2 pt-1">
             <Button
@@ -209,8 +324,8 @@ export function EnvSection({ connectionId, service }: { connectionId: string; se
               <PlusIcon />
               Add setting
             </Button>
-            <Button size="sm" onClick={() => void save.run()} disabled={invalid || save.pending}>
-              {save.pending ? "Saving…" : "Save"}
+            <Button size="sm" onClick={() => void submit()} disabled={save.pending}>
+              {save.pending ? "Saving…" : "Save variables"}
             </Button>
           </div>
         )}
@@ -279,38 +394,43 @@ export function RunningSection({
   const { can } = useMe(connectionId);
   const editable = can("PROJECT_EDIT");
   const [copied, setCopied] = useState(false);
+  const saved = useSavedNote();
   const save = useAction(
-    async (patch: { restartPolicy?: Service["restartPolicy"]; autoStart?: boolean }) => {
+    async (
+      setting: string,
+      patch: { restartPolicy?: Service["restartPolicy"]; autoStart?: boolean },
+    ) => {
       await (await daemon(connectionId)).services.update({ id: service.id, ...patch });
       refresh(projectsAtom(connectionId));
+      saved.show(setting);
     },
   );
   return (
     <SettingsSection>
       <SettingsRow
         data-setting="restarts"
-        title="Restart"
+        title={<Titled saved={saved.is("restarts")}>Restart</Titled>}
         description="What happens when the app stops by itself. Applies the next time it starts."
         control={
           <Select<Service["restartPolicy"]>
             aria-label="Restart"
             value={service.restartPolicy}
             disabled={!editable || save.pending}
-            onValueChange={(restartPolicy) => void save.run({ restartPolicy })}
+            onValueChange={(restartPolicy) => void save.run("restarts", { restartPolicy })}
             options={RESTART_OPTIONS}
           />
         }
       />
       <SettingsRow
         data-setting="autostart"
-        title="Start with the computer"
+        title={<Titled saved={saved.is("autostart")}>Start with the computer</Titled>}
         description="Starts the app whenever SelfHost Helper's engine starts."
         control={
           <Switch
             aria-label="Start with the computer"
             checked={service.autoStart}
             disabled={!editable || save.pending}
-            onCheckedChange={(autoStart) => void save.run({ autoStart })}
+            onCheckedChange={(autoStart) => void save.run("autostart", { autoStart })}
           />
         }
       />

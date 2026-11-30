@@ -216,6 +216,11 @@ not only through the API or CLI.
   shutdown, so connected apps never block SIGTERM.
 - UI kit on Base UI. Atom state layer that only publishes on change. React Compiler. Theme engine
   (presets, custom themes, contrast, fonts). Searchable settings.
+- **Motion** (ADR-0046):
+  - Curves come from shared tokens.
+  - Popups grow from their trigger; exits are quicker than entrances.
+  - Nothing animates for repeated keyboard actions (quick-open, Ctrl/⌘+B, keyboard-opened menus).
+  - Reduced motion keeps fades and spinners and drops movement.
 
 ---
 
@@ -225,7 +230,11 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 
 ### Next up (small, finishes what's there)
 
-Nothing left: the small items are done. The list continues with the missing core features.
+- **Rebuild the app tabs** (Overview, Console, Code, Git, Tunnel, Deployments) from the rules in
+  [docs/design/app-tabs](design/app-tabs/README.md) (the page and tab bar) and
+  [docs/design/tab-contents](design/tab-contents/README.md) (lists, editors, forms, charts and the
+  prompt inside them). Each review lists 7 HIGH findings, and each rule names the finding it
+  answers.
 
 ### Core features still missing
 

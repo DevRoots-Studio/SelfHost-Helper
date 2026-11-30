@@ -5,6 +5,7 @@ import { Button, Empty, SegmentedControl } from "../../../../components/ui";
 import { daemon } from "../../../../lib/broker/atoms";
 import { refresh } from "../../../../lib/state/registry";
 import { useRemote } from "../../../../lib/state/remote";
+import { cn } from "../../../../lib/cn";
 import { useAction } from "../../../../lib/state/use-action";
 import { useMe } from "../../../workspace/use-me";
 import { projectAtom } from "../../atoms";
@@ -89,6 +90,8 @@ function Workspace({
 }) {
   const [view, setView] = useState<"changes" | "history">("changes");
   const [picked, setPicked] = useState<Selection | null>(null);
+  // Under 40rem of room the changes and the diff take turns (P1): this says which one shows.
+  const [detail, setDetail] = useState(false);
   // Keep the selection on a file that still has changes; else the first one.
   const selection = pick(status, picked);
 
@@ -106,18 +109,34 @@ function Workspace({
         />
       </GitToolbar>
       {view === "changes" ? (
-        <div className="flex min-h-0 flex-1">
+        <div data-git-workspace className="@container flex min-h-0 flex-1">
           <ChangesPanel
+            className={cn(detail && "@max-[40rem]:hidden")}
             connectionId={connectionId}
             service={service}
             status={status}
             write={write}
             selection={selection}
-            onSelect={setPicked}
+            onSelect={(next) => {
+              setPicked(next);
+              setDetail(true);
+            }}
           />
-          <div className="flex min-w-0 flex-1 flex-col">
+          <div className={cn("flex min-w-0 flex-1 flex-col", !detail && "@max-[40rem]:hidden")}>
             {selection ? (
-              <DiffView connectionId={connectionId} serviceId={service.id} selection={selection} />
+              <DiffView
+                connectionId={connectionId}
+                serviceId={service.id}
+                selection={selection}
+                onBack={(back) => {
+                  setDetail(false);
+                  // Back returns focus to the file it came from.
+                  const workspace = back.closest("[data-git-workspace]");
+                  requestAnimationFrame(() =>
+                    workspace?.querySelector<HTMLElement>("[data-changes] [aria-current]")?.focus(),
+                  );
+                }}
+              />
             ) : (
               <Empty title="Nothing changed" className="pt-24">
                 {status.head

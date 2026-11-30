@@ -5,6 +5,7 @@ import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
+import { Titled, useSavedNote } from "./saved-note";
 import { toolchainAtom } from "../../workspace/atoms";
 import { projectsAtom, statsAtom } from "../atoms";
 
@@ -69,11 +70,15 @@ export function RuntimeRows({
   const toolchain = useRemote(toolchainAtom(connectionId));
   const problem = dockerProblem(toolchain);
   const [switchTo, setSwitchTo] = useState<Runtime | null>(null);
-  const save = useAction(async (patch: { driver?: Runtime; limits?: ServiceLimits }) => {
-    await (await daemon(connectionId)).services.update({ id: service.id, ...patch });
-    refresh(projectsAtom(connectionId), statsAtom(`${connectionId}:${service.id}`));
-    setSwitchTo(null);
-  });
+  const saved = useSavedNote();
+  const save = useAction(
+    async (setting: string, patch: { driver?: Runtime; limits?: ServiceLimits }) => {
+      await (await daemon(connectionId)).services.update({ id: service.id, ...patch });
+      refresh(projectsAtom(connectionId), statsAtom(`${connectionId}:${service.id}`));
+      setSwitchTo(null);
+      saved.show(setting);
+    },
+  );
   const runtime: Runtime = service.driver === "docker" ? "docker" : "native";
   const limits = service.limits;
   const cpu = limits.cpus === null ? "none" : String(limits.cpus);
@@ -83,14 +88,14 @@ export function RuntimeRows({
     if (driver === runtime) return;
     // Switching stops the app where it runs now: ask first while it's up.
     if (RUNNING.includes(service.status)) setSwitchTo(driver);
-    else void save.run({ driver });
+    else void save.run("runtime", { driver });
   };
 
   return (
     <>
       <SettingsRow
         data-setting="runtime"
-        title="Runs on"
+        title={<Titled saved={saved.is("runtime")}>Runs on</Titled>}
         description={
           runtime === "docker"
             ? "In a Docker container, built from the app's Dockerfile or one made for it."
@@ -120,7 +125,7 @@ export function RuntimeRows({
         <>
           <SettingsRow
             data-setting="cpu-limit"
-            title="CPU limit"
+            title={<Titled saved={saved.is("cpu")}>CPU limit</Titled>}
             description="The most CPU the app can use. Applies the next time it's deployed."
             control={
               <Select
@@ -128,7 +133,9 @@ export function RuntimeRows({
                 value={cpu}
                 disabled={!editable || save.pending}
                 onValueChange={(v) =>
-                  void save.run({ limits: { ...limits, cpus: v === "none" ? null : Number(v) } })
+                  void save.run("cpu", {
+                    limits: { ...limits, cpus: v === "none" ? null : Number(v) },
+                  })
                 }
                 options={withCurrent(CPU_OPTIONS, cpu, `${cpu} cores`)}
               />
@@ -136,7 +143,7 @@ export function RuntimeRows({
           />
           <SettingsRow
             data-setting="memory-limit"
-            title="Memory limit"
+            title={<Titled saved={saved.is("memory")}>Memory limit</Titled>}
             description="Docker stops the app if it uses more. Applies the next time it's deployed."
             control={
               <Select
@@ -144,7 +151,7 @@ export function RuntimeRows({
                 value={memory}
                 disabled={!editable || save.pending}
                 onValueChange={(v) =>
-                  void save.run({
+                  void save.run("memory", {
                     limits: { ...limits, memoryMb: v === "none" ? null : Number(v) },
                   })
                 }
@@ -167,7 +174,7 @@ export function RuntimeRows({
         confirmLabel="Stop and switch"
         pending={save.pending}
         error={save.error}
-        onConfirm={() => switchTo && void save.run({ driver: switchTo })}
+        onConfirm={() => switchTo && void save.run("runtime", { driver: switchTo })}
       />
     </>
   );
