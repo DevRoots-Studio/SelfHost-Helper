@@ -279,6 +279,9 @@ importers:
       '@codemirror/lang-markdown':
         specifier: 6.5.2
         version: 6.5.2
+      '@codemirror/lang-php':
+        specifier: 6.0.2
+        version: 6.0.2
       '@codemirror/lang-python':
         specifier: 6.2.1
         version: 6.2.1
@@ -436,6 +439,9 @@ importers:
       '@selfhost/detector-node':
         specifier: workspace:*
         version: link:../../plugins/detectors/node
+      '@selfhost/detector-php':
+        specifier: workspace:*
+        version: link:../../plugins/detectors/php
       '@selfhost/detector-python':
         specifier: workspace:*
         version: link:../../plugins/detectors/python
@@ -658,6 +664,19 @@ importers:
       '@types/semver':
         specifier: 7.7.1
         version: 7.7.1
+
+  plugins/detectors/php:
+    dependencies:
+      '@selfhost/domain':
+        specifier: workspace:*
+        version: link:../../../packages/domain
+      '@selfhost/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../../packages/plugin-sdk
+    devDependencies:
+      '@selfhost/config':
+        specifier: workspace:*
+        version: link:../../../packages/config
 
   plugins/detectors/python:
     dependencies:
@@ -993,6 +1012,9 @@ packages:
 
   '@codemirror/lang-markdown@6.5.2':
     resolution: {integrity: sha512-AwBOdkWYuA//WcM0xO5PfHPUcmz/O2i5o0Nsg1U69SII/loCJlFI1Romd9xp2HYb1kYJRGZotyqRghuHH5n8Kw==}
+
+  '@codemirror/lang-php@6.0.2':
+    resolution: {integrity: sha512-ZKy2v1n8Fc8oEXj0Th0PUMXzQJ0AIR6TaZU+PbDHExFwdu+guzOA4jmCHS1Nz4vbFezwD7LyBdDnddSJeScMCA==}
 
   '@codemirror/lang-python@6.2.1':
     resolution: {integrity: sha512-IRjC8RUBhn9mGR9ywecNhB51yePWCGgvHfY1lWN/Mrp3cKuHr0isDKia+9HnvhiWNnMpbGhWrkhuWOc09exRyw==}
@@ -1679,6 +1701,9 @@ packages:
 
   '@lezer/markdown@1.8.2':
     resolution: {integrity: sha512-q0kGuKOFrKEMi8d3ExryIOAT5XwjW86x1JO5scQB7gcXr8LobgXP3l6Gq6ArpXUQLeDju9cwRHF2Axjk6VMhLQ==}
+
+  '@lezer/php@1.0.6':
+    resolution: {integrity: sha512-QJ2xNXPmsm/Z3IpThq8fnJrEIVpxhsIoj6GZBW0JYEd/l9zxpJZW216X4fzqQY4vgpdGIumypvI4uQjd4tnYtw==}
 
   '@lezer/python@1.1.20':
     resolution: {integrity: sha512-pHg8ViehmXZJZnqztg/Qo/4NaSF5/a9IW2tWJctbZYD/CPGK06TNP3iRyyxDGA+qpAeIS9Mc1Zqk4PIBjWrSug==}
@@ -4235,6 +4260,14 @@ snapshots:
       '@lezer/common': 1.5.7
       '@lezer/markdown': 1.8.2
 
+  '@codemirror/lang-php@6.0.2':
+    dependencies:
+      '@codemirror/lang-html': 6.4.12
+      '@codemirror/language': 6.13.1
+      '@codemirror/state': 6.7.6
+      '@lezer/common': 1.5.7
+      '@lezer/php': 1.0.6
+
   '@codemirror/lang-python@6.2.1':
     dependencies:
       '@codemirror/autocomplete': 6.20.4
@@ -4764,6 +4797,12 @@ snapshots:
     dependencies:
       '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
+
+  '@lezer/php@1.0.6':
+    dependencies:
+      '@lezer/common': 1.5.7
+      '@lezer/highlight': 1.2.5
+      '@lezer/lr': 1.4.13
 
   '@lezer/python@1.1.20':
     dependencies:

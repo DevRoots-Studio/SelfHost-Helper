@@ -20,6 +20,7 @@ import { java } from "@codemirror/lang-java";
 import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { markdown } from "@codemirror/lang-markdown";
+import { php } from "@codemirror/lang-php";
 import { python } from "@codemirror/lang-python";
 import { xml } from "@codemirror/lang-xml";
 import { yaml } from "@codemirror/lang-yaml";
@@ -94,6 +95,9 @@ export function languageFor(path: string): Extension | null {
     case "mdx":
     case "markdown":
       return markdown();
+    case "php":
+    case "phtml":
+      return php();
     case "py":
       return python();
     case "go":
