@@ -249,7 +249,7 @@ export function ColorField({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={6} align="start" className="z-[60]">
-          <Popover.Popup className="origin-(--transform-origin) rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-[0_16px_40px_-18px_rgb(0_0_0/45%)] outline-none transition-[scale,opacity] duration-150 data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0 app-no-drag">
+          <Popover.Popup className="origin-(--transform-origin) rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-[0_16px_40px_-18px_rgb(0_0_0/45%)] outline-none transition-[scale,opacity] duration-150 ease-out data-ending-style:duration-100 data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0 app-no-drag">
             <ColorPickerPanel value={value} onChange={onChange} label={label} />
           </Popover.Popup>
         </Popover.Positioner>
