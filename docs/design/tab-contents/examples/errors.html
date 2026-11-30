@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Errors inside a tab</title>
+    <script src="../../app-tabs/examples/theme.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+  </head>
+  <body>
+    <main class="mx-auto flex max-w-5xl flex-col gap-12 px-6 py-8">
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-sm font-semibold">An error appears whole, with the way out (E1)</h2>
+          <p class="max-w-prose text-sm text-muted-foreground">
+            Switching branches with uncommitted changes. Today the reason is cut to one line in the
+            toolbar. With the rule: a sentence that says what happened, the tool's own output behind
+            a disclosure, and the button that leads to the fix.
+          </p>
+        </div>
+        <figure class="flex flex-col gap-2">
+          <figcaption class="text-xs font-medium text-destructive-foreground">Today</figcaption>
+          <div
+            class="flex h-11 max-w-xl items-center gap-2 rounded-lg border border-border bg-card px-3"
+          >
+            <span
+              class="h-7 shrink-0 rounded-md border border-input px-2 text-xs leading-7 font-medium"
+              >feature/greeting ▾</span
+            >
+            <span class="truncate text-xs text-destructive-foreground"
+              >error: Your local changes to the following files would be overwritten by checkout:
+              server.js Please commit your changes or stash them before you switch branches.
+              Aborting</span
+            >
+          </div>
+        </figure>
+        <figure class="flex flex-col gap-2">
+          <figcaption class="text-xs font-medium text-success-foreground">The rule</figcaption>
+          <div
+            class="flex max-w-xl flex-col overflow-hidden rounded-lg border border-border bg-card"
+          >
+            <div class="flex h-11 items-center gap-2 border-b border-border px-3">
+              <span
+                class="h-7 shrink-0 rounded-md border border-input px-2 text-xs leading-7 font-medium"
+                >feature/greeting ▾</span
+              >
+            </div>
+            <div
+              role="alert"
+              class="m-3 flex flex-col items-start gap-1 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm"
+            >
+              <p class="font-medium text-destructive-foreground">Couldn't switch to main</p>
+              <p class="text-muted-foreground">
+                Your changes to server.js would be overwritten. Commit or discard them first, then
+                switch.
+              </p>
+              <details class="mt-1 w-full text-xs">
+                <summary
+                  class="cursor-pointer rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Git's output
+                </summary>
+                <pre class="mt-2 font-mono whitespace-pre-wrap text-muted-foreground">
+error: Your local changes to the following files would be overwritten by checkout:
+	server.js
+Please commit your changes or stash them before you switch branches.
+Aborting</pre>
+              </details>
+              <div class="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  class="h-8 rounded-lg border border-input bg-popover px-3 font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Show changes
+                </button>
+                <button
+                  type="button"
+                  class="h-8 rounded-lg px-3 font-medium text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          </div>
+        </figure>
+      </section>
+
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-sm font-semibold">A failure never renders as content (E2)</h2>
+          <p class="max-w-prose text-sm text-muted-foreground">
+            Reloading a file fails. Today the error is swallowed and the file shows as empty, with
+            "Saved" in the status bar. With the rule the editor says what failed and offers Try
+            again; the status bar doesn't claim anything it didn't load.
+          </p>
+        </div>
+        <div class="grid gap-6 lg:grid-cols-2">
+          <figure class="flex flex-col gap-2">
+            <figcaption class="text-xs font-medium text-destructive-foreground">Today</figcaption>
+            <div class="flex h-48 flex-col overflow-hidden rounded-lg border border-border bg-card">
+              <div class="flex h-9 items-center border-b border-border ps-3 text-[13px]">
+                server.js
+              </div>
+              <div class="flex-1 p-3 font-mono text-[13px] text-muted-foreground">1</div>
+              <div
+                class="flex justify-between border-t border-border px-3 py-1 text-xs text-muted-foreground"
+              >
+                <span class="font-mono">server.js</span><span>LF · Saved</span>
+              </div>
+            </div>
+          </figure>
+          <figure class="flex flex-col gap-2">
+            <figcaption class="text-xs font-medium text-success-foreground">The rule</figcaption>
+            <div class="flex h-48 flex-col overflow-hidden rounded-lg border border-border bg-card">
+              <div class="flex h-9 items-center border-b border-border ps-3 text-[13px]">
+                server.js
+              </div>
+              <div
+                role="alert"
+                class="flex flex-1 flex-col items-start justify-center gap-1 p-5 text-sm"
+              >
+                <p class="font-medium">Couldn't load server.js</p>
+                <p class="text-muted-foreground">
+                  The engine didn't answer in time. Nothing on disk changed.
+                </p>
+                <button
+                  type="button"
+                  class="mt-2 h-8 rounded-lg border border-input bg-popover px-3 font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Try again
+                </button>
+              </div>
+              <div
+                class="flex justify-between border-t border-border px-3 py-1 text-xs text-muted-foreground"
+              >
+                <span class="font-mono">server.js</span><span>Not loaded</span>
+              </div>
+            </div>
+          </figure>
+        </div>
+      </section>
+    </main>
+    <script>
+      examplePage({ title: "Errors inside a tab", rules: "E1 E2", home: "Tab contents examples" });
+    </script>
+  </body>
+</html>

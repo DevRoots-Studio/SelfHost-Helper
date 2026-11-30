@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Charts</title>
+    <script src="../../app-tabs/examples/theme.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+  </head>
+  <body>
+    <main class="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-8">
+      <div class="flex flex-col gap-1">
+        <h2 class="text-sm font-semibold">
+          A chart has a text equivalent and a keyboard path (D1, D2)
+        </h2>
+        <p class="max-w-prose text-sm text-muted-foreground">
+          Today the CPU chart is an image named "CPU over the last 1 minutes", and its values only
+          appear in a tooltip that follows the pointer. With the rules, a summary in text sits above
+          it, and the chart takes focus: the arrow keys, Home and End move a marker and say each
+          point.
+        </p>
+      </div>
+      <div class="grid gap-6 lg:grid-cols-2">
+        <figure class="flex min-w-0 flex-col gap-2">
+          <figcaption class="text-xs font-medium text-destructive-foreground">Today</figcaption>
+          <div class="flex flex-col gap-2 rounded-lg border border-border bg-card p-4">
+            <span class="text-xs font-medium text-muted-foreground">CPU</span>
+            <svg
+              id="today"
+              role="img"
+              aria-label="CPU over the last 1 minutes"
+              viewBox="0 0 300 90"
+              class="h-28 w-full text-primary"
+            ></svg>
+          </div>
+          <p class="font-mono text-xs text-muted-foreground">
+            Name: "CPU over the last 1 minutes" · not focusable
+          </p>
+        </figure>
+        <figure class="flex min-w-0 flex-col gap-2">
+          <figcaption class="text-xs font-medium text-success-foreground">The rules</figcaption>
+          <div class="flex flex-col gap-2 rounded-lg border border-border bg-card p-4">
+            <div class="flex items-baseline justify-between gap-3">
+              <span class="text-xs font-medium text-muted-foreground">CPU</span>
+              <span id="window" class="text-xs text-muted-foreground"></span>
+            </div>
+            <p id="summary" class="text-sm tabular-nums"></p>
+            <svg
+              id="rule"
+              role="img"
+              tabindex="0"
+              viewBox="0 0 300 90"
+              class="h-28 w-full rounded-md text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            ></svg>
+            <p
+              id="point"
+              role="status"
+              class="min-h-5 text-xs text-muted-foreground tabular-nums"
+            ></p>
+          </div>
+        </figure>
+      </div>
+    </main>
+    <script>
+      examplePage({ title: "Charts", rules: "D1 D2", home: "Tab contents examples" });
+      const start = Date.now() - 60_000;
+      const values = [0.4, 0.6, 0.5, 1.2, 4.1, 2.2, 0.9, 0.7, 0.5, 0.6, 0.4, 0.5, 0.8, 0.6, 0.5];
+      const at = (i) => start + (i * 60_000) / (values.length - 1);
+      const max = Math.max(...values) * 1.15;
+      const x = (i) => (i / (values.length - 1)) * 300;
+      const y = (v) => 88 - (v / max) * 84;
+      const line = values.map((v, i) => `${x(i)},${y(v)}`).join(" ");
+      const draw = (svg) =>
+        (svg.innerHTML = `<polygon points="0,90 ${line} 300,90" fill="currentColor" opacity=".12"/><polyline points="${line}" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/><g data-marker hidden><line y1="0" y2="90" stroke="currentColor" opacity=".35" vector-effect="non-scaling-stroke"/><circle r="3" fill="currentColor"/></g>`);
+      draw(document.getElementById("today"));
+      const svg = document.getElementById("rule");
+      draw(svg);
+      const pct = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
+      const fmt = (v) => pct.format(v / 100);
+      const clock = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
+      const minutes = (n) =>
+        new Intl.PluralRules(undefined).select(n) === "one"
+          ? "Over the last minute"
+          : `Over the last ${n} minutes`;
+      const avg = values.reduce((a, b) => a + b, 0) / values.length;
+      const summary = `Now ${fmt(values.at(-1))} · Peak ${fmt(Math.max(...values))} · Average ${fmt(avg)}`;
+      document.getElementById("window").textContent = minutes(1);
+      document.getElementById("summary").textContent = summary;
+      svg.setAttribute(
+        "aria-label",
+        `CPU. ${summary}. ${minutes(1)}. Use the arrow keys to read each point.`,
+      );
+      const status = document.getElementById("point");
+      const marker = svg.querySelector("[data-marker]");
+      let i = null;
+      const show = (n) => {
+        i = Math.max(0, Math.min(values.length - 1, n));
+        marker.hidden = false;
+        marker.querySelector("line").setAttribute("x1", x(i));
+        marker.querySelector("line").setAttribute("x2", x(i));
+        marker.querySelector("circle").setAttribute("cx", x(i));
+        marker.querySelector("circle").setAttribute("cy", y(values[i]));
+        status.textContent = `${clock.format(at(i))}, ${fmt(values[i])}`;
+      };
+      svg.addEventListener("keydown", (e) => {
+        const next = {
+          ArrowLeft: (i ?? values.length) - 1,
+          ArrowRight: (i ?? -1) + 1,
+          Home: 0,
+          End: values.length - 1,
+        }[e.key];
+        if (next === undefined) return;
+        e.preventDefault();
+        show(next);
+      });
+      svg.addEventListener("pointermove", (e) => {
+        const r = svg.getBoundingClientRect();
+        show(Math.round(((e.clientX - r.left) / r.width) * (values.length - 1)));
+      });
+      svg.addEventListener("blur", () => {
+        marker.hidden = true;
+        status.textContent = "";
+        i = null;
+      });
+    </script>
+  </body>
+</html>
