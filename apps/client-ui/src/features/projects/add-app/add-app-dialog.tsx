@@ -13,7 +13,14 @@ import {
   TerminalIcon,
   XCircleIcon,
 } from "lucide-react";
-import { Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  Suspense,
+  useEffect,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   Alert,
   Button,
@@ -73,7 +80,14 @@ export function AddAppDialog({ connectionId }: { connectionId: string }) {
 }
 
 function Wizard({ connectionId }: { connectionId: string }) {
-  const [step, setStep] = useState<Step>("folder");
+  const [step, setStepNow] = useState<Step>("folder");
+  // Which way the last move went (none yet: the dialog's own entrance is enough).
+  const [direction, setDirection] = useState<1 | -1 | 0>(0);
+  const setStep = (next: Step) => {
+    const from = STEPS.findIndex((s) => s.id === step);
+    setDirection(STEPS.findIndex((s) => s.id === next) >= from ? 1 : -1);
+    setStepNow(next);
+  };
   const [draft, setDraft] = useState<Draft | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [launched, setLaunched] = useState(false);
@@ -96,7 +110,7 @@ function Wizard({ connectionId }: { connectionId: string }) {
                   <span
                     aria-hidden
                     className={cn(
-                      "absolute top-7 bottom-0 left-3.25 w-px",
+                      "absolute top-7 bottom-0 left-3.25 w-px transition-colors duration-200",
                       i < index ? "bg-primary/50" : "bg-border",
                     )}
                   />
@@ -109,7 +123,11 @@ function Wizard({ connectionId }: { connectionId: string }) {
                     !done && !current && "border-border text-muted-foreground",
                   )}
                 >
-                  {done ? <CheckIcon className="size-3.5" /> : i + 1}
+                  {done ? (
+                    <CheckIcon className="size-3.5 transition-[scale,opacity] duration-200 ease-out starting:scale-90 starting:opacity-0" />
+                  ) : (
+                    i + 1
+                  )}
                 </span>
                 <span className="flex flex-col pt-0.5">
                   <span
@@ -132,52 +150,66 @@ function Wizard({ connectionId }: { connectionId: string }) {
         <div className="flex justify-end px-4 pt-3">
           <ModalClose />
         </div>
-        {step === "folder" && (
-          <FolderStep
-            connectionId={connectionId}
-            onFound={(path, result) => {
-              setDraft({
-                path,
-                result,
-                name: result.suggestedName,
-                color: null,
-                icon: null,
-                settings: initialSettings(result.plan?.env ?? []),
-              });
-              setStep("review");
-            }}
-          />
-        )}
-        {step === "review" && draft && (
-          <ReviewStep
-            draft={draft}
-            onBack={() => setStep("folder")}
-            onNext={() => setStep("personalize")}
-          />
-        )}
-        {step === "personalize" && draft && (
-          <PersonalizeStep
-            connectionId={connectionId}
-            draft={draft}
-            onChange={setDraft}
-            onBack={() => setStep("review")}
-            onCreated={(id) => {
-              setProjectId(id);
-              setStep("launch");
-            }}
-          />
-        )}
-        {step === "launch" && projectId && (
-          <Suspense
-            fallback={
-              <Centered>
-                <Loader2Icon className="size-6 animate-spin text-muted-foreground" />
-              </Centered>
-            }
-          >
-            <LaunchStep connectionId={connectionId} projectId={projectId} onRunning={setLaunched} />
-          </Suspense>
-        )}
+        {/* Remounted per step: forward comes in from the right, Back from the left. */}
+        <div
+          key={step}
+          className={cn(
+            "flex min-h-0 flex-1 flex-col",
+            direction !== 0 && "animate-step-in motion-reduce:[--step-from:0px]",
+          )}
+          style={{ "--step-from": direction < 0 ? "-12px" : "12px" } as CSSProperties}
+        >
+          {step === "folder" && (
+            <FolderStep
+              connectionId={connectionId}
+              onFound={(path, result) => {
+                setDraft({
+                  path,
+                  result,
+                  name: result.suggestedName,
+                  color: null,
+                  icon: null,
+                  settings: initialSettings(result.plan?.env ?? []),
+                });
+                setStep("review");
+              }}
+            />
+          )}
+          {step === "review" && draft && (
+            <ReviewStep
+              draft={draft}
+              onBack={() => setStep("folder")}
+              onNext={() => setStep("personalize")}
+            />
+          )}
+          {step === "personalize" && draft && (
+            <PersonalizeStep
+              connectionId={connectionId}
+              draft={draft}
+              onChange={setDraft}
+              onBack={() => setStep("review")}
+              onCreated={(id) => {
+                setProjectId(id);
+                setStep("launch");
+              }}
+            />
+          )}
+          {step === "launch" && projectId && (
+            <Suspense
+              fallback={
+                <Centered>
+                  <Loader2Icon className="size-6 animate-spin text-muted-foreground" />
+                </Centered>
+              }
+            >
+              <LaunchStep
+                connectionId={connectionId}
+                projectId={projectId}
+                onRunning={setLaunched}
+              />
+            </Suspense>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -690,7 +722,7 @@ function LaunchStep({
                 {broken ? (
                   <XCircleIcon className="size-5 text-destructive-foreground" />
                 ) : done ? (
-                  <CheckIcon className="size-4.5 text-success-foreground" />
+                  <CheckIcon className="size-4.5 text-success-foreground transition-[scale,opacity] duration-200 ease-out starting:scale-90 starting:opacity-0" />
                 ) : current ? (
                   <Loader2Icon className="size-4.5 animate-spin text-primary" />
                 ) : (
