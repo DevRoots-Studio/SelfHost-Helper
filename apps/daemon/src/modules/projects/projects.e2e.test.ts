@@ -108,11 +108,13 @@ describe("projects (end to end)", () => {
       .invites.redeem({ code: invite.code, displayName: "Dev", device });
   }, 60_000);
 
+  // The data folder holds real toolchains (JDK, .NET SDK, …): tens of thousands of files, which
+  // take a while to delete on Windows.
   afterAll(async () => {
     await daemon.close();
     delete process.env.SELFHOST_NODE_MIRROR;
     fs.rmSync(tmp, { recursive: true, force: true });
-  });
+  }, 180_000);
 
   it("detects a folder and proposes a plan", async () => {
     const root = folder("site", { "index.html": "<h1>static site</h1>" });
