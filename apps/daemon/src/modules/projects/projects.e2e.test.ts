@@ -557,6 +557,56 @@ describe("projects (end to end)", () => {
     900_000,
   );
 
+  // Downloads PHP, Composer and packages for real, so only where the network is allowed (CI).
+  it.runIf(process.env.SELFHOST_NETWORK_TESTS === "1")(
+    "installs packages with Composer and serves a Slim app on a managed PHP",
+    async () => {
+      const root = folder("slim-app", {
+        "composer.json": JSON.stringify({
+          name: "acme/hello-slim",
+          require: { php: "^8.2", "slim/slim": "4.15.3", "slim/psr7": "1.8.0" },
+        }),
+        "public/index.php": [
+          "<?php",
+          "use Slim\\Factory\\AppFactory;",
+          "require __DIR__ . '/../vendor/autoload.php';",
+          "$app = AppFactory::create();",
+          "$app->get('/', function ($request, $response) {",
+          "    $response->getBody()->write('hello from slim on PHP ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . ' via ' . PHP_BINARY);",
+          "    return $response;",
+          "});",
+          "$app->run();",
+          "",
+        ].join("\n"),
+      });
+      const detection = await as(owner).projects.detect({ path: root });
+      const plan = detection.plan!;
+      expect(detection.suggestedName).toBe("hello-slim");
+      expect(plan.runtime).toEqual({ name: "php", version: "8.4", source: "managed" });
+      expect(plan.start).toEqual({
+        command: "php",
+        args: ["-S", "${HOST}:${PORT}", "-t", "public"],
+      });
+      const r = await runToEnd("Slim app", root, plan);
+      expect(r.svc.latestDeployment?.state, r.logs.join("\n")).toBe("running");
+      const body = await (await fetch(r.svc.url!)).text();
+      expect(body).toMatch(/^hello from slim on PHP 8\.4 via /);
+      // The managed PHP, and the packages in the app's own vendor folder.
+      expect(fs.realpathSync(body.split(" via ")[1]!)).toContain(
+        fs.realpathSync(path.join(daemon.config.dataDir, "runtimes", "php")),
+      );
+      expect(fs.existsSync(path.join(root, "vendor", "slim", "slim", "Slim", "App.php"))).toBe(
+        true,
+      );
+      expect(
+        r.logs.some((t) => /^Using php 8\.4\.\d+ \(managed\)$/.test(t)),
+        r.logs.join("\n"),
+      ).toBe(true);
+      await as(owner).services.stop({ id: r.svc.id });
+    },
+    900_000,
+  );
+
   it("serves a static site", async () => {
     const root = folder("static", { "index.html": "<h1>static site</h1>", ".env": "SECRET=1" });
     const detected = await as(owner).projects.detect({ path: root });
