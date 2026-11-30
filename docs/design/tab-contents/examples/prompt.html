@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Inputs and results</title>
+    <script src="../../app-tabs/examples/theme.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+  </head>
+  <body>
+    <main class="mx-auto flex max-w-5xl flex-col gap-12 px-6 py-8">
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-sm font-semibold">The prompt's mode is said in words (I1)</h2>
+          <p class="max-w-prose text-sm text-muted-foreground">
+            While a command runs, Enter sends text to it. Today, once you start typing, only the
+            chevron's colour says so. With the rule a label stays in front of the prompt and is part
+            of its name. Press <b>Start npm run dev</b>, then type.
+          </p>
+        </div>
+        <div class="grid gap-6 lg:grid-cols-2">
+          <figure class="flex min-w-0 flex-col gap-2">
+            <figcaption class="text-xs font-medium text-destructive-foreground">
+              Today, while typing
+            </figcaption>
+            <div
+              class="flex items-center gap-2 rounded-lg bg-neutral-950 px-4 py-3 font-mono text-[13px] text-neutral-100"
+            >
+              <span class="text-amber-400">›</span><span>y</span>
+            </div>
+          </figure>
+          <figure class="flex min-w-0 flex-col gap-2">
+            <figcaption class="text-xs font-medium text-success-foreground">The rule</figcaption>
+            <div class="flex flex-col overflow-hidden rounded-lg bg-neutral-950">
+              <label class="flex items-center gap-2 px-4 py-3 font-mono text-[13px]">
+                <span
+                  id="mode"
+                  class="shrink-0 rounded bg-white/8 px-1.5 py-0.5 font-sans text-xs text-neutral-300"
+                  >Run a command</span
+                >
+                <span aria-hidden="true" id="chev" class="text-sky-400">›</span>
+                <input
+                  id="prompt"
+                  autocomplete="off"
+                  spellcheck="false"
+                  class="min-w-0 flex-1 bg-transparent text-neutral-100 caret-sky-400 outline-none"
+                />
+              </label>
+            </div>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                id="toggle"
+                class="h-8 rounded-lg border border-input bg-popover px-3 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Start npm run dev
+              </button>
+              <span class="text-xs text-muted-foreground"
+                >The focused prompt shows a ring around its box.</span
+              >
+            </div>
+          </figure>
+        </div>
+      </section>
+
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-sm font-semibold">Commit stays enabled; the result is said (I2, I3)</h2>
+          <p class="max-w-prose text-sm text-muted-foreground">
+            Today <b>Commit all 2 changes</b> is greyed out while the message is empty, and a commit
+            only empties the box. Press Commit with an empty message, then with one.
+          </p>
+        </div>
+        <div class="grid gap-6 lg:grid-cols-2">
+          <figure class="flex flex-col gap-2">
+            <figcaption class="text-xs font-medium text-destructive-foreground">Today</figcaption>
+            <div class="flex flex-col gap-2 rounded-lg border border-border bg-sidebar p-3">
+              <div
+                class="h-16 rounded-md border border-input bg-background px-2.5 py-2 text-sm text-muted-foreground/70"
+              >
+                What did you change?
+              </div>
+              <div
+                class="h-8 rounded-lg bg-primary/50 text-center text-sm leading-8 font-medium text-primary-foreground"
+              >
+                Commit all 2 changes
+              </div>
+            </div>
+          </figure>
+          <figure class="flex flex-col gap-2">
+            <figcaption class="text-xs font-medium text-success-foreground">The rules</figcaption>
+            <form
+              id="commit"
+              novalidate
+              class="flex flex-col gap-2 rounded-lg border border-border bg-sidebar p-3"
+            >
+              <label for="message" class="sr-only">Commit message</label>
+              <textarea
+                id="message"
+                rows="2"
+                aria-describedby="message-error"
+                placeholder="Change the greeting"
+                class="min-h-16 resize-y rounded-md border border-input bg-background px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 aria-[invalid=true]:border-destructive"
+              ></textarea>
+              <p id="message-error" class="text-xs text-destructive-foreground"></p>
+              <button
+                class="h-8 rounded-lg border border-primary bg-primary text-sm font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+              >
+                Commit all 2 changes
+              </button>
+              <p id="committed" role="status" class="min-h-4 text-xs text-muted-foreground"></p>
+            </form>
+          </figure>
+        </div>
+      </section>
+    </main>
+    <script>
+      examplePage({
+        title: "Inputs and results",
+        rules: "I1 I2 I3",
+        home: "Tab contents examples",
+      });
+      const prompt = document.getElementById("prompt");
+      const mode = document.getElementById("mode");
+      const chev = document.getElementById("chev");
+      const box = prompt.closest("div");
+      prompt.addEventListener("focus", () => box.classList.add("ring-2", "ring-ring"));
+      prompt.addEventListener("blur", () => box.classList.remove("ring-2", "ring-ring"));
+      let running = false;
+      document.getElementById("toggle").addEventListener("click", (e) => {
+        running = !running;
+        mode.textContent = running ? "Typing into npm run dev" : "Run a command";
+        mode.className = running
+          ? "shrink-0 rounded bg-amber-400/15 px-1.5 py-0.5 font-sans text-xs text-amber-300"
+          : "shrink-0 rounded bg-white/8 px-1.5 py-0.5 font-sans text-xs text-neutral-300";
+        chev.className = running ? "text-amber-400" : "text-sky-400";
+        e.currentTarget.textContent = running ? "Stop npm run dev" : "Start npm run dev";
+        prompt.focus();
+      });
+      const form = document.getElementById("commit");
+      const message = document.getElementById("message");
+      const error = document.getElementById("message-error");
+      const committed = document.getElementById("committed");
+      let n = 0;
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        committed.textContent = "";
+        if (!message.value.trim()) {
+          message.setAttribute("aria-invalid", "true");
+          error.textContent = "Write a commit message: what changed, in a few words.";
+          message.focus();
+          return;
+        }
+        message.removeAttribute("aria-invalid");
+        error.textContent = "";
+        const hash = ["4d44aad", "af85955", "9c1e2b7"][n++ % 3];
+        committed.textContent = `Committed ${hash}: ${message.value.trim().split("\n")[0]}`;
+        message.value = "";
+      });
+    </script>
+  </body>
+</html>

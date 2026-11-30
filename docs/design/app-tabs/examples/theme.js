@@ -97,12 +97,12 @@ theme.textContent = String.raw`
 document.head.append(theme);
 
 /** The bar at the top of every example: title, the rules it shows, and a light/dark switch. */
-window.examplePage = ({ title, rules }) => {
+window.examplePage = ({ title, rules, home = "App tabs examples" }) => {
   const bar = document.createElement("header");
   bar.className =
     "sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-background/90 px-6 py-3 backdrop-blur";
   bar.innerHTML = `
-    <a href="index.html" class="text-sm text-muted-foreground hover:text-foreground rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">App tabs examples</a>
+    <a href="index.html" class="text-sm text-muted-foreground hover:text-foreground rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">${home}</a>
     <span aria-hidden="true" class="text-muted-foreground">/</span>
     <h1 class="text-sm font-semibold">${title}</h1>
     <span class="text-xs text-muted-foreground">Rules ${rules}</span>

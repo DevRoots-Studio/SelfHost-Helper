@@ -1,5 +1,7 @@
 # App tabs: design rules
 
+What goes inside the tabs (lists, editors, forms, charts, the prompt) has its own round: [tab contents](../tab-contents/README.md).
+
 The ground rules for rebuilding an app's page and its tabs (Overview, Console, Code, Git,
 Tunnel, Deployments, and the app settings dialog).
 
