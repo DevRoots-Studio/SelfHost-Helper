@@ -24,6 +24,8 @@ export const DEFAULT_DOCKERIGNORE = [
   ".venv",
   "__pycache__",
   ".selfhost",
+  // .NET's restore state names the host's paths; the container restores its own.
+  "**/obj",
   ".git",
   ".env",
   ".env.*",
@@ -59,6 +61,9 @@ export function baseImage(runtime: PlanRuntime | undefined, packageManager?: str
       if (tool === "gradle" && version) return `${hub}/gradle:${version}-jdk${runtime.version}`;
       return `${hub}/eclipse-temurin:${runtime.version}-jdk`;
     }
+    case "dotnet":
+      // Tagged by channel (`8.0`) or by the exact SDK global.json pins (`8.0.404`).
+      return `mcr.microsoft.com/dotnet/sdk:${runtime.version}`;
     default:
       throw new Error(`Docker images for ${runtime.name} aren't supported yet`);
   }

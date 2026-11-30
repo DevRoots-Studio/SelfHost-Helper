@@ -2,7 +2,7 @@
 // set up, add and run an app, console, code, stop/start, every settings page, quit and reopen,
 // the "Start the engine" button, and (when `docker` works here) running the app in Docker.
 // node scripts/walkthroughs/full.mjs <repo> <shots dir>
-// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 to skip those apps.
+// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 to skip those apps.
 // Besides the screenshots it records GIFs of the flows (needs ImageMagick's `magick`).
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -160,6 +160,36 @@ fs.writeFileSync(
     "    SpringApplication.run(Application.class, args);",
     "  }",
     "}",
+    "",
+  ].join("\n"),
+);
+
+// An ASP.NET Core minimal API: the engine gets the .NET SDK and NuGet packages itself.
+const dotnetDir = path.join(tmp, "orders-api");
+fs.mkdirSync(dotnetDir, { recursive: true });
+fs.writeFileSync(
+  path.join(dotnetDir, "OrdersApi.csproj"),
+  [
+    '<Project Sdk="Microsoft.NET.Sdk.Web">',
+    "  <PropertyGroup>",
+    "    <TargetFramework>net10.0</TargetFramework>",
+    "    <ImplicitUsings>enable</ImplicitUsings>",
+    "    <Nullable>enable</Nullable>",
+    "  </PropertyGroup>",
+    "</Project>",
+    "",
+  ].join("\n"),
+);
+fs.writeFileSync(
+  path.join(dotnetDir, "Program.cs"),
+  [
+    "var builder = WebApplication.CreateBuilder(args);",
+    "var app = builder.Build();",
+    "",
+    "// A tiny orders API.",
+    'app.MapGet("/", () => $"hello from asp.net core on .NET {Environment.Version.Major}");',
+    "",
+    "app.Run();",
     "",
   ].join("\n"),
 );
@@ -836,6 +866,95 @@ try {
     await sleep(500);
     await app.click("Stop", "header button, main button");
     check("Java app stops", ok(await app.waitFor(/Stopped/, 30000, app.text)));
+    await app.click("hello-app", "aside a");
+    await app.waitFor("hello-app", 10000, app.main);
+    await app.waitFor("Up for", 30000, app.main);
+  }
+
+  // 6f. An ASP.NET Core app: detected from its .csproj, published with a managed .NET SDK (recorded).
+  if (!process.env.SKIP_DOTNET) {
+    const stopDotnet = await app.record("06f-dotnet-app");
+    let opened = await app.click("New app");
+    if (opened !== "ok") {
+      await app.evaluate(
+        `(() => { const t = document.querySelector("aside [aria-label=Add]"); for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) t.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerType: "mouse" })); })()`,
+      );
+      await sleep(300);
+      opened = await app.click("New app", "[role=menuitem]");
+    }
+    await app.waitFor("Where's your app?");
+    await sleep(600);
+    await app.fillLabel("path", dotnetDir);
+    await sleep(600);
+    await app.click("Look", "button[type=submit]");
+    const dotnetDetected = await app.waitFor("Looks right", 20000);
+    check(
+      ".NET app detected as ASP.NET Core on the .NET 10 SDK",
+      ok(dotnetDetected) &&
+        dotnetDetected.includes("ASP.NET Core app") &&
+        dotnetDetected.includes(".NET 10.0 SDK"),
+      dotnetDetected,
+    );
+    await app.shot("06f-dotnet-detected");
+    await sleep(1500);
+    await app.click("Looks right");
+    await app.waitFor("Make it yours");
+    await sleep(800);
+    await app.click("Launch", "button[type=submit]");
+    const dotnetLaunched = await app.waitFor("It keeps running", 600000);
+    check(
+      ".NET app launched (SDK downloaded, restored and published)",
+      ok(dotnetLaunched),
+      dotnetLaunched,
+    );
+    await app.click("Open app");
+    const dotnetOverview = await app.waitFor("Up for", 60000, app.main);
+    check(".NET app overview shows it running", ok(dotnetOverview), dotnetOverview);
+    const dotnetPort = appPort(dotnetOverview);
+    let dotnetBody = "";
+    for (let i = 0; i < 60 && !dotnetBody.startsWith("hello"); i++) {
+      dotnetBody = dotnetPort ? await httpGet(`http://127.0.0.1:${dotnetPort}/`) : "no port shown";
+      if (!dotnetBody.startsWith("hello")) await sleep(500);
+    }
+    check(
+      "ASP.NET Core answers over HTTP",
+      dotnetBody === "hello from asp.net core on .NET 10",
+      dotnetBody,
+    );
+    await sleep(1500);
+    await stopDotnet();
+    await app.shot("06f-dotnet-overview");
+    await app.click("Code", "nav a");
+    await app.waitFor("Program.cs", 15000, app.main);
+    await app.click("Program.cs", "[role=treeitem]");
+    const csharpTokens = await app.waitFor(/^[1-9]/, 15000, () =>
+      app.evaluate(
+        `String(document.querySelectorAll(".cm-content .cm-t-keyword, .cm-content .cm-t-string").length)`,
+      ),
+    );
+    check("Program.cs opens with C# highlighting", ok(csharpTokens), csharpTokens);
+    await app.shot("06f-dotnet-code");
+    await app.click("Console", "nav a");
+    const dotnetOut = await app.waitFor("Application started", 30000, () =>
+      app.evaluate(`document.querySelector("main")?.textContent ?? ""`),
+    );
+    check("console shows ASP.NET Core's output", ok(dotnetOut), dotnetOut);
+    await app.click("Commands", "[aria-label='Console view'] button, [role=radio], button");
+    await sleep(500);
+    await app.focus("input[aria-label='Run a command']");
+    await app.typeText("dotnet --info");
+    await app.key("Enter", "Enter", 13);
+    const infoOut = await app.waitFor(
+      /Base Path:\s*\S*selfhost-full-\S*runtimes[\\/]dotnet[\\/]10\.0\.\d+/,
+      60000,
+      () => app.evaluate(`document.querySelector("main")?.textContent ?? ""`),
+    );
+    check("console's dotnet is the managed .NET SDK", ok(infoOut), infoOut);
+    await app.shot("06f-dotnet-console");
+    await app.click("Overview", "nav a");
+    await sleep(500);
+    await app.click("Stop", "header button, main button");
+    check(".NET app stops", ok(await app.waitFor(/Stopped/, 30000, app.text)));
     await app.click("hello-app", "aside a");
     await app.waitFor("hello-app", 10000, app.main);
     await app.waitFor("Up for", 30000, app.main);
