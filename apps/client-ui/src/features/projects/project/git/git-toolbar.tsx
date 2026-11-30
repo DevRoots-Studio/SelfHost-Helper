@@ -27,6 +27,8 @@ import {
   Tooltip,
 } from "../../../../components/ui";
 import { daemon } from "../../../../lib/broker/atoms";
+import { count } from "../../../../lib/count";
+import { errorMessage } from "../../../../lib/errors";
 import { useRemote } from "../../../../lib/state/remote";
 import { useAction } from "../../../../lib/state/use-action";
 import { refreshGit } from "./changes-panel";
@@ -50,9 +52,11 @@ export function GitToolbar({
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [addingRemote, setAddingRemote] = useState(false);
   const [aborting, setAborting] = useState(false);
+  const [switchError, setSwitchError] = useState<{ branch: string; error: string } | null>(null);
 
   const sync = useAction(async (what: "fetch" | "pull" | "push") => {
     setNotice(null);
+    setSwitchError(null);
     const git = (await daemon(connectionId)).git;
     try {
       const { output } = await git[what]({ id });
@@ -76,18 +80,28 @@ export function GitToolbar({
     <div className="shrink-0 border-b border-border">
       <div className="flex h-11 items-center gap-2 px-4">
         <Suspense fallback={<BranchButton label={status.branch ?? "…"} />}>
-          <BranchMenu connectionId={connectionId} service={service} status={status} write={write} />
+          <BranchMenu
+            connectionId={connectionId}
+            service={service}
+            status={status}
+            write={write}
+            onSwitchError={setSwitchError}
+          />
         </Suspense>
         {status.upstream ? (
           <Tooltip content={`Tracking ${status.upstream}`}>
             <span className="hidden items-center gap-2 font-mono text-xs text-muted-foreground tabular-nums sm:flex">
-              <span className="flex items-center gap-0.5">
+              {/* L3: the arrows are drawn; the words are read. */}
+              <span aria-hidden="true" className="flex items-center gap-0.5">
                 <ArrowUpIcon className="size-3" />
                 {status.ahead}
               </span>
-              <span className="flex items-center gap-0.5">
+              <span aria-hidden="true" className="flex items-center gap-0.5">
                 <ArrowDownIcon className="size-3" />
                 {status.behind}
+              </span>
+              <span className="sr-only">
+                {`${count(status.ahead, "commit", "commits")} to push, ${count(status.behind, "commit", "commits")} to pull, tracking ${status.upstream}`}
               </span>
             </span>
           </Tooltip>
@@ -152,10 +166,20 @@ export function GitToolbar({
           )}
         </div>
       )}
+      {switchError && (
+        <div className="px-4 pb-3">
+          <SwitchError {...switchError} onDismiss={() => setSwitchError(null)} />
+        </div>
+      )}
+      {/* I3: how a sync went is said here; the region is on the page before it. */}
+      <p role="status" className="sr-only">
+        {notice && !sync.error ? notice.text : ""}
+      </p>
       {(notice || sync.error) && (
         <div className="px-4 pb-3">
           <Alert
             tone={sync.error ? "error" : notice!.tone}
+            live={!!sync.error}
             action={
               <Button
                 variant="ghost-muted"
@@ -220,22 +244,94 @@ function BranchButton({ label, ...props }: { label: string } & Record<string, un
   );
 }
 
+/**
+ * The files Git names after "…would be overwritten by checkout:", up to its advice
+ * ("Please commit…", "Aborting"). The daemon trims the tab Git indents them with.
+ */
+export function blockingFiles(error: string): string[] {
+  const lines = error.split("\n").map((l) => l.trim());
+  const start = lines.findIndex((l) => /would be (overwritten|removed)/i.test(l));
+  if (start === -1) return [];
+  const files: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (!line || /^(Please|Aborting)/.test(line)) break;
+    files.push(line);
+  }
+  return files;
+}
+
+/**
+ * E1: a failed switch, whole and in plain words, with the output behind a disclosure and the
+ * button that shows what's in the way.
+ */
+function SwitchError({
+  branch,
+  error,
+  onDismiss,
+}: {
+  branch: string;
+  error: string;
+  onDismiss(): void;
+}) {
+  const blocking = blockingFiles(error);
+  const sentence = blocking.length
+    ? `Couldn't switch to ${branch}: your changes to ${blocking.length === 1 ? blocking[0] : count(blocking.length, "file", "files")} would be overwritten. Commit them or discard them first.`
+    : `Couldn't switch to ${branch}.`;
+  return (
+    <Alert
+      tone="error"
+      title={sentence}
+      action={
+        <Button variant="ghost-muted" size="icon-xs" aria-label="Dismiss" onClick={onDismiss}>
+          <XIcon />
+        </Button>
+      }
+    >
+      <div className="flex flex-col items-start gap-2">
+        <details className="w-full">
+          <summary className="cursor-pointer text-xs">Show full error</summary>
+          <pre className="mt-1 max-h-40 overflow-auto font-mono text-xs whitespace-pre-wrap">
+            {error}
+          </pre>
+        </details>
+        {blocking.length > 0 && (
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={() => document.querySelector<HTMLElement>("[data-change-row]")?.focus()}
+          >
+            Show changes
+          </Button>
+        )}
+      </div>
+    </Alert>
+  );
+}
+
 function BranchMenu({
   connectionId,
   service,
   status,
   write,
+  onSwitchError,
 }: {
   connectionId: string;
   service: Service;
   status: GitStatus;
   write: boolean;
+  onSwitchError(error: { branch: string; error: string } | null): void;
 }) {
   const id = service.id;
   const branches = useRemote(gitBranchesAtom(`${connectionId}:${id}`));
   const [creating, setCreating] = useState(false);
   const switching = useAction(async (branch: string) => {
-    await (await daemon(connectionId)).git.checkout({ id, branch });
+    onSwitchError(null);
+    try {
+      await (await daemon(connectionId)).git.checkout({ id, branch });
+    } catch (error) {
+      onSwitchError({ branch, error: errorMessage(error) });
+      throw error;
+    }
     refreshGit(connectionId, id);
   });
   const locals = new Set(branches.local.map((b) => b.name));
@@ -294,9 +390,6 @@ function BranchMenu({
           )}
         </MenuPopup>
       </Menu>
-      {switching.error && (
-        <span className="truncate text-xs text-destructive-foreground">{switching.error}</span>
-      )}
       <NewBranchDialog
         open={creating}
         onOpenChange={setCreating}
