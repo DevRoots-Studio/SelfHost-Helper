@@ -41,7 +41,7 @@ interface Detection {
 | **node** | `package.json`, lockfiles | PM from lockfile/`packageManager` (npm/pnpm/yarn/bun); framework presets: Next, Nuxt, Remix/RR7, SvelteKit, Astro, Vite SPA (→ static), NestJS, Express, Fastify; Node version from `engines`/`.nvmrc`/`.node-version` |
 | **python** | `pyproject.toml`, `requirements.txt`, `Pipfile`, `uv.lock`, `poetry.lock` | Installed with a managed uv into the app's `.venv` (ADR-0037); Django, Flask, FastAPI/Starlette (uvicorn/gunicorn), Streamlit; version from `.python-version`/`requires-python` |
 | **java** | `pom.xml`, `build.gradle(.kts)`, wrapper properties | Managed Temurin JDK and Maven/Gradle at the wrapper's version, started with `java` (ADR-0040); Spring Boot and Quarkus get `${PORT}`/`${HOST}`; Gradle `application` apps run from `installDist`; JDK from `.java-version`/`.sdkmanrc`/the build file |
-| **dotnet** | `*.csproj`, `*.sln`, `global.json` | `dotnet publish` + run; ASP.NET Core |
+| **dotnet** | `*.csproj`/`*.fsproj`/`*.vbproj`, `global.json` | Managed .NET SDK (ADR-0041); the Web SDK project (else a console app) is restored, published to `.selfhost/publish` and run with `dotnet <App>.dll`, ASP.NET Core with `--urls http://${HOST}:${PORT}`; tests and libraries skipped; .NET Framework explained, not run |
 | **go** | `go.mod` | Built with a managed Go into `.selfhost/bin` (ADR-0038): the root `main` package, else `cmd/<name>`; Gin, Echo, Fiber, chi, Gorilla mux named; the newest Go that meets the `go`/`toolchain` lines |
 | **php** | `composer.json` | Laravel, Symfony; PHP built-in server or FrankenPHP (proposed) |
 | **ruby** | `Gemfile` | Rails, Sinatra |
