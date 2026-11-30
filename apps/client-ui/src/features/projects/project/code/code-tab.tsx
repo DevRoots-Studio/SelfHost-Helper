@@ -87,6 +87,8 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
   const canWrite = can("FILES_WRITE");
   const [action, setAction] = useState<TreeAction | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
+  const workbench = useRef<HTMLDivElement>(null);
+  const narrow = () => (workbench.current?.clientWidth ?? Infinity) < 640;
   const [packages, setPackages] = useState<string[]>([]);
   const folderKey = (path: string) => folderAtom(`${connectionId}:${serviceId}:${path}`);
 
@@ -242,9 +244,14 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
   }, [ws]);
 
   return (
-    <div className="flex h-full min-h-0">
+    <div ref={workbench} className="@container relative flex h-full min-h-0">
       {snapshot.treeVisible && (
-        <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-sidebar/60">
+        <aside
+          className="flex w-64 shrink-0 flex-col border-r border-border bg-sidebar/60 @max-[40rem]:absolute @max-[40rem]:inset-y-0 @max-[40rem]:start-0 @max-[40rem]:z-20 @max-[40rem]:bg-sidebar @max-[40rem]:shadow-xl"
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && narrow()) ws.toggleTree();
+          }}
+        >
           <div className="flex h-9 shrink-0 items-center justify-between ps-4 pe-1.5">
             <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
               Files
@@ -315,7 +322,11 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
               serviceId={serviceId}
               snapshot={snapshot}
               canWrite={canWrite}
-              onOpen={(path) => void load(path)}
+              onOpen={(path) => {
+                void load(path);
+                // Under 40rem the tree is a drawer over the editor (P1): opening a file closes it.
+                if (narrow()) ws.toggleTree();
+              }}
               onToggle={(path) => ws.toggle(path)}
               onAction={setAction}
             />
