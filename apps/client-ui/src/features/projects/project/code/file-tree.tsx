@@ -15,7 +15,7 @@ import {
   PencilIcon,
   Trash2Icon,
 } from "lucide-react";
-import { Suspense } from "react";
+import { Suspense, useEffect, useRef, type KeyboardEvent } from "react";
 import {
   ContextMenu,
   ContextMenuItem,
@@ -66,14 +66,99 @@ interface TreeProps {
 
 /** The app folder as a tree; folders load one level at a time when opened. */
 export function FileTree(props: TreeProps) {
+  const tree = useRef<HTMLDivElement>(null);
+  const current = useRef<string | null>(null);
+
+  // One Tab stop for the whole tree (roving tabindex). Rows mount with tabIndex -1 as their
+  // folders load, so the DOM decides which row is the stop: the last focused one, else the
+  // open file, else the first row.
+  useEffect(() => {
+    const root = tree.current;
+    if (!root) return;
+    const settle = () => {
+      const rows = items(root);
+      const stop =
+        rows.find((r) => r.dataset.path === current.current) ??
+        rows.find((r) => r.getAttribute("aria-selected") === "true") ??
+        rows[0];
+      for (const r of rows) r.tabIndex = r === stop ? 0 : -1;
+    };
+    settle();
+    const observer = new MutationObserver(settle);
+    observer.observe(root, { childList: true, subtree: true, attributeFilter: ["aria-selected"] });
+    return () => observer.disconnect();
+  }, []);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const row = (event.target as HTMLElement).closest<HTMLElement>("[role=treeitem]");
+    if (!row || !tree.current) return;
+    const rows = items(tree.current);
+    const i = rows.indexOf(row);
+    const dir = row.dataset.dir === "true";
+    const open = row.getAttribute("aria-expanded") === "true";
+    let next: HTMLElement | undefined;
+    switch (event.key) {
+      case "ArrowDown":
+        next = rows[i + 1];
+        break;
+      case "ArrowUp":
+        next = rows[i - 1];
+        break;
+      case "Home":
+        next = rows[0];
+        break;
+      case "End":
+        next = rows.at(-1);
+        break;
+      case "ArrowRight":
+        if (dir && !open) props.onToggle(row.dataset.path!);
+        else if (dir) next = rows[i + 1];
+        break;
+      case "ArrowLeft":
+        if (dir && open) props.onToggle(row.dataset.path!);
+        else next = rows.find((r) => r.dataset.path === row.dataset.parent);
+        break;
+      default:
+        if (
+          event.key.length === 1 &&
+          /\S/.test(event.key) &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.altKey
+        ) {
+          const key = event.key.toLowerCase();
+          next = [...rows.slice(i + 1), ...rows.slice(0, i)].find((r) =>
+            r.dataset.name!.toLowerCase().startsWith(key),
+          );
+          if (!next) return;
+        } else return;
+    }
+    event.preventDefault();
+    next?.focus();
+  };
+
   return (
-    <div role="tree" aria-label="Files" className="py-1 text-[13px]">
+    <div
+      ref={tree}
+      role="tree"
+      aria-label="Files"
+      className="py-1 text-[13px]"
+      onKeyDown={onKeyDown}
+      onFocus={(e) => {
+        const row = (e.target as HTMLElement).closest<HTMLElement>("[role=treeitem]");
+        if (!row || !tree.current) return;
+        current.current = row.dataset.path ?? null;
+        for (const r of items(tree.current)) r.tabIndex = r === row ? 0 : -1;
+      }}
+    >
       <Suspense fallback={<TreeSkeleton depth={0} />}>
         <Folder {...props} path="" depth={0} />
       </Suspense>
     </div>
   );
 }
+
+const items = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>("[role=treeitem]")];
 
 function Folder({ path, depth, ...props }: TreeProps & { path: string; depth: number }) {
   const { entries } = useRemote(folderAtom(`${props.connectionId}:${props.serviceId}:${path}`));
@@ -148,11 +233,17 @@ function Entry({ entry, depth, ...props }: TreeProps & { entry: FileEntry; depth
         <button
           type="button"
           role="treeitem"
+          tabIndex={-1}
+          aria-level={depth + 1}
           aria-expanded={isDir ? open : undefined}
           aria-selected={active}
+          data-path={entry.path}
+          data-parent={parent}
+          data-name={entry.name}
+          data-dir={isDir}
           onClick={() => (isDir ? onToggle(entry.path) : onOpen(entry.path))}
           className={cn(
-            "flex h-6.5 w-full min-w-0 items-center gap-1.5 pe-2 text-start outline-none hover:bg-accent focus-visible:bg-accent",
+            "flex h-6.5 w-full min-w-0 items-center gap-1.5 pe-2 text-start outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
             active && "bg-primary/10 text-foreground hover:bg-primary/12",
             noisy(entry.name) && !active && "opacity-60",
           )}

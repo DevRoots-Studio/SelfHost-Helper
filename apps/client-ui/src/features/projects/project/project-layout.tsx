@@ -99,7 +99,7 @@ function ProjectTabs({ connectionId, projectId }: { connectionId: string; projec
           to={to}
           params={{ connectionId, projectId }}
           activeOptions={{ exact: !!exact }}
-          className="relative -mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-2.5 text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground [&_svg]:size-3.5"
+          className="relative -mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-2.5 text-sm rounded-t-md text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-3.5"
           activeProps={{
             className: "border-primary! font-medium text-foreground! [&_svg]:text-primary",
           }}
