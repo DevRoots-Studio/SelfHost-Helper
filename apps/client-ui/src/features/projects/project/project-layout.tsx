@@ -21,9 +21,12 @@ import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
+import { errorMessage } from "../../../lib/errors";
+import { toast } from "sonner";
 import { cn } from "../../../lib/cn";
 import { useMe } from "../../workspace/use-me";
 import { openAppSettings } from "../app-settings/app-settings-state";
+import { deployRequestFailed, watchDeploy, watchedDeployment } from "../deploy-toasts";
 import { AppIcon } from "../app-icon";
 import { deploymentsAtom, isDeploying, projectAtom, projectsAtom } from "../atoms";
 import { StatusPill } from "../status";
@@ -195,7 +198,9 @@ function ProjectHeader({ connectionId, project }: { connectionId: string; projec
         </div>
       </div>
       <div className="flex items-center gap-2">
-        {service && <ServiceActions connectionId={connectionId} service={service} />}
+        {service && (
+          <ServiceActions connectionId={connectionId} service={service} name={project.name} />
+        )}
         <Tooltip content="App settings">
           <Button
             variant="ghost-muted"
@@ -211,29 +216,46 @@ function ProjectHeader({ connectionId, project }: { connectionId: string; projec
   );
 }
 
-function ServiceActions({ connectionId, service }: { connectionId: string; service: Service }) {
+function ServiceActions({
+  connectionId,
+  service,
+  name,
+}: {
+  connectionId: string;
+  service: Service;
+  name: string;
+}) {
   const { can } = useMe(connectionId);
   const changed = () =>
     refresh(projectsAtom(connectionId), deploymentsAtom(`${connectionId}:${service.id}`));
+  const running = service.status === "running";
+  // The result lands later, maybe in another tab: a toast follows it there (deploy-toasts).
   const deploy = useAction(async () => {
-    await (await daemon(connectionId)).services.deploy({ id: service.id });
+    watchDeploy(service.id, name, running);
+    try {
+      const deployment = await (await daemon(connectionId)).services.deploy({ id: service.id });
+      watchedDeployment(service.id, deployment.id);
+    } catch (error) {
+      deployRequestFailed(service.id, name, errorMessage(error));
+    }
     changed();
   });
   const stop = useAction(async () => {
-    await (await daemon(connectionId)).services.stop({ id: service.id });
+    try {
+      await (await daemon(connectionId)).services.stop({ id: service.id });
+    } catch (error) {
+      toast.error(`Couldn't stop ${name}`, {
+        description: errorMessage(error),
+        duration: Infinity,
+        closeButton: true,
+      });
+    }
     changed();
   });
-  const running = service.status === "running";
   const busy = isDeploying(service.latestDeployment);
-  const error = deploy.error ?? stop.error;
 
   return (
     <div className="flex items-center gap-2">
-      {error && (
-        <span className="max-w-64 truncate text-xs text-destructive-foreground" title={error}>
-          {error}
-        </span>
-      )}
       {service.url && running && (
         <Tooltip content="Open in the browser">
           <Button
