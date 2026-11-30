@@ -25,17 +25,20 @@ export function Alert({
   children,
   action,
   className,
+  live = true,
 }: {
   tone?: keyof typeof tones;
   title?: ReactNode;
   children?: ReactNode;
   action?: ReactNode;
   className?: string;
+  /** False when a separate status region already says it (a region mounted with its text isn't read reliably). */
+  live?: boolean;
 }) {
   const { icon: Icon, className: toneClass } = tones[tone];
   return (
     <div
-      role={tone === "error" ? "alert" : "status"}
+      role={!live ? undefined : tone === "error" ? "alert" : "status"}
       className={cn(
         "flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm",
         toneClass,
