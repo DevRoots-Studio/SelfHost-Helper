@@ -44,7 +44,7 @@ interface Detection {
 | **dotnet** | `*.csproj`/`*.fsproj`/`*.vbproj`, `global.json` | Managed .NET SDK (ADR-0041); the Web SDK project (else a console app) is restored, published to `.selfhost/publish` and run with `dotnet <App>.dll`, ASP.NET Core with `--urls http://${HOST}:${PORT}`; tests and libraries skipped; .NET Framework explained, not run |
 | **go** | `go.mod` | Built with a managed Go into `.selfhost/bin` (ADR-0038): the root `main` package, else `cmd/<name>`; Gin, Echo, Fiber, chi, Gorilla mux named; the newest Go that meets the `go`/`toolchain` lines |
 | **php** | `composer.json` | Laravel, Symfony; PHP built-in server or FrankenPHP (proposed) |
-| **ruby** | `Gemfile` | Rails, Sinatra |
+| **ruby** | `Gemfile`, `config.ru`, `app.rb` | Pinned managed Ruby (ADR-0043), gems with Bundler into `vendor/bundle`; Rails (development mode, `db:prepare`), Jekyll (→ static `_site`), Rack apps with Puma or rackup, classic Sinatra; version from `.ruby-version`/`.tool-versions`/the Gemfile/Gemfile.lock |
 | **rust** | `Cargo.toml` | `cargo build --release` |
 | **static** | `index.html` without a build system, or build output dir | Served by the daemon's static server / proxy |
 | **procfile** | `Procfile` | One service per process type |
