@@ -231,8 +231,10 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 ### Next up (small, finishes what's there)
 
 - **Rebuild the app tabs** (Overview, Console, Code, Git, Tunnel, Deployments) from the rules in
-  [docs/design/app-tabs](design/app-tabs/README.md). The review there lists 7 HIGH findings, and
-  each rule names the finding it answers.
+  [docs/design/app-tabs](design/app-tabs/README.md) (the page and tab bar) and
+  [docs/design/tab-contents](design/tab-contents/README.md) (lists, editors, forms, charts and the
+  prompt inside them). Each review lists 7 HIGH findings, and each rule names the finding it
+  answers.
 
 ### Core features still missing
 
