@@ -34,6 +34,7 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
   const dotnetServiceId = `${serviceId}-dotnet`;
   const rubyServiceId = `${serviceId}-ruby`;
   const phpServiceId = `${serviceId}-php`;
+  const rustServiceId = `${serviceId}-rust`;
 
   afterAll(() => {
     docker(
@@ -46,6 +47,7 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
       `selfhost-${dotnetServiceId}`,
       `selfhost-${rubyServiceId}`,
       `selfhost-${phpServiceId}`,
+      `selfhost-${rustServiceId}`,
     );
     docker(
       "image",
@@ -58,6 +60,7 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
       imageName(dotnetServiceId, "d1"),
       imageName(rubyServiceId, "d1"),
       imageName(phpServiceId, "d1"),
+      imageName(rustServiceId, "d1"),
     );
     fs.rmSync(root, { recursive: true, force: true });
   });
@@ -507,6 +510,74 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
       if (!body) await new Promise((r) => setTimeout(r, 500));
     }
     expect(body).toBe("php 8.4 with psr/log");
+    await driver.stop(ctx, handle, { graceMs: 2000 });
+    controller.abort();
+  }, 900_000);
+
+  it("builds a Rust program in the rust image and runs its release binary", async () => {
+    const app = path.join(root, "rust");
+    fs.mkdirSync(path.join(app, "src"), { recursive: true });
+    fs.writeFileSync(
+      path.join(app, "Cargo.toml"),
+      '[package]\nname = "hello"\nversion = "0.1.0"\nedition = "2021"\n',
+    );
+    fs.writeFileSync(
+      path.join(app, "src", "main.rs"),
+      [
+        "use std::io::{Read, Write};",
+        "fn main() {",
+        '    let port = std::env::var("PORT").unwrap();',
+        '    let listener = std::net::TcpListener::bind(format!("0.0.0.0:{port}")).unwrap();',
+        "    for stream in listener.incoming() {",
+        "        let mut s = stream.unwrap();",
+        "        let _ = s.read(&mut [0u8; 1024]);",
+        '        let _ = s.write_all(b"HTTP/1.1 200 OK\\r\\ncontent-length: 4\\r\\nconnection: close\\r\\n\\r\\nrust");',
+        "    }",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    const plan: Plan = {
+      detector: "rust",
+      confidence: 1,
+      runtime: { name: "rust", version: "stable", source: "managed" },
+      packageManager: "cargo",
+      install: [{ command: "cargo", args: ["fetch"] }],
+      build: [
+        {
+          command: "cargo",
+          args: ["build", "--release", "--target-dir", ".selfhost/target", "--bin", "hello"],
+        },
+      ],
+      start: { command: "./.selfhost/target/release/hello", args: [] },
+      workdir: "",
+      ports: [{ name: "web", protocol: "http" }],
+      env: [],
+      notes: [],
+    };
+    const port = await freePort();
+    const controller = new AbortController();
+    const ctx: DriverContext = {
+      workspaceId: "ws-it",
+      serviceId: rustServiceId,
+      deploymentId: "d1",
+      sourceRoot: app,
+      env: { PORT: String(port) },
+      restartPolicy: "never",
+      logDir: app,
+      signal: controller.signal,
+      log: () => {},
+    };
+    const driver = new DockerDriver({ cli: createDockerCli() });
+    const handle = await driver.start(ctx, await driver.prepare(ctx, plan));
+    let body = "";
+    for (let i = 0; i < 60 && !body; i++) {
+      body = await fetch(`http://127.0.0.1:${port}`)
+        .then((r) => r.text())
+        .catch(() => "");
+      if (!body) await new Promise((r) => setTimeout(r, 500));
+    }
+    expect(body).toBe("rust");
     await driver.stop(ctx, handle, { graceMs: 2000 });
     controller.abort();
   }, 900_000);

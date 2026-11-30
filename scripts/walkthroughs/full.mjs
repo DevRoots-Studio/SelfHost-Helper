@@ -2,7 +2,7 @@
 // set up, add and run an app, console, code, stop/start, every settings page, quit and reopen,
 // the "Start the engine" button, and (when `docker` works here) running the app in Docker.
 // node scripts/walkthroughs/full.mjs <repo> <shots dir>
-// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 / SKIP_RUBY=1 / SKIP_PHP=1 to skip those parts.
+// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 / SKIP_RUBY=1 / SKIP_PHP=1 / SKIP_RUST=1 to skip those parts.
 // Besides the screenshots it records GIFs of the flows (needs ImageMagick's `magick`).
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -254,6 +254,47 @@ fs.writeFileSync(
     "    return $response;",
     "});",
     "$app->run();",
+    "",
+  ].join("\n"),
+);
+
+// A Rust program on the standard library and one small crate, built in release mode.
+const rustDir = path.join(tmp, "status-rs");
+fs.mkdirSync(path.join(rustDir, "src"), { recursive: true });
+fs.writeFileSync(
+  path.join(rustDir, "Cargo.toml"),
+  [
+    "[package]",
+    'name = "status"',
+    'version = "0.1.0"',
+    'edition = "2021"',
+    "",
+    "[dependencies]",
+    'itoa = "=1.0.11"',
+    "",
+  ].join("\n"),
+);
+fs.writeFileSync(
+  path.join(rustDir, "src", "main.rs"),
+  [
+    "use std::io::{Read, Write};",
+    "use std::net::TcpListener;",
+    "",
+    "// A tiny status page.",
+    "fn main() {",
+    '    let port = std::env::var("PORT").unwrap_or_else(|_| "8080".into());',
+    '    let listener = TcpListener::bind(format!("127.0.0.1:{port}")).expect("port in use");',
+    '    println!("status page listening on {port}");',
+    "    let mut served = 0u64;",
+    "    for stream in listener.incoming() {",
+    "        let Ok(mut stream) = stream else { continue };",
+    "        let _ = stream.read(&mut [0u8; 1024]);",
+    "        served += 1;",
+    "        let mut n = itoa::Buffer::new();",
+    '        let body = format!("hello from rust, request {}", n.format(served));',
+    '        let _ = write!(stream, "HTTP/1.1 200 OK\\r\\ncontent-length: {}\\r\\nconnection: close\\r\\n\\r\\n{}", body.len(), body);',
+    "    }",
+    "}",
     "",
   ].join("\n"),
 );
@@ -1321,6 +1362,101 @@ try {
     await sleep(500);
     await app.click("Stop", "header button, main button");
     check("PHP app stops", ok(await app.waitFor(/Stopped/, 30000, app.text)));
+    await app.click("hello-app", "aside a");
+    await app.waitFor("hello-app", 10000, app.main);
+    await app.waitFor("Up for", 30000, app.main);
+  }
+
+  // 6j. A Rust program: detected from Cargo.toml, built with a managed toolchain (recorded).
+  if (!process.env.SKIP_RUST) {
+    const stopRust = await app.record("06j-rust-app");
+    let opened = await app.click("New app");
+    if (opened !== "ok") {
+      await app.evaluate(
+        `(() => { const t = document.querySelector("aside [aria-label=Add]"); for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) t.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerType: "mouse" })); })()`,
+      );
+      await sleep(300);
+      opened = await app.click("New app", "[role=menuitem]");
+    }
+    await app.waitFor("Where's your app?");
+    await sleep(600);
+    await app.fillLabel("path", rustDir);
+    await sleep(600);
+    await app.click("Look", "button[type=submit]");
+    const rustDetected = await app.waitFor("Looks right", 20000);
+    check(
+      "Rust program detected, built with stable Rust",
+      ok(rustDetected) &&
+        rustDetected.includes("Rust program") &&
+        rustDetected.includes("stable Rust"),
+      rustDetected,
+    );
+    await app.shot("06j-rust-detected");
+    await sleep(1500);
+    await app.click("Looks right");
+    await app.waitFor("Make it yours");
+    await sleep(800);
+    await app.click("Launch", "button[type=submit]");
+    const rustLaunched = await app.waitFor("It keeps running", 900000);
+    check(
+      "Rust program launched (toolchain downloaded, release build)",
+      ok(rustLaunched),
+      rustLaunched,
+    );
+    await app.click("Open app");
+    const rustOverview = await app.waitFor("Up for", 60000, app.main);
+    check("Rust program overview shows it running", ok(rustOverview), rustOverview);
+    const rustPort = appPort(rustOverview);
+    let rustBody = "";
+    for (let i = 0; i < 60 && !rustBody.startsWith("hello"); i++) {
+      rustBody = rustPort ? await httpGet(`http://127.0.0.1:${rustPort}/`) : "no port shown";
+      if (!rustBody.startsWith("hello")) await sleep(500);
+    }
+    check(
+      "Rust program answers over HTTP",
+      rustBody.startsWith("hello from rust, request "),
+      rustBody,
+    );
+    check(
+      "the release binary is in .selfhost/target",
+      fs.existsSync(path.join(rustDir, ".selfhost", "target", "release", "status")),
+    );
+    await sleep(1500);
+    await stopRust();
+    await app.shot("06j-rust-overview");
+    await app.click("Code", "nav a");
+    await app.waitFor("src", 15000, app.main);
+    await app.click("src", "[role=treeitem]");
+    await sleep(500);
+    await app.click("main.rs", "[role=treeitem]");
+    const rustTokens = await app.waitFor(/^[1-9]/, 15000, () =>
+      app.evaluate(
+        `String(document.querySelectorAll(".cm-content .cm-t-keyword, .cm-content .cm-t-string").length)`,
+      ),
+    );
+    check("main.rs opens with Rust highlighting", ok(rustTokens), rustTokens);
+    await app.shot("06j-rust-code");
+    await app.click("Console", "nav a");
+    const rustOut = await app.waitFor("status page listening", 30000, () =>
+      app.evaluate(`document.querySelector("main")?.textContent ?? ""`),
+    );
+    check("console shows the program's output", ok(rustOut), rustOut);
+    await app.click("Commands", "[aria-label='Console view'] button, [role=radio], button");
+    await sleep(500);
+    await app.focus("input[aria-label='Run a command']");
+    await app.typeText("rustup show");
+    await app.key("Enter", "Enter", 13);
+    const rustupOut = await app.waitFor(
+      /rustup home:\s*\S*selfhost-full-\S*runtimes[\\/]rust[\\/]rustup[\s\S]*stable-/,
+      60000,
+      () => app.evaluate(`document.querySelector("main")?.textContent ?? ""`),
+    );
+    check("console's rustup is the managed one", ok(rustupOut), rustupOut);
+    await app.shot("06j-rust-console");
+    await app.click("Overview", "nav a");
+    await sleep(500);
+    await app.click("Stop", "header button, main button");
+    check("Rust program stops", ok(await app.waitFor(/Stopped/, 30000, app.text)));
     await app.click("hello-app", "aside a");
     await app.waitFor("hello-app", 10000, app.main);
     await app.waitFor("Up for", 30000, app.main);

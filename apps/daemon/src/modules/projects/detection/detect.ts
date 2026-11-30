@@ -8,6 +8,7 @@ import { nodeDetector } from "@selfhost/detector-node";
 import { phpDetector } from "@selfhost/detector-php";
 import { pythonDetector } from "@selfhost/detector-python";
 import { rubyDetector } from "@selfhost/detector-ruby";
+import { rustDetector } from "@selfhost/detector-rust";
 import { staticDetector } from "@selfhost/detector-static";
 import { readJson, type Detection, type Detector } from "@selfhost/plugin-sdk";
 import { folderSnapshot } from "./folder-snapshot.js";
@@ -21,6 +22,7 @@ export const DETECTORS: readonly Detector[] = [
   dotnetDetector,
   rubyDetector,
   phpDetector,
+  rustDetector,
   staticDetector,
 ];
 

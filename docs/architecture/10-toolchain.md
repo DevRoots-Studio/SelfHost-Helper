@@ -58,7 +58,7 @@ All external commands go through one `ToolRunner`:
 | cloudflared | Yes (download) | Tunnels |
 | git | Windows: portable Git download; macOS/Linux: guide to system install | Fallback isomorphic-git (read-only) |
 | gh | Optional download | Fallback: GitHub REST via token / device flow |
-| runtimes | Yes | Node, Python, Java (Temurin), .NET, Go, Ruby, PHP … via runtimes module |
+| runtimes | Yes | Node, Python, Java (Temurin), .NET, Go, Ruby, PHP, Rust … via runtimes module |
 | docker | No (guide only) | Too invasive to manage |
 | kubectl | Optional download | Or use the K8s API directly from the daemon |
 | tailscale | No (guide only) | System service |
