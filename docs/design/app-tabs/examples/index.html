@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>App tabs examples</title>
+    <script src="theme.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+  </head>
+  <body>
+    <main class="mx-auto flex max-w-3xl flex-col gap-8 px-6 py-10">
+      <div class="flex flex-col gap-2">
+        <h1 class="font-heading text-3xl leading-tight tracking-tight">App tabs examples</h1>
+        <p class="text-sm text-muted-foreground">
+          Standalone pages for the rules in <code>docs/design/app-tabs/guidelines.md</code>. They
+          load the client's tokens but nothing in the app loads them. Open them in a browser, from
+          the file or any static server.
+        </p>
+      </div>
+      <ul class="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
+        <li>
+          <a
+            class="flex items-baseline gap-3 px-4 py-3 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            href="header-and-tabs.html"
+            ><span class="text-sm font-medium">Header and tabs</span
+            ><span class="text-xs text-muted-foreground"
+              >Focus rings, and the header at 430 CSS px</span
+            ><span class="ms-auto text-xs text-muted-foreground tabular-nums">F3 F4 T1 K1</span></a
+          >
+        </li>
+        <li>
+          <a
+            class="flex items-baseline gap-3 px-4 py-3 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            href="page-frames.html"
+            ><span class="text-sm font-medium">Page frames</span
+            ><span class="text-xs text-muted-foreground">Document and workspace</span
+            ><span class="ms-auto text-xs text-muted-foreground tabular-nums">F1 F2 F4</span></a
+          >
+        </li>
+        <li>
+          <a
+            class="flex items-baseline gap-3 px-4 py-3 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            href="metrics.html"
+            ><span class="text-sm font-medium">Metrics and status</span
+            ><span class="text-xs text-muted-foreground"
+              >Legible numbers; status decides what they say</span
+            ><span class="ms-auto text-xs text-muted-foreground tabular-nums">N1 N2 S1–S3</span></a
+          >
+        </li>
+        <li>
+          <a
+            class="flex items-baseline gap-3 px-4 py-3 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            href="rows-and-errors.html"
+            ><span class="text-sm font-medium">Rows and errors</span
+            ><span class="text-xs text-muted-foreground">Actionable rows, errors you can read</span
+            ><span class="ms-auto text-xs text-muted-foreground tabular-nums">R1–R3 N4 A6</span></a
+          >
+        </li>
+        <li>
+          <a
+            class="flex items-baseline gap-3 px-4 py-3 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            href="states.html"
+            ><span class="text-sm font-medium">Tab states</span
+            ><span class="text-xs text-muted-foreground"
+              >Loading, empty, error, no access, engine down</span
+            ><span class="ms-auto text-xs text-muted-foreground tabular-nums">ST1 ST2</span></a
+          >
+        </li>
+        <li>
+          <a
+            class="flex items-baseline gap-3 px-4 py-3 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            href="log-lines.html"
+            ><span class="text-sm font-medium">Output and streams</span
+            ><span class="text-xs text-muted-foreground"
+              >stderr beyond colour, following, announcing</span
+            ><span class="ms-auto text-xs text-muted-foreground tabular-nums">O1–O3</span></a
+          >
+        </li>
+        <li>
+          <a
+            class="flex items-baseline gap-3 px-4 py-3 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            href="actions.html"
+            ><span class="text-sm font-medium">Actions and words</span
+            ><span class="text-xs text-muted-foreground"
+              >Verb plus object, announced feedback, Intl</span
+            ><span class="ms-auto text-xs text-muted-foreground tabular-nums">A1 A2 A4 A6</span></a
+          >
+        </li>
+      </ul>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Output and streams</title>
+    <script src="theme.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+  </head>
+  <body>
+    <main class="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-8">
+      <div class="flex flex-col gap-1">
+        <h2 class="text-sm font-semibold">
+          Error output is marked by more than colour; streams aren't live regions (O1, O2, O3)
+        </h2>
+        <p class="max-w-prose text-sm text-muted-foreground">
+          Today stderr is red and nothing else. With the rules, a marker in the gutter and
+          screen-reader text carry it too. Scroll up in the right-hand box: following stops and
+          <b>Jump to latest</b> appears. <b>Run a failing command</b> announces its result through
+          one status region instead of every printed line.
+        </p>
+      </div>
+      <div class="grid gap-6 lg:grid-cols-2">
+        <figure class="flex min-w-0 flex-col gap-2">
+          <figcaption class="text-xs font-medium text-destructive-foreground">Today</figcaption>
+          <pre
+            class="h-72 overflow-auto rounded-lg bg-neutral-950 px-3 py-2.5 font-mono text-[13px] leading-5 text-neutral-200"
+          ><div>&gt; orders@1.0.0 start</div><div>&gt; node server.js</div><div class="text-red-400">Error: connect ECONNREFUSED 127.0.0.1:5432</div><div class="text-red-400">    at TCPConnectWrap.afterConnect</div><div>Retrying in 2s…</div><div>listening on 41003</div></pre>
+        </figure>
+        <figure class="flex min-w-0 flex-col gap-2">
+          <figcaption class="text-xs font-medium text-success-foreground">The rules</figcaption>
+          <div class="relative">
+            <div
+              id="log"
+              role="log"
+              aria-label="App output"
+              tabindex="0"
+              class="h-72 overflow-auto rounded-lg bg-neutral-950 py-2.5 font-mono text-[13px] leading-5 text-neutral-200 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            ></div>
+            <button
+              id="jump"
+              type="button"
+              hidden
+              class="absolute end-3 bottom-3 h-7 rounded-md bg-neutral-800 px-2.5 text-xs font-medium text-neutral-100 shadow outline-none hover:bg-neutral-700 focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Jump to latest ↓
+            </button>
+          </div>
+          <div class="flex items-center gap-3">
+            <button
+              id="fail"
+              type="button"
+              class="h-8 rounded-lg border border-input bg-popover px-3 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Run a failing command
+            </button>
+            <p id="status" role="status" class="text-sm text-muted-foreground"></p>
+          </div>
+        </figure>
+      </div>
+    </main>
+    <script>
+      examplePage({ title: "Output and streams", rules: "O1 O2 O3" });
+      const log = document.getElementById("log");
+      const jump = document.getElementById("jump");
+      let follow = true;
+      const line = (text, err = false) => {
+        const div = document.createElement("div");
+        div.className = "flex gap-2 pe-3 " + (err ? "bg-red-500/8 text-red-300" : "");
+        div.innerHTML = `<span aria-hidden="true" class="w-3 shrink-0 text-center ${err ? "text-red-400" : "text-transparent"}">${err ? "!" : "·"}</span><span class="min-w-0 whitespace-pre-wrap">${err ? '<span class="sr-only">error output: </span>' : ""}${text}</span>`;
+        log.append(div);
+        if (follow) log.scrollTop = log.scrollHeight;
+      };
+      log.addEventListener("scroll", () => {
+        follow = log.scrollHeight - log.scrollTop - log.clientHeight < 32;
+        jump.hidden = follow;
+      });
+      jump.addEventListener("click", () => {
+        log.scrollTop = log.scrollHeight;
+        log.focus();
+      });
+      for (const [t, e] of [
+        ["> orders@1.0.0 start", false],
+        ["> node server.js", false],
+        ["Error: connect ECONNREFUSED 127.0.0.1:5432", true],
+        ["    at TCPConnectWrap.afterConnect", true],
+        ["Retrying in 2s…", false],
+        ["listening on 41003", false],
+      ])
+        line(t, e);
+      let n = 0;
+      setInterval(() => line(`GET /orders 200 ${12 + (n++ % 9)}ms`), 1500);
+      document.getElementById("fail").addEventListener("click", () => {
+        line("$ npm run migrate");
+        line('Error: relation "orders" does not exist', true);
+        const status = document.getElementById("status");
+        status.textContent = "";
+        setTimeout(() => (status.textContent = "npm run migrate exited with code 1"), 50);
+      });
+    </script>
+  </body>
+</html>
