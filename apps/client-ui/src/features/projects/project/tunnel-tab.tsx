@@ -10,6 +10,7 @@ import {
   ShuffleIcon,
   TerminalIcon,
   Trash2Icon,
+  RotateCwIcon,
 } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import {
@@ -28,7 +29,7 @@ import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
 import { useMe } from "../../workspace/use-me";
-import { projectAtom, tunnelAtom } from "../atoms";
+import { projectAtom, projectsAtom, tunnelAtom } from "../atoms";
 import { TabPage } from "./project-layout";
 
 type Mode = "quick" | "token";
@@ -85,7 +86,7 @@ const STATE: Record<TunnelStatus["state"], { label: string; tone: string }> = {
   installing: { label: "Getting cloudflared", tone: "bg-primary animate-pulse" },
   starting: { label: "Connecting to Cloudflare", tone: "bg-primary animate-pulse" },
   online: { label: "Online", tone: "bg-success shadow-[0_0_0_4px] shadow-success/16" },
-  failed: { label: "Having trouble", tone: "bg-destructive" },
+  failed: { label: "Couldn't connect", tone: "bg-destructive" },
 };
 
 function StatusCard({
@@ -99,10 +100,33 @@ function StatusCard({
   tunnel: TunnelStatus;
   manage: boolean;
 }) {
+  const { can } = useMe(connectionId);
   const [copied, setCopied] = useState(false);
+  // A4: feedback is said in a region that's on the page before it.
+  const [said, setSaid] = useState("");
+  const say = (text: string) => {
+    setSaid(text);
+    setTimeout(() => setSaid(""), 3000);
+  };
   const stop = useAction(async () => {
     await (await daemon(connectionId)).tunnels.stop({ id: service.id });
     refresh(tunnelAtom(`${connectionId}:${service.id}`));
+  });
+  // ST2: a failed tunnel offers the way out: start it again with the same settings.
+  const retry = useAction(async () => {
+    await (
+      await daemon(connectionId)
+    ).tunnels.start({
+      id: service.id,
+      kind: tunnel.kind ?? "quick",
+      autoStart: tunnel.autoStart,
+      ...(tunnel.hostname && { hostname: tunnel.hostname }),
+    });
+    refresh(tunnelAtom(`${connectionId}:${service.id}`));
+  });
+  const startApp = useAction(async () => {
+    await (await daemon(connectionId)).services.deploy({ id: service.id });
+    refresh(projectsAtom(connectionId));
   });
   const state = STATE[tunnel.state];
   const busy = tunnel.state === "installing" || tunnel.state === "starting";
@@ -135,9 +159,14 @@ function StatusCard({
                 size="icon-sm"
                 aria-label="Copy address"
                 onClick={() => {
-                  void navigator.clipboard.writeText(tunnel.publicUrl!);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1500);
+                  navigator.clipboard.writeText(tunnel.publicUrl!).then(
+                    () => {
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1500);
+                      say("Address copied");
+                    },
+                    () => say("Couldn't copy the address. Select it and copy it instead."),
+                  );
                 }}
               >
                 {copied ? <CheckIcon /> : <CopyIcon />}
@@ -148,15 +177,28 @@ function StatusCard({
               {busy
                 ? "This takes a few seconds."
                 : tunnel.state === "failed"
-                  ? (tunnel.error ?? "cloudflared stopped.")
+                  ? `${tunnel.error ?? "cloudflared stopped."} Try again, or open the cloudflared output below to see why.`
                   : "Give your app a public https address anyone can open, without opening ports on your router."}
             </p>
           )}
           {service.status !== "running" && tunnel.state === "online" && (
-            <p className="text-xs text-warning-foreground">
+            <p className="flex flex-wrap items-center gap-2 text-xs text-warning-foreground">
               The app isn't running, so visitors will see an error.
+              {can("SERVICE_DEPLOY") && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={startApp.pending}
+                  onClick={() => void startApp.run()}
+                >
+                  {startApp.pending ? "Starting…" : "Start the app"}
+                </Button>
+              )}
             </p>
           )}
+          <p role="status" className="sr-only">
+            {said}
+          </p>
         </div>
         <div className="flex items-center gap-2">
           {tunnel.publicUrl && (
@@ -168,6 +210,12 @@ function StatusCard({
               Open
             </Button>
           )}
+          {manage && tunnel.state === "failed" && (
+            <Button disabled={retry.pending} onClick={() => void retry.run()}>
+              <RotateCwIcon className={retry.pending ? "animate-spin" : undefined} />
+              {retry.pending ? "Trying…" : "Try again"}
+            </Button>
+          )}
           {manage && tunnel.state !== "off" && (
             <Button variant="outline" disabled={stop.pending} onClick={() => void stop.run()}>
               {busy ? <Loader2Icon className="animate-spin" /> : <PowerIcon />}
@@ -176,9 +224,9 @@ function StatusCard({
           )}
         </div>
       </div>
-      {stop.error && (
+      {(stop.error ?? retry.error ?? startApp.error) && (
         <Alert tone="error" className="relative mt-4">
-          {stop.error}
+          {stop.error ?? retry.error ?? startApp.error}
         </Alert>
       )}
     </div>
