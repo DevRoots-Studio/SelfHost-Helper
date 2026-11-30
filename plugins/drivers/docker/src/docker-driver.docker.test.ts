@@ -33,6 +33,7 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
   const javaServiceId = `${serviceId}-java`;
   const dotnetServiceId = `${serviceId}-dotnet`;
   const rubyServiceId = `${serviceId}-ruby`;
+  const phpServiceId = `${serviceId}-php`;
 
   afterAll(() => {
     docker(
@@ -44,6 +45,7 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
       `selfhost-${javaServiceId}`,
       `selfhost-${dotnetServiceId}`,
       `selfhost-${rubyServiceId}`,
+      `selfhost-${phpServiceId}`,
     );
     docker(
       "image",
@@ -55,6 +57,7 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
       imageName(javaServiceId, "d1"),
       imageName(dotnetServiceId, "d1"),
       imageName(rubyServiceId, "d1"),
+      imageName(phpServiceId, "d1"),
     );
     fs.rmSync(root, { recursive: true, force: true });
   });
@@ -453,6 +456,57 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
       if (!body) await new Promise((r) => setTimeout(r, 500));
     }
     expect(body).toBe("ruby 3.4");
+    await driver.stop(ctx, handle, { graceMs: 2000 });
+    controller.abort();
+  }, 900_000);
+
+  it("installs packages with Composer in the PHP image and serves the app", async () => {
+    const app = path.join(root, "php");
+    fs.mkdirSync(path.join(app, "public"), { recursive: true });
+    fs.writeFileSync(
+      path.join(app, "composer.json"),
+      JSON.stringify({ require: { "psr/log": "3.0.2" } }),
+    );
+    fs.writeFileSync(
+      path.join(app, "public", "index.php"),
+      "<?php require __DIR__ . '/../vendor/autoload.php'; echo 'php ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . (interface_exists(Psr\\Log\\LoggerInterface::class) ? ' with psr/log' : '');\n",
+    );
+    const plan: Plan = {
+      detector: "php",
+      confidence: 1,
+      runtime: { name: "php", version: "8.4", source: "managed" },
+      packageManager: "composer",
+      install: [{ command: "composer", args: ["install", "--no-interaction", "--prefer-dist"] }],
+      build: [],
+      start: { command: "php", args: ["-S", "${HOST}:${PORT}", "-t", "public"] },
+      workdir: "",
+      ports: [{ name: "web", protocol: "http" }],
+      env: [],
+      notes: [],
+    };
+    const port = await freePort();
+    const controller = new AbortController();
+    const ctx: DriverContext = {
+      workspaceId: "ws-it",
+      serviceId: phpServiceId,
+      deploymentId: "d1",
+      sourceRoot: app,
+      env: { PORT: String(port) },
+      restartPolicy: "never",
+      logDir: app,
+      signal: controller.signal,
+      log: () => {},
+    };
+    const driver = new DockerDriver({ cli: createDockerCli() });
+    const handle = await driver.start(ctx, await driver.prepare(ctx, plan));
+    let body = "";
+    for (let i = 0; i < 60 && !body; i++) {
+      body = await fetch(`http://127.0.0.1:${port}`)
+        .then((r) => r.text())
+        .catch(() => "");
+      if (!body) await new Promise((r) => setTimeout(r, 500));
+    }
+    expect(body).toBe("php 8.4 with psr/log");
     await driver.stop(ctx, handle, { graceMs: 2000 });
     controller.abort();
   }, 900_000);

@@ -10,6 +10,8 @@ const APP_ROOT = "/app";
 export const PLACEHOLDER_PORT = 8000;
 /** The uv Python images install, the same release the native runtime uses (ADR-0037). */
 export const DOCKER_UV_VERSION = "0.12.24";
+/** Composer in PHP images, the same release the native runtime pins (ADR-0044). */
+export const DOCKER_COMPOSER_VERSION = "2.11.2";
 
 export interface GeneratedDockerfile {
   dockerfile: string;
@@ -67,6 +69,9 @@ export function baseImage(runtime: PlanRuntime | undefined, packageManager?: str
     case "dotnet":
       // Tagged by channel (`8.0`) or by the exact SDK global.json pins (`8.0.404`).
       return `mcr.microsoft.com/dotnet/sdk:${runtime.version}`;
+    case "php":
+      // The official CLI image (pdo_sqlite, mbstring, openssl, curl built in); fully named, for Podman.
+      return `docker.io/library/php:${runtime.version}-cli`;
     case "ruby":
       // The full image: native gems (puma, nokogiri on some platforms) need its compiler.
       // Bundler installs into the image's own GEM_HOME. Fully named, for Podman.
@@ -88,6 +93,16 @@ function command(step: Step): string {
 
 /** Installs the package manager a plan names, where the base image doesn't ship it. */
 function packageManagerSetup(plan: Plan, workdir: string): string[] {
+  if (plan.runtime?.name === "php" && plan.packageManager === "composer") {
+    // Composer from its official image, at the version the native runtime pins; unzip and git
+    // for packages it fetches as archives or clones.
+    return [
+      `COPY --from=docker.io/library/composer:${DOCKER_COMPOSER_VERSION} /usr/bin/composer /usr/local/bin/composer`,
+      "RUN apt-get update && apt-get install -y --no-install-recommends git unzip \\",
+      "    && rm -rf /var/lib/apt/lists/*",
+      "ENV COMPOSER_ALLOW_SUPERUSER=1 COMPOSER_NO_INTERACTION=1",
+    ];
+  }
   if (plan.runtime?.name === "python") {
     // The image's own Python, never a download; the app's .venv comes first on PATH.
     const venv = posix(workdir, ".venv");
