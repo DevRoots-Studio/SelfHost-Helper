@@ -2,7 +2,7 @@
 // set up, add and run an app, console, code, stop/start, every settings page, quit and reopen,
 // the "Start the engine" button, and (when `docker` works here) running the app in Docker.
 // node scripts/walkthroughs/full.mjs <repo> <shots dir>
-// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 / SKIP_RUBY=1 to skip those parts.
+// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 / SKIP_RUBY=1 / SKIP_PHP=1 to skip those parts.
 // Besides the screenshots it records GIFs of the flows (needs ImageMagick's `magick`).
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -224,6 +224,36 @@ fs.writeFileSync(
     'get "/" do',
     '  "hello from sinatra on ruby #{RUBY_VERSION[0, 3]}"',
     "end",
+    "",
+  ].join("\n"),
+);
+
+// A Slim app, its packages installed with Composer.
+const phpDir = path.join(tmp, "links-php");
+fs.mkdirSync(path.join(phpDir, "public"), { recursive: true });
+fs.writeFileSync(
+  path.join(phpDir, "composer.json"),
+  JSON.stringify(
+    { name: "acme/links", require: { php: "^8.2", "slim/slim": "4.15.3", "slim/psr7": "1.8.0" } },
+    null,
+    2,
+  ) + "\n",
+);
+fs.writeFileSync(
+  path.join(phpDir, "public", "index.php"),
+  [
+    "<?php",
+    "use Slim\\Factory\\AppFactory;",
+    "",
+    "require __DIR__ . '/../vendor/autoload.php';",
+    "",
+    "// A tiny link shortener.",
+    "$app = AppFactory::create();",
+    "$app->get('/', function ($request, $response) {",
+    "    $response->getBody()->write('hello from slim on php ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION);",
+    "    return $response;",
+    "});",
+    "$app->run();",
     "",
   ].join("\n"),
 );
@@ -1202,6 +1232,95 @@ try {
     await sleep(500);
     await app.click("Stop", "header button, main button");
     check("Ruby app stops", ok(await app.waitFor(/Stopped/, 30000, app.text)));
+    await app.click("hello-app", "aside a");
+    await app.waitFor("hello-app", 10000, app.main);
+    await app.waitFor("Up for", 30000, app.main);
+  }
+
+  // 6i. A Slim app: detected from composer.json, packages installed with a managed PHP and Composer (recorded).
+  if (!process.env.SKIP_PHP) {
+    const stopPhp = await app.record("06i-php-app");
+    let opened = await app.click("New app");
+    if (opened !== "ok") {
+      await app.evaluate(
+        `(() => { const t = document.querySelector("aside [aria-label=Add]"); for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) t.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerType: "mouse" })); })()`,
+      );
+      await sleep(300);
+      opened = await app.click("New app", "[role=menuitem]");
+    }
+    await app.waitFor("Where's your app?");
+    await sleep(600);
+    await app.fillLabel("path", phpDir);
+    await sleep(600);
+    await app.click("Look", "button[type=submit]");
+    const phpDetected = await app.waitFor("Looks right", 20000);
+    check(
+      "PHP app detected as Slim on PHP 8.4",
+      ok(phpDetected) && phpDetected.includes("Slim app") && phpDetected.includes("PHP 8.4"),
+      phpDetected,
+    );
+    await app.shot("06i-php-detected");
+    await sleep(1500);
+    await app.click("Looks right");
+    await app.waitFor("Make it yours");
+    await sleep(800);
+    await app.click("Launch", "button[type=submit]");
+    const phpLaunched = await app.waitFor("It keeps running", 600000);
+    check(
+      "PHP app launched (PHP and Composer downloaded, packages installed)",
+      ok(phpLaunched),
+      phpLaunched,
+    );
+    await app.click("Open app");
+    const phpOverview = await app.waitFor("Up for", 60000, app.main);
+    check("PHP app overview shows it running", ok(phpOverview), phpOverview);
+    const phpPort = appPort(phpOverview);
+    let phpBody = "";
+    for (let i = 0; i < 60 && !phpBody.startsWith("hello"); i++) {
+      phpBody = phpPort ? await httpGet(`http://127.0.0.1:${phpPort}/`) : "no port shown";
+      if (!phpBody.startsWith("hello")) await sleep(500);
+    }
+    check("Slim answers over HTTP", phpBody === "hello from slim on php 8.4", phpBody);
+    check(
+      "packages are in the app's vendor folder",
+      fs.existsSync(path.join(phpDir, "vendor", "slim", "slim", "Slim", "App.php")),
+    );
+    await sleep(1500);
+    await stopPhp();
+    await app.shot("06i-php-overview");
+    await app.click("Code", "nav a");
+    await app.waitFor("public", 15000, app.main);
+    await app.click("public", "[role=treeitem]");
+    await sleep(500);
+    await app.click("index.php", "[role=treeitem]");
+    const phpTokens = await app.waitFor(/^[1-9]/, 15000, () =>
+      app.evaluate(
+        `String(document.querySelectorAll(".cm-content .cm-t-keyword, .cm-content .cm-t-string").length)`,
+      ),
+    );
+    check("index.php opens with PHP highlighting", ok(phpTokens), phpTokens);
+    await app.shot("06i-php-code");
+    await app.click("Console", "nav a");
+    const phpOut = await app.waitFor("Development Server", 30000, () =>
+      app.evaluate(`document.querySelector("main")?.textContent ?? ""`),
+    );
+    check("console shows PHP's server output", ok(phpOut), phpOut);
+    await app.click("Commands", "[aria-label='Console view'] button, [role=radio], button");
+    await sleep(500);
+    await app.focus("input[aria-label='Run a command']");
+    await app.typeText("composer --version");
+    await app.key("Enter", "Enter", 13);
+    const composerOut = await app.waitFor(
+      /Composer version 2\.11\.2[\s\S]*PHP version 8\.4\.\d+ \(\S*selfhost-full-\S*runtimes[\\/]php[\\/]8\.4\.\d+/,
+      60000,
+      () => app.evaluate(`document.querySelector("main")?.textContent ?? ""`),
+    );
+    check("console's Composer runs on the managed PHP", ok(composerOut), composerOut);
+    await app.shot("06i-php-console");
+    await app.click("Overview", "nav a");
+    await sleep(500);
+    await app.click("Stop", "header button, main button");
+    check("PHP app stops", ok(await app.waitFor(/Stopped/, 30000, app.text)));
     await app.click("hello-app", "aside a");
     await app.waitFor("hello-app", 10000, app.main);
     await app.waitFor("Up for", 30000, app.main);
