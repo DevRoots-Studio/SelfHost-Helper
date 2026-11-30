@@ -38,3 +38,4 @@ export { Skeleton } from "./skeleton";
 export { Switch } from "./switch";
 export { SegmentedControl } from "./toggle-group";
 export { Tooltip, TooltipProvider } from "./tooltip";
+export { Toaster } from "./toaster";
