@@ -422,7 +422,8 @@ function EditorPane({
       ws.edited(path, state);
     }
     v.setState(state);
-    v.focus();
+    // Choosing a tab from the keyboard keeps focus in the tab strip (K2).
+    if (!document.activeElement?.closest("[data-editor-tabs]")) v.focus();
   }, [ws, path, readOnly, loading, hasContent]);
 
   return (
@@ -434,13 +435,43 @@ function EditorPane({
               type="button"
               aria-label="Show files"
               onClick={() => ws.toggleTree()}
-              className="flex w-9 shrink-0 items-center justify-center border-r border-border text-muted-foreground hover:text-foreground"
+              className="flex w-9 shrink-0 items-center justify-center border-r border-border text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             >
               <PanelLeftIcon className="size-4" />
             </button>
           </Tooltip>
         )}
-        <div className="flex min-w-0 flex-1 items-stretch overflow-x-auto">
+        <div
+          role="tablist"
+          aria-label="Open files"
+          data-editor-tabs
+          className="flex min-w-0 flex-1 items-stretch overflow-x-auto"
+          onKeyDown={(event) => {
+            const strip = event.currentTarget;
+            const i = files.findIndex((f) => f.path === active);
+            const target = {
+              ArrowLeft: files[i - 1],
+              ArrowRight: files[i + 1],
+              Home: files[0],
+              End: files.at(-1),
+            }[event.key];
+            const focusTab = (path: string | undefined) =>
+              requestAnimationFrame(() =>
+                strip.querySelector<HTMLElement>(`[data-tab="${CSS.escape(path ?? "")}"]`)?.focus(),
+              );
+            if (target) {
+              event.preventDefault();
+              ws.select(target.path);
+              focusTab(target.path);
+            } else if (event.key === "Delete" && active) {
+              event.preventDefault();
+              onClose(active);
+              requestAnimationFrame(() =>
+                strip.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus(),
+              );
+            }
+          }}
+        >
           {files.map((f) => (
             <div
               key={f.path}
@@ -454,7 +485,11 @@ function EditorPane({
             >
               <button
                 type="button"
-                className="max-w-48 truncate outline-none"
+                role="tab"
+                aria-selected={f.path === active}
+                tabIndex={f.path === active ? 0 : -1}
+                data-tab={f.path}
+                className="max-w-48 truncate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 title={f.path}
                 onClick={() => ws.select(f.path)}
               >
@@ -463,8 +498,9 @@ function EditorPane({
               <button
                 type="button"
                 aria-label={`Close ${nameOf(f.path)}`}
+                tabIndex={-1}
                 onClick={() => onClose(f.path)}
-                className="flex size-5 items-center justify-center rounded hover:bg-accent"
+                className="flex size-5 items-center justify-center rounded outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {f.dirty ? <CircleIcon className="size-2 fill-current group-hover:hidden" /> : null}
                 <XIcon className={cn("size-3.5", f.dirty && "hidden group-hover:block")} />
