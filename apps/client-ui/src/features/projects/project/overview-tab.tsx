@@ -301,15 +301,25 @@ function RecentOutput({ connectionId, serviceId }: { connectionId: string; servi
       {recent.map((line, i) => (
         <div
           key={i}
-          className={cn("whitespace-pre-wrap", line.stream === "stderr" && "text-red-400")}
+          className={cn(
+            "flex gap-2 whitespace-pre-wrap",
+            line.stream === "stderr" && "-mx-3 bg-red-500/8 px-3 text-red-400",
+          )}
         >
-          {hasAnsi(line.text)
-            ? parseAnsi(line.text).segments.map((seg, j) => (
-                <span key={j} style={ansiCss(seg.style)}>
-                  {seg.text}
-                </span>
-              ))
-            : line.text}
+          {/* O1: error output is marked by more than its colour. */}
+          <span aria-hidden="true" className="w-2 shrink-0 text-center select-none">
+            {line.stream === "stderr" ? "!" : ""}
+          </span>
+          {line.stream === "stderr" && <span className="sr-only">error output: </span>}
+          <span className="min-w-0">
+            {hasAnsi(line.text)
+              ? parseAnsi(line.text).segments.map((seg, j) => (
+                  <span key={j} style={ansiCss(seg.style)}>
+                    {seg.text}
+                  </span>
+                ))
+              : line.text}
+          </span>
         </div>
       ))}
     </pre>

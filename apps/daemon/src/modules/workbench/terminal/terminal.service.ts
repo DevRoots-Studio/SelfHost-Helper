@@ -24,6 +24,8 @@ interface Running {
 }
 
 interface ServiceConsole {
+  /** Runtime notes already shown in this console: each is said once, not before every command. */
+  noted?: Set<string>;
   sessions: TerminalSession[];
   lines: TerminalLine[];
 }
@@ -171,9 +173,14 @@ export class TerminalService {
       command: command.length > 200 ? `${command.slice(0, 200)}…` : command,
     });
 
-    const { env, secretValues } = await this.#environment(service, (line) =>
-      this.#push(service.id, session.id, "system", line),
-    );
+    // A runtime note ("Couldn't get Node 20, so…") holds for every command, so it's said once
+    // per console (docs/design/tab-contents, O4). Clearing the console shows it again.
+    const noted = (c.noted ??= new Set());
+    const { env, secretValues } = await this.#environment(service, (line) => {
+      if (noted.has(line)) return;
+      noted.add(line);
+      this.#push(service.id, session.id, "system", line);
+    });
     let child: ChildProcess;
     try {
       child = spawn(command, {
@@ -291,6 +298,7 @@ export class TerminalService {
     const done = new Set(c.sessions.filter((s) => s.state !== "running").map((s) => s.id));
     c.sessions = c.sessions.filter((s) => !done.has(s.id));
     c.lines = c.lines.filter((l) => !done.has(l.sessionId));
+    c.noted?.clear();
     return { cleared: done.size };
   }
 
