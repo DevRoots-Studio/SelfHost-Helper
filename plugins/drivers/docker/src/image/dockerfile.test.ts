@@ -1,7 +1,12 @@
 import type { Plan } from "@selfhost/domain";
 import { describe, expect, it } from "vitest";
 import { parseLogLine, parseSize, parseState, parseStats, statsContainerId } from "../cli/parse.js";
-import { DEFAULT_DOCKERIGNORE, baseImage, generateDockerfile } from "./dockerfile.js";
+import {
+  DEFAULT_DOCKERIGNORE,
+  baseImage,
+  generateDockerfile,
+  DOCKER_COMPOSER_VERSION,
+} from "./dockerfile.js";
 
 const plan = (over: Partial<Plan> = {}): Plan => ({
   detector: "node",
@@ -153,6 +158,27 @@ describe("generateDockerfile", () => {
       "mcr.microsoft.com/dotnet/sdk:9.0.100",
     );
     expect(DEFAULT_DOCKERIGNORE.split("\n")).toContain("**/obj");
+  });
+
+  it("installs packages with Composer in the PHP CLI image", () => {
+    const app = generateDockerfile(
+      plan({
+        detector: "php",
+        runtime: { name: "php", version: "8.4", source: "managed" },
+        packageManager: "composer",
+        install: [{ command: "composer", args: ["install", "--no-interaction"] }],
+        start: { command: "php", args: ["-S", "${HOST}:${PORT}", "-t", "public"] },
+      }),
+    );
+    const lines = app.dockerfile.split("\n");
+    expect(lines).toContain("FROM docker.io/library/php:8.4-cli");
+    // Composer at the version the native runtime pins, with what it needs to fetch packages.
+    expect(lines).toContain(
+      `COPY --from=docker.io/library/composer:${DOCKER_COMPOSER_VERSION} /usr/bin/composer /usr/local/bin/composer`,
+    );
+    expect(app.dockerfile).toContain("apt-get install -y --no-install-recommends git unzip");
+    expect(lines).toContain('RUN ["composer","install","--no-interaction"]');
+    expect(lines.filter(Boolean).at(-1)).toBe('CMD ["php","-S","0.0.0.0:8000","-t","public"]');
   });
 
   it("installs gems with Bundler in the full Ruby image", () => {
