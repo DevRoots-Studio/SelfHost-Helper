@@ -346,12 +346,16 @@ export class GitService {
 
   async #find(root: string): Promise<Repo | undefined> {
     const result = await this.git
-      .run(root, ["rev-parse", "--show-toplevel", "--absolute-git-dir"], { allowFailure: true })
+      .run(root, ["rev-parse", "--show-toplevel", "--absolute-git-dir", "--show-prefix"], {
+        allowFailure: true,
+      })
       .catch(() => undefined);
     if (!result || result.code !== 0) return undefined;
-    const [top, gitDir] = result.stdout.trim().split(/\r?\n/);
+    // Git says where the app sits in the repository itself: comparing paths would trip over
+    // Windows' short names (RUNNER~1) and symlinked folders.
+    const [top, gitDir, prefix = ""] = result.stdout.replace(/\r?\n$/, "").split(/\r?\n/);
     if (!top || !gitDir) return undefined;
-    const appPath = path.relative(path.resolve(top), root).split(path.sep).join("/");
+    const appPath = prefix.trim().replace(/\/+$/, "");
     return { top: path.resolve(top), gitDir: path.resolve(gitDir), appPath };
   }
 
