@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Unsaved work</title>
+    <script src="../../app-tabs/examples/theme.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+  </head>
+  <body>
+    <main class="mx-auto flex max-w-5xl flex-col gap-12 px-6 py-8">
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-sm font-semibold">
+            Closing a changed file asks, by name, and offers Save (W1)
+          </h2>
+          <p class="max-w-prose text-sm text-muted-foreground">
+            Today the browser's own confirm asks "Close server.js without saving?" with OK and
+            Cancel. With the rule: Save, Don't save, Cancel. Edit the text, then close the tab.
+          </p>
+        </div>
+        <div class="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
+          <figure class="flex flex-col gap-2">
+            <figcaption class="text-xs font-medium text-destructive-foreground">Today</figcaption>
+            <div
+              class="flex flex-col gap-4 rounded-lg border border-border bg-card p-4 text-sm shadow-sm"
+            >
+              <p>Close server.js without saving?</p>
+              <div class="flex justify-end gap-2">
+                <span class="rounded-md border border-input px-3 py-1">Cancel</span>
+                <span
+                  class="rounded-md border border-primary bg-primary px-3 py-1 text-primary-foreground"
+                  >OK</span
+                >
+              </div>
+            </div>
+          </figure>
+          <figure class="flex flex-col gap-2">
+            <figcaption class="text-xs font-medium text-success-foreground">
+              The rule (try it)
+            </figcaption>
+            <div class="flex flex-col overflow-hidden rounded-lg border border-border bg-card">
+              <div class="flex h-9 items-stretch border-b border-border text-[13px]">
+                <div id="tab" class="flex items-center gap-1 border-e border-border ps-3 pe-1.5">
+                  <span>server.js</span>
+                  <button
+                    type="button"
+                    id="close"
+                    aria-label="Close server.js"
+                    class="grid size-5 place-items-center rounded text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span
+                      id="dot"
+                      aria-hidden="true"
+                      hidden
+                      class="size-2 rounded-full bg-current"
+                    ></span
+                    ><span id="x" aria-hidden="true">×</span>
+                  </button>
+                </div>
+              </div>
+              <div
+                id="banner"
+                hidden
+                role="status"
+                class="flex flex-wrap items-center gap-2 border-b border-warning/30 bg-warning/8 px-3 py-2 text-sm"
+              >
+                <span class="flex-1">server.js changed on disk. Your edits are kept.</span>
+                <button
+                  type="button"
+                  class="h-7 rounded-md border border-input bg-popover px-2.5 text-xs font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                  data-banner="keep"
+                >
+                  Keep my version
+                </button>
+                <button
+                  type="button"
+                  class="h-7 rounded-md px-2.5 text-xs font-medium text-destructive-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                  data-banner="theirs"
+                >
+                  Load theirs (drops your changes)
+                </button>
+              </div>
+              <label class="sr-only" for="editor">server.js</label>
+              <textarea
+                id="editor"
+                rows="5"
+                class="resize-none bg-transparent p-3 font-mono text-[13px] outline-none"
+                spellcheck="false"
+              >
+require("http").createServer((q, s) => s.end("hello")).listen(process.env.PORT);</textarea>
+              <div
+                class="flex items-center justify-between border-t border-border px-3 py-1.5 text-xs text-muted-foreground"
+              >
+                <button
+                  type="button"
+                  id="disk"
+                  class="rounded-sm underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Simulate: someone changes it on disk
+                </button>
+                <span id="state" role="status">Saved</span>
+              </div>
+            </div>
+          </figure>
+        </div>
+      </section>
+    </main>
+
+    <dialog
+      id="ask"
+      aria-labelledby="ask-title"
+      aria-describedby="ask-body"
+      class="m-auto w-[min(26rem,calc(100%-2rem))] rounded-xl border border-border bg-popover p-5 text-foreground shadow-xl backdrop:bg-black/40"
+    >
+      <h2 id="ask-title" class="text-base font-semibold">Save changes to server.js?</h2>
+      <p id="ask-body" class="mt-1 text-sm text-muted-foreground">
+        Your changes are lost if you don't save them.
+      </p>
+      <form method="dialog" class="mt-5 flex justify-end gap-2">
+        <button
+          value="cancel"
+          class="h-8 rounded-lg px-3 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Cancel
+        </button>
+        <button
+          value="discard"
+          class="h-8 rounded-lg border border-input px-3 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Don't save
+        </button>
+        <button
+          value="save"
+          autofocus
+          class="h-8 rounded-lg border border-primary bg-primary px-3 text-sm font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+        >
+          Save
+        </button>
+      </form>
+    </dialog>
+
+    <script>
+      examplePage({ title: "Unsaved work", rules: "W1 W2", home: "Tab contents examples" });
+      const editor = document.getElementById("editor");
+      const close = document.getElementById("close");
+      const state = document.getElementById("state");
+      const ask = document.getElementById("ask");
+      const banner = document.getElementById("banner");
+      let saved = editor.value;
+      const sync = () => {
+        const dirty = editor.value !== saved;
+        document.getElementById("dot").hidden = !dirty;
+        document.getElementById("x").hidden = dirty;
+        close.setAttribute("aria-label", dirty ? "Close server.js, unsaved" : "Close server.js");
+        state.textContent = dirty ? "Unsaved" : "Saved";
+        state.className = dirty ? "text-warning-foreground" : "";
+      };
+      editor.addEventListener("input", sync);
+      close.addEventListener("click", () => {
+        if (editor.value === saved) return (state.textContent = "Closed (nothing to save)");
+        ask.returnValue = "";
+        ask.showModal();
+      });
+      ask.addEventListener("close", () => {
+        if (ask.returnValue === "save") saved = editor.value;
+        if (ask.returnValue === "discard") editor.value = saved;
+        sync();
+        if (ask.returnValue && ask.returnValue !== "cancel")
+          state.textContent +=
+            ask.returnValue === "save" ? " · Saved and closed" : " · Closed without saving";
+        close.focus();
+      });
+      document.getElementById("disk").addEventListener("click", () => {
+        if (editor.value === saved) {
+          saved = editor.value = editor.value.replace("hello", "hello from disk");
+          sync();
+          state.textContent = "Saved · Loaded the newer copy";
+        } else banner.hidden = false;
+      });
+      banner.addEventListener("click", (e) => {
+        const what = e.target.dataset?.banner;
+        if (!what) return;
+        if (what === "theirs") saved = editor.value = saved.replace("hello", "hello from disk");
+        banner.hidden = true;
+        sync();
+        editor.focus();
+      });
+      sync();
+    </script>
+  </body>
+</html>
