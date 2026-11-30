@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Suspense, useState } from "react";
-import { Modal, ModalClose, ModalTitle, Skeleton } from "../../../components/ui";
+import { Modal, ModalClose, ModalTitle, Skeleton, UnsavedDialog } from "../../../components/ui";
 import { cn } from "../../../lib/cn";
 import { useRemote } from "../../../lib/state/remote";
 import { useMe } from "../../workspace/use-me";
@@ -19,8 +19,11 @@ import { projectAtom } from "../atoms";
 import {
   appSettingsAtom,
   closeAppSettings,
+  holdUnsaved,
   openAppSettings,
+  unsavedWork,
   type AppSettingsSection,
+  type UnsavedWork,
 } from "./app-settings-state";
 import { EnvSection, GeneralSection, RemoveSection, RunningSection } from "./sections";
 
@@ -65,23 +68,62 @@ const SECTIONS: readonly {
 /** One app's settings as a pop-up (opened from the sidebar menu or the app page). */
 export function AppSettingsDialog({ connectionId }: { connectionId: string }) {
   const { projectId } = useAtomValue(appSettingsAtom);
+  // W1: leaving with unsaved variables asks first; `leaving` is where to go after.
+  const [leaving, setLeaving] = useState<{ go(): void; work: UnsavedWork } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const guard = (go: () => void) => {
+    const work = unsavedWork();
+    if (work) setLeaving({ go, work });
+    else go();
+  };
+  const leave = (go: () => void) => {
+    holdUnsaved(null);
+    setLeaving(null);
+    go();
+  };
   return (
-    <Modal
-      open={projectId !== null}
-      onOpenChange={(open) => !open && closeAppSettings()}
-      label="App settings"
-      className="h-[min(40rem,calc(100vh-5rem))] max-w-4xl"
-    >
-      {projectId !== null && (
-        <Suspense fallback={<Skeleton className="m-6 h-40" />}>
-          <Body connectionId={connectionId} projectId={projectId} />
-        </Suspense>
-      )}
-    </Modal>
+    <>
+      <UnsavedDialog
+        open={leaving !== null}
+        name={leaving?.work.name ?? null}
+        pending={saving}
+        onCancel={() => setLeaving(null)}
+        onDiscard={() => leaving && leave(leaving.go)}
+        onSave={() => {
+          if (!leaving) return;
+          setSaving(true);
+          void leaving.work.save().then((ok) => {
+            setSaving(false);
+            if (ok) leave(leaving.go);
+            else setLeaving(null);
+          });
+        }}
+      />
+      <Modal
+        open={projectId !== null}
+        onOpenChange={(open) => !open && guard(closeAppSettings)}
+        label="App settings"
+        className="h-[min(40rem,calc(100vh-5rem))] max-w-4xl"
+      >
+        {projectId !== null && (
+          <Suspense fallback={<Skeleton className="m-6 h-40" />}>
+            <Body connectionId={connectionId} projectId={projectId} guard={guard} />
+          </Suspense>
+        )}
+      </Modal>
+    </>
   );
 }
 
-function Body({ connectionId, projectId }: { connectionId: string; projectId: string }) {
+function Body({
+  connectionId,
+  projectId,
+  guard,
+}: {
+  connectionId: string;
+  projectId: string;
+  guard(go: () => void): void;
+}) {
   const project = useRemote(projectAtom(`${connectionId}:${projectId}`));
   const { section } = useAtomValue(appSettingsAtom);
   const { can } = useMe(connectionId);
@@ -118,7 +160,8 @@ function Body({ connectionId, projectId }: { connectionId: string; projectId: st
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && shown[0]) {
-                openAppSettings(projectId, shown[0].id);
+                const id = shown[0].id;
+                guard(() => openAppSettings(projectId, id));
                 setQuery("");
               }
               if (e.key === "Escape" && query) {
@@ -151,7 +194,7 @@ function Body({ connectionId, projectId }: { connectionId: string; projectId: st
               type="button"
               aria-current={id === current.id ? "page" : undefined}
               onClick={() => {
-                openAppSettings(projectId, id);
+                if (id !== current.id) guard(() => openAppSettings(projectId, id));
                 setQuery("");
               }}
               className={cn(
