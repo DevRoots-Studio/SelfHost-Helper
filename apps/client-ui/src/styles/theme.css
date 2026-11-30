@@ -5,6 +5,8 @@
  * Components only use the semantic names below, never raw palette colours.
  */
 @custom-variant dark (&:is(.dark, .dark *));
+/* Windows under 30rem tall: 560 px at 200% zoom is 280 CSS px (docs/design/app-tabs, F4). */
+@custom-variant short (@media (max-height: 30rem));
 
 @theme {
   /* Overridden at runtime by Settings → Appearance (lib/theme/typography.ts). */
