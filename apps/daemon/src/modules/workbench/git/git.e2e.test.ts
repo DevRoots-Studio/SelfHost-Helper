@@ -41,7 +41,8 @@ const git = (cwd: string, ...args: string[]) =>
     stdio: ["ignore", "pipe", "pipe"],
   });
 
-describe("git (end to end)", () => {
+// Git on Windows takes a second or more per command, and some tests run dozens.
+describe("git (end to end)", { timeout: 120_000 }, () => {
   let daemon: TestDaemon;
   let owner: SessionOutput;
   let developer: SessionOutput;
