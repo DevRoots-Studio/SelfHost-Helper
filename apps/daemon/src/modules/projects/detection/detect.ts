@@ -5,6 +5,7 @@ import { goDetector } from "@selfhost/detector-go";
 import { dotnetDetector } from "@selfhost/detector-dotnet";
 import { javaDetector } from "@selfhost/detector-java";
 import { nodeDetector } from "@selfhost/detector-node";
+import { phpDetector } from "@selfhost/detector-php";
 import { pythonDetector } from "@selfhost/detector-python";
 import { rubyDetector } from "@selfhost/detector-ruby";
 import { staticDetector } from "@selfhost/detector-static";
@@ -19,6 +20,7 @@ export const DETECTORS: readonly Detector[] = [
   javaDetector,
   dotnetDetector,
   rubyDetector,
+  phpDetector,
   staticDetector,
 ];
 
