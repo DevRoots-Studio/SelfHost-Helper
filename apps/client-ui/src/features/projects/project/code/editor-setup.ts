@@ -21,6 +21,7 @@ import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { markdown } from "@codemirror/lang-markdown";
 import { php } from "@codemirror/lang-php";
+import { rust } from "@codemirror/lang-rust";
 import { python } from "@codemirror/lang-python";
 import { xml } from "@codemirror/lang-xml";
 import { yaml } from "@codemirror/lang-yaml";
@@ -35,6 +36,7 @@ import {
 } from "@codemirror/language";
 import { csharp } from "@codemirror/legacy-modes/mode/clike";
 import { ruby } from "@codemirror/legacy-modes/mode/ruby";
+import { toml } from "@codemirror/legacy-modes/mode/toml";
 import {
   gotoLine,
   highlightSelectionMatches,
@@ -57,9 +59,10 @@ import {
 import { tags as t } from "@lezer/highlight";
 import { completionExtensions } from "./completions";
 
-/** C# and Ruby have no Lezer grammar: CodeMirror's stream modes, made once. */
+/** C#, Ruby and TOML have no Lezer grammar: CodeMirror's stream modes, made once. */
 const csharpLanguage = StreamLanguage.define(csharp);
 const rubyLanguage = StreamLanguage.define(ruby);
+const tomlLanguage = StreamLanguage.define(toml);
 
 /** The language support for a file, by its extension (or its name: Gemfile, Rakefile). */
 export function languageFor(path: string): Extension | null {
@@ -98,6 +101,8 @@ export function languageFor(path: string): Extension | null {
     case "php":
     case "phtml":
       return php();
+    case "rs":
+      return rust();
     case "py":
       return python();
     case "go":
@@ -125,6 +130,9 @@ export function languageFor(path: string): Extension | null {
     case "xaml":
     case "svg":
       return xml();
+    // Cargo.toml, pyproject.toml, rust-toolchain.toml …
+    case "toml":
+      return tomlLanguage;
     case "yml":
     case "yaml":
       return yaml();
