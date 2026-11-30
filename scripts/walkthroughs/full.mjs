@@ -2,7 +2,7 @@
 // set up, add and run an app, console, code, stop/start, every settings page, quit and reopen,
 // the "Start the engine" button, and (when `docker` works here) running the app in Docker.
 // node scripts/walkthroughs/full.mjs <repo> <shots dir>
-// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 to skip those parts.
+// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 / SKIP_RUBY=1 to skip those parts.
 // Besides the screenshots it records GIFs of the flows (needs ImageMagick's `magick`).
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -197,6 +197,33 @@ fs.writeFileSync(
     'app.MapGet("/", () => $"hello from asp.net core on .NET {Environment.Version.Major}");',
     "",
     "app.Run();",
+    "",
+  ].join("\n"),
+);
+
+// A Sinatra app on Puma (a gem with a C extension, built with this computer's compiler).
+const rubyDir = path.join(tmp, "guestbook");
+fs.mkdirSync(rubyDir, { recursive: true });
+fs.writeFileSync(
+  path.join(rubyDir, "Gemfile"),
+  [
+    'source "https://rubygems.org"',
+    "",
+    'gem "sinatra", "4.1.1"',
+    'gem "rackup", "2.2.1"',
+    'gem "puma", "6.4.3"',
+    "",
+  ].join("\n"),
+);
+fs.writeFileSync(
+  path.join(rubyDir, "app.rb"),
+  [
+    'require "sinatra"',
+    "",
+    "# A tiny guestbook.",
+    'get "/" do',
+    '  "hello from sinatra on ruby #{RUBY_VERSION[0, 3]}"',
+    "end",
     "",
   ].join("\n"),
 );
@@ -1094,6 +1121,89 @@ try {
     );
     await app.closeDialog();
     await app.click("Overview", "nav a");
+    await app.waitFor("Up for", 30000, app.main);
+  }
+
+  // 6h. A Sinatra app: detected from its Gemfile, gems installed with a managed Ruby (recorded).
+  if (!process.env.SKIP_RUBY) {
+    const stopRuby = await app.record("06h-ruby-app");
+    let opened = await app.click("New app");
+    if (opened !== "ok") {
+      await app.evaluate(
+        `(() => { const t = document.querySelector("aside [aria-label=Add]"); for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) t.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerType: "mouse" })); })()`,
+      );
+      await sleep(300);
+      opened = await app.click("New app", "[role=menuitem]");
+    }
+    await app.waitFor("Where's your app?");
+    await sleep(600);
+    await app.fillLabel("path", rubyDir);
+    await sleep(600);
+    await app.click("Look", "button[type=submit]");
+    const rubyDetected = await app.waitFor("Looks right", 20000);
+    check(
+      "Ruby app detected as Sinatra on Ruby 3.4",
+      ok(rubyDetected) && rubyDetected.includes("Sinatra app") && rubyDetected.includes("Ruby 3.4"),
+      rubyDetected,
+    );
+    await app.shot("06h-ruby-detected");
+    await sleep(1500);
+    await app.click("Looks right");
+    await app.waitFor("Make it yours");
+    await sleep(800);
+    await app.click("Launch", "button[type=submit]");
+    const rubyLaunched = await app.waitFor("It keeps running", 600000);
+    check("Ruby app launched (Ruby downloaded, gems installed)", ok(rubyLaunched), rubyLaunched);
+    await app.click("Open app");
+    const rubyOverview = await app.waitFor("Up for", 60000, app.main);
+    check("Ruby app overview shows it running", ok(rubyOverview), rubyOverview);
+    const rubyPort = appPort(rubyOverview);
+    let rubyBody = "";
+    for (let i = 0; i < 60 && !rubyBody.startsWith("hello"); i++) {
+      rubyBody = rubyPort ? await httpGet(`http://127.0.0.1:${rubyPort}/`) : "no port shown";
+      if (!rubyBody.startsWith("hello")) await sleep(500);
+    }
+    check("Sinatra answers over HTTP", rubyBody === "hello from sinatra on ruby 3.4", rubyBody);
+    check(
+      "gems are in the app's vendor/bundle, Puma's C extension built",
+      fs.existsSync(path.join(rubyDir, "vendor", "bundle", "ruby", "3.4.0", "gems", "puma-6.4.3")),
+    );
+    await sleep(1500);
+    await stopRuby();
+    await app.shot("06h-ruby-overview");
+    await app.click("Code", "nav a");
+    await app.waitFor("app.rb", 15000, app.main);
+    await app.click("app.rb", "[role=treeitem]");
+    const rubyTokens = await app.waitFor(/^[1-9]/, 15000, () =>
+      app.evaluate(
+        `String(document.querySelectorAll(".cm-content .cm-t-keyword, .cm-content .cm-t-string").length)`,
+      ),
+    );
+    check("app.rb opens with Ruby highlighting", ok(rubyTokens), rubyTokens);
+    await app.shot("06h-ruby-code");
+    await app.click("Console", "nav a");
+    const rubyOut = await app.waitFor(/Listening on|has taken the stage/, 30000, () =>
+      app.evaluate(`document.querySelector("main")?.textContent ?? ""`),
+    );
+    check("console shows Puma's output", ok(rubyOut), rubyOut);
+    await app.click("Commands", "[aria-label='Console view'] button, [role=radio], button");
+    await sleep(500);
+    await app.focus("input[aria-label='Run a command']");
+    await app.typeText("gem env");
+    await app.key("Enter", "Enter", 13);
+    const gemEnv = await app.waitFor(
+      /RUBY EXECUTABLE:\s*\S*selfhost-full-\S*runtimes[\\/]ruby[\\/]3\.4\.\d+/,
+      60000,
+      () => app.evaluate(`document.querySelector("main")?.textContent ?? ""`),
+    );
+    check("console's Ruby is the managed one", ok(gemEnv), gemEnv);
+    await app.shot("06h-ruby-console");
+    await app.click("Overview", "nav a");
+    await sleep(500);
+    await app.click("Stop", "header button, main button");
+    check("Ruby app stops", ok(await app.waitFor(/Stopped/, 30000, app.text)));
+    await app.click("hello-app", "aside a");
+    await app.waitFor("hello-app", 10000, app.main);
     await app.waitFor("Up for", 30000, app.main);
   }
 
