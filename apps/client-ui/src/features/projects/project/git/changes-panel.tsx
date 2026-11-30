@@ -7,7 +7,7 @@ import {
   TriangleAlertIcon,
   Undo2Icon,
 } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Alert,
   Button,
@@ -19,6 +19,7 @@ import {
 } from "../../../../components/ui";
 import { daemon } from "../../../../lib/broker/atoms";
 import { cn } from "../../../../lib/cn";
+import { count } from "../../../../lib/count";
 import { refresh } from "../../../../lib/state/registry";
 import { useAction } from "../../../../lib/state/use-action";
 import { gitBranchesAtom, gitLogAtom, gitStatusAtom } from "./git-atoms";
@@ -53,6 +54,7 @@ export function ChangesPanel({
   write,
   selection,
   onSelect,
+  className,
 }: {
   connectionId: string;
   service: Service;
@@ -60,24 +62,47 @@ export function ChangesPanel({
   write: boolean;
   selection: Selection | null;
   onSelect(selection: Selection): void;
+  className?: string;
 }) {
   const id = service.id;
   const conflicts = status.files.filter((f) => f.conflicted);
   const staged = status.files.filter((f) => f.staged && !f.conflicted);
   const unstaged = status.files.filter((f) => f.unstaged && !f.conflicted);
   const [discarding, setDiscarding] = useState<string[] | null>(null);
+  // I3: every action ends by saying what happened, in a region that's on the page first.
+  const [said, setSaid] = useState("");
 
   const call = useAction(
-    async (fn: (git: Awaited<ReturnType<typeof daemon>>["git"]) => Promise<unknown>) => {
+    async (
+      fn: (git: Awaited<ReturnType<typeof daemon>>["git"]) => Promise<unknown>,
+      done: string,
+    ) => {
+      setSaid("");
       await fn((await daemon(connectionId)).git);
       refreshGit(connectionId, id);
+      setSaid(done);
     },
   );
-  const stage = (paths: string[]) => void call.run((g) => g.stage({ id, paths }));
-  const unstage = (paths: string[]) => void call.run((g) => g.unstage({ id, paths }));
+  useEffect(() => {
+    if (!said) return;
+    const timer = setTimeout(() => setSaid(""), 6000);
+    return () => clearTimeout(timer);
+  }, [said]);
+  const what = (paths: string[], all: number) =>
+    paths.length === 1 ? baseName(paths[0]!) : count(paths.length || all, "file", "files");
+  const stage = (paths: string[]) =>
+    void call.run((g) => g.stage({ id, paths }), `Staged ${what(paths, unstaged.length)}`);
+  const unstage = (paths: string[]) =>
+    void call.run((g) => g.unstage({ id, paths }), `Unstaged ${what(paths, staged.length)}`);
 
   return (
-    <aside className="flex w-80 shrink-0 flex-col border-r border-border bg-sidebar/60 xl:w-96">
+    <aside
+      data-changes
+      className={cn(
+        "flex w-80 shrink-0 flex-col border-r border-border bg-sidebar/60 xl:w-96 @max-[40rem]:w-full @max-[40rem]:border-r-0",
+        className,
+      )}
+    >
       {write && (
         <CommitBox
           connectionId={connectionId}
@@ -92,6 +117,9 @@ export function ChangesPanel({
           {call.error}
         </Alert>
       )}
+      <p role="status" className="sr-only">
+        {said}
+      </p>
       <div className="min-h-0 flex-1 overflow-y-auto pb-4">
         {conflicts.length > 0 && (
           <Section title="Conflicts" count={conflicts.length} tone="text-destructive-foreground">
@@ -102,6 +130,7 @@ export function ChangesPanel({
                 change={null}
                 selected={selection?.path === f.path && !selection.staged}
                 onSelect={() => onSelect({ path: f.path, staged: false })}
+                onPrimary={write ? () => stage([f.path]) : undefined}
                 actions={
                   write && (
                     <RowAction label="Mark as fixed (stage)" onClick={() => stage([f.path])}>
@@ -133,6 +162,7 @@ export function ChangesPanel({
               change={f.staged}
               selected={selection?.path === f.path && selection.staged}
               onSelect={() => onSelect({ path: f.path, staged: true })}
+              onPrimary={write ? () => unstage([f.path]) : undefined}
               actions={
                 write && (
                   <RowAction label="Unstage" onClick={() => unstage([f.path])}>
@@ -173,6 +203,8 @@ export function ChangesPanel({
               change={f.unstaged}
               selected={selection?.path === f.path && !selection.staged}
               onSelect={() => onSelect({ path: f.path, staged: false })}
+              onPrimary={write ? () => stage([f.path]) : undefined}
+              onDiscard={write ? () => setDiscarding([f.path]) : undefined}
               actions={
                 write && (
                   <>
@@ -201,14 +233,19 @@ export function ChangesPanel({
         title={
           discarding?.length === 1
             ? `Discard changes to ${baseName(discarding[0]!)}?`
-            : `Discard ${discarding?.length ?? 0} changes?`
+            : `Discard ${count(discarding?.length ?? 0, "change", "changes")}?`
         }
         description="The files go back to how they were in the last commit, and new files are deleted. This can't be undone."
         confirmLabel="Discard"
         pending={call.pending}
         onConfirm={() => {
           const paths = discarding ?? [];
-          void call.run((g) => g.discard({ id, paths })).then(() => setDiscarding(null));
+          void call
+            .run(
+              (g) => g.discard({ id, paths }),
+              `Discarded changes to ${what(paths, paths.length)}`,
+            )
+            .then(() => setDiscarding(null));
         }}
       />
     </aside>
@@ -230,23 +267,43 @@ function CommitBox({
 }) {
   const [message, setMessage] = useState("");
   const [editingIdentity, setEditingIdentity] = useState(false);
+  // I2: the button stays enabled; what's missing is said beside the message, on submit.
+  const [missing, setMissing] = useState<string | null>(null);
+  const [said, setSaid] = useState("");
+  const box = useRef<HTMLTextAreaElement>(null);
   const id = service.id;
   const all = stagedCount === 0 && changedCount > 0;
   const commit = useAction(async () => {
     const git = (await daemon(connectionId)).git;
     if (all) await git.stage({ id, paths: [] });
-    await git.commit({ id, message });
+    const { commit: made } = await git.commit({ id, message });
     setMessage("");
     refreshGit(connectionId, id);
+    setSaid(`Committed ${made.short}: ${made.subject}`);
   });
+  useEffect(() => {
+    if (!said) return;
+    const timer = setTimeout(() => setSaid(""), 6000);
+    return () => clearTimeout(timer);
+  }, [said]);
   const blocked = status.operation === "merge" && status.files.some((f) => f.conflicted);
-  const canCommit =
-    message.trim().length > 0 &&
-    (stagedCount > 0 || all || status.operation === "merge") &&
-    !blocked;
+  const reason = blocked
+    ? "Fix the conflicts and stage them first."
+    : !message.trim()
+      ? "Write a commit message."
+      : stagedCount === 0 && !all && status.operation !== "merge"
+        ? "There's nothing to commit yet. Change a file first."
+        : null;
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
-    if (canCommit && !commit.pending) void commit.run();
+    if (commit.pending) return;
+    setMissing(reason);
+    setSaid("");
+    if (reason) {
+      box.current?.focus();
+      return;
+    }
+    void commit.run();
   };
   const needsIdentity = !status.identity || editingIdentity;
 
@@ -262,22 +319,31 @@ function CommitBox({
       ) : (
         <form onSubmit={submit} className="flex flex-col gap-2">
           <textarea
+            ref={box}
             aria-label="Commit message"
+            aria-invalid={missing ? true : undefined}
+            aria-describedby="commit-missing"
             value={message}
-            onChange={(e) => setMessage(e.target.value)}
+            onChange={(e) => {
+              setMessage(e.target.value);
+              setMissing(null);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) submit();
             }}
             rows={3}
             placeholder={status.head ? "What did you change?" : "First commit"}
-            className="min-h-16 w-full resize-y rounded-[var(--control-radius)] border border-input bg-background px-2.5 py-2 text-sm shadow-xs/5 outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/24 dark:bg-input/32"
+            className="min-h-16 w-full resize-y rounded-[var(--control-radius)] border border-input bg-background px-2.5 py-2 text-sm shadow-xs/5 outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/24 aria-invalid:border-destructive dark:bg-input/32"
           />
-          <Button type="submit" disabled={!canCommit || commit.pending} className="w-full">
+          <p id="commit-missing" className="text-xs text-destructive-foreground empty:hidden">
+            {missing}
+          </p>
+          <Button type="submit" disabled={commit.pending} className="w-full">
             <CheckIcon />
             {commit.pending
               ? "Committing…"
               : all
-                ? `Commit all ${changedCount} ${changedCount === 1 ? "change" : "changes"}`
+                ? `Commit all ${count(changedCount, "change", "changes")}`
                 : `Commit${stagedCount ? ` ${stagedCount} staged` : ""}`}
             <Kbd className="ms-auto hidden opacity-70 sm:inline-flex">Ctrl ↵</Kbd>
           </Button>
@@ -294,7 +360,14 @@ function CommitBox({
               Change
             </button>
           </div>
-          {commit.error && <p className="text-sm text-destructive-foreground">{commit.error}</p>}
+          {commit.error && (
+            <Alert tone="error" className="whitespace-pre-wrap">
+              {commit.error}
+            </Alert>
+          )}
+          <p role="status" className="text-xs text-success-foreground empty:hidden">
+            {said}
+          </p>
         </form>
       )}
     </div>
@@ -314,6 +387,9 @@ function IdentityForm({
 }) {
   const [name, setName] = useState(status.identity?.name ?? "");
   const [email, setEmail] = useState(status.identity?.email ?? "");
+  const [missing, setMissing] = useState<"name" | "email" | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
   const save = useAction(async () => {
     await (await daemon(connectionId)).git.setIdentity({ id: serviceId, name, email });
     refreshGit(connectionId, serviceId);
@@ -324,18 +400,28 @@ function IdentityForm({
       className="flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        void save.run();
+        const gap = !name.trim() ? "name" : !email.includes("@") ? "email" : null;
+        setMissing(gap);
+        if (gap === "name") nameRef.current?.focus();
+        else if (gap === "email") emailRef.current?.focus();
+        else if (!save.pending) void save.run();
       }}
     >
       <p className="text-sm font-medium">Who's committing?</p>
       <p className="text-xs text-muted-foreground">
         Git puts a name and email on every commit. They're saved for this repository only.
       </p>
-      <Field label="Name">
-        <Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
-      </Field>
-      <Field label="Email">
+      <Field label="Name" error={missing === "name" ? "Enter your name." : undefined}>
         <Input
+          ref={nameRef}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          autoComplete="name"
+        />
+      </Field>
+      <Field label="Email" error={missing === "email" ? "Enter an email with an @." : undefined}>
+        <Input
+          ref={emailRef}
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -343,11 +429,7 @@ function IdentityForm({
         />
       </Field>
       <div className="flex gap-2">
-        <Button
-          type="submit"
-          size="sm"
-          disabled={!name.trim() || !email.includes("@") || save.pending}
-        >
+        <Button type="submit" size="sm" disabled={save.pending}>
           Save
         </Button>
         {status.identity && (
@@ -409,12 +491,18 @@ function FileRow({
   change,
   selected,
   onSelect,
+  onPrimary,
+  onDiscard,
   actions,
 }: {
   file: GitFile;
   change: GitChange | null;
   selected: boolean;
   onSelect(): void;
+  /** Space: stage or unstage (L2's keyboard path). */
+  onPrimary?: () => void;
+  /** Delete: discard, through the confirm dialog. */
+  onDiscard?: () => void;
   actions?: ReactNode;
 }) {
   const name = baseName(file.path);
@@ -422,39 +510,54 @@ function FileRow({
   const mark = change
     ? LETTER[change]
     : { letter: "!", tone: "text-destructive-foreground", label: "Conflict" };
+  // L1: the row is one button; its actions are siblings in the same <li>, after it.
   return (
-    <li>
-      <div
-        role="button"
-        tabIndex={0}
+    <li
+      className={cn(
+        "group flex h-7 items-center rounded-md pe-1 hover:bg-accent/70",
+        selected && "bg-accent text-accent-foreground",
+      )}
+    >
+      <button
+        type="button"
+        data-change-row
         aria-current={selected || undefined}
         onClick={onSelect}
         onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
+          if (e.key === " " && onPrimary) {
             e.preventDefault();
-            onSelect();
+            onPrimary();
+          } else if ((e.key === "Delete" || e.key === "Backspace") && onDiscard) {
+            e.preventDefault();
+            onDiscard();
           }
         }}
-        className={cn(
-          "group flex h-7 cursor-pointer items-center gap-2 rounded-md ps-2.5 pe-1 text-sm outline-none hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring",
-          selected && "bg-accent text-accent-foreground",
-        )}
+        className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-2.5 pe-1 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         title={file.from ? `${file.from} → ${file.path}` : file.path}
       >
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
           <span className="truncate">{name}</span>
           {dir && <span className="truncate text-xs text-muted-foreground">{dir}</span>}
         </span>
-        <span className="flex shrink-0 items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-aria-[current]:opacity-100">
-          {actions}
-        </span>
+        {/* L3: the letter stays, and its word is read. */}
         <span
-          aria-label={mark.label}
+          aria-hidden="true"
           className={cn("w-4 shrink-0 text-center font-mono text-xs font-semibold", mark.tone)}
         >
           {mark.letter}
         </span>
-      </div>
+        <span className="sr-only">, {mark.label}</span>
+      </button>
+      {/* L2: actions are always there, quieter on rows that aren't selected. */}
+      <span
+        className={cn(
+          "flex shrink-0 items-center",
+          !selected &&
+            "[&_button]:text-muted-foreground/60 group-hover:[&_button]:text-muted-foreground",
+        )}
+      >
+        {actions}
+      </span>
     </li>
   );
 }

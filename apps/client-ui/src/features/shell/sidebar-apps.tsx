@@ -207,7 +207,7 @@ function SidebarGroup({
         >
           <ChevronRightIcon
             className={cn(
-              "size-3.5 shrink-0 transition-transform",
+              "size-3.5 shrink-0 transition-transform duration-150 ease-out",
               !group.collapsed && "rotate-90",
             )}
           />

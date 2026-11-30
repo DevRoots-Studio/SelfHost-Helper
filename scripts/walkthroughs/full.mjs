@@ -2,7 +2,7 @@
 // set up, add and run an app, console, code, stop/start, every settings page, quit and reopen,
 // the "Start the engine" button, and (when `docker` works here) running the app in Docker.
 // node scripts/walkthroughs/full.mjs <repo> <shots dir>
-// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 / SKIP_RUBY=1 / SKIP_PHP=1 / SKIP_RUST=1 to skip those parts.
+// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 / SKIP_RUBY=1 / SKIP_PHP=1 / SKIP_RUST=1 / SKIP_MOTION=1 to skip those parts.
 // Besides the screenshots it records GIFs of the flows (needs ImageMagick's `magick`).
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -573,6 +573,7 @@ async function openApp(name, extraEnv = {}) {
     closeDialog,
     shot,
     record,
+    send,
     errors,
     quit,
   };
@@ -1460,6 +1461,144 @@ try {
     await app.click("hello-app", "aside a");
     await app.waitFor("hello-app", 10000, app.main);
     await app.waitFor("Up for", 30000, app.main);
+  }
+
+  // 6m. Motion (plans/animations): what animates and how, then a slow-motion recording.
+  if (!process.env.SKIP_MOTION) {
+    const CTRL = 2;
+    const style = (sel, props) =>
+      app.evaluate(
+        `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return "missing"; const cs = getComputedStyle(el); return ${JSON.stringify(props)}.map((p) => p.startsWith("--") ? cs.getPropertyValue(p).trim() : cs[p]).join(" | "); })()`,
+      );
+    /** A real mouse press on the sidebar's Add menu (a synthetic click reads as a keyboard one). */
+    const openSidebarMenu = async () => {
+      const at = JSON.parse(
+        await app.evaluate(
+          `(() => { const r = document.querySelector("aside [aria-label=Add]").getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()`,
+        ),
+      );
+      for (const type of ["mousePressed", "mouseReleased"]) {
+        await app.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+      }
+    };
+
+    await app.click("hello-app", "aside a");
+    await app.waitFor("hello-app", 10000, app.main);
+    // Ctrl+B: no slide. The header button: a 200 ms slide.
+    await app.key("b", "KeyB", 66, CTRL);
+    await sleep(50);
+    const keyboard = await style("aside[aria-label=Sidebar]", ["transitionProperty"]);
+    check("the sidebar hides at once from the keyboard", keyboard === "none", keyboard);
+    await app.key("b", "KeyB", 66, CTRL);
+    await sleep(300);
+    await app.evaluate(`document.querySelector("[aria-label='Toggle sidebar']").click()`);
+    await sleep(50);
+    const button = await style("aside[aria-label=Sidebar]", [
+      "transitionProperty",
+      "transitionDuration",
+    ]);
+    check("the sidebar slides from the button", button === "margin | 0.2s", button);
+    await sleep(300);
+    await app.evaluate(`document.querySelector("[aria-label='Toggle sidebar']").click()`);
+    await sleep(400);
+
+    // Reduced motion: movement goes, feedback stays (a spinner still turns).
+    await app.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+    });
+    const reduced = await app.evaluate(
+      `(() => { const s = document.createElement("span"); s.className = "animate-spin"; document.body.append(s); const spin = getComputedStyle(s).animationDuration; s.remove(); return spin + " | " + getComputedStyle(document.querySelector("aside[aria-label=Sidebar]")).transitionProperty; })()`,
+    );
+    check(
+      "with reduced motion, spinners turn and the sidebar doesn't slide",
+      reduced === "1s | none",
+      reduced,
+    );
+    await app.send("Emulation.setEmulatedMedia", { features: [] });
+
+    // Menus: the strong ease-out, from the trigger; out quicker than in.
+    await openSidebarMenu();
+    // A window behind others gets no frames, and the menu opens on one: ask for frames.
+    await app.waitFor("ok", 5000, async () => {
+      await app.send("Page.captureScreenshot", { format: "jpeg", quality: 10 });
+      return app.evaluate(`document.querySelector("[role=menu][data-open]") ? "ok" : ""`);
+    });
+    const menu = await style("[role=menu][data-open]", [
+      "transitionTimingFunction",
+      "transitionDuration",
+    ]);
+    check(
+      "menus open on the strong ease-out in 150 ms",
+      menu.includes("cubic-bezier(0.23, 1, 0.32, 1) | 0.15s"),
+      menu,
+    );
+    await app.key("Escape", "Escape", 27);
+    await sleep(400);
+    // From the keyboard, Base UI opens it instantly: Enter on the focused trigger.
+    await app.focus("aside [aria-label=Add]");
+    // With its text, so the button gets the click a real Enter gives it.
+    for (const type of ["keyDown", "keyUp"]) {
+      await app.send("Input.dispatchKeyEvent", {
+        type,
+        key: "Enter",
+        code: "Enter",
+        windowsVirtualKeyCode: 13,
+        ...(type === "keyDown" && { text: "\r" }),
+      });
+    }
+    await app.waitFor("ok", 5000, () =>
+      app.evaluate(`document.querySelector("[role=menu][data-open]") ? "ok" : ""`),
+    );
+    const byKey = await app.evaluate(
+      `document.querySelector("[role=menu][data-open]").getAttribute("data-instant") ?? "animated"`,
+    );
+    check("menus opened from the keyboard don't animate", byKey === "click", byKey);
+    await app.key("Escape", "Escape", 27);
+    await sleep(400);
+
+    // Quick-open: opened from the keyboard many times an hour, so no animation.
+    await app.click("Code", "nav a");
+    await app.waitFor("server.js", 15000, app.main);
+    await app.key("p", "KeyP", 80, CTRL);
+    await app.waitFor("ok", 5000, () =>
+      app.evaluate(`document.querySelector("[role=dialog][aria-label='Go to file']") ? "ok" : ""`),
+    );
+    const palette = await style("[role=dialog][aria-label='Go to file']", ["transitionDuration"]);
+    check("quick-open has no animation", palette === "0s", palette);
+    await app.key("Escape", "Escape", 27);
+    await sleep(300);
+    await app.click("Overview", "nav a");
+    await sleep(500);
+
+    // The add-app wizard: Next comes in from the right, Back from the left; the first step
+    // doesn't (the dialog's own entrance is enough). Recorded at a tenth of the speed.
+    await app.send("Animation.enable");
+    await app.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
+    const stopMotion = await app.record("06m-motion-slow");
+    await openSidebarMenu();
+    await sleep(2500);
+    await app.key("Escape", "Escape", 27);
+    await sleep(2000);
+    await app.key("n", "KeyN", 78, CTRL);
+    await app.waitFor("Where's your app?");
+    await sleep(3000);
+    const first = await style("[role=dialog] .animate-step-in", ["animationName"]);
+    await app.fillLabel("path", appDir);
+    await app.click("Look", "button[type=submit]");
+    await app.waitFor("Looks right", 20000);
+    const forward = await style("[role=dialog] .animate-step-in", ["animationName", "--step-from"]);
+    await sleep(3000);
+    await app.click("Back");
+    await app.waitFor("Where's your app?");
+    const back = await style("[role=dialog] .animate-step-in", ["animationName", "--step-from"]);
+    await sleep(3000);
+    await stopMotion();
+    await app.send("Animation.setPlaybackRate", { playbackRate: 1 });
+    check("the wizard's first step has no extra entrance", first === "missing", first);
+    check("Next brings the step in from the right", forward === "step-in | 12px", forward);
+    check("Back brings it in from the left", back === "step-in | -12px", back);
+    await app.closeDialog();
+    await sleep(500);
   }
 
   // 7. Every settings page.

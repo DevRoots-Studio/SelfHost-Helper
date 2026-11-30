@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Panes</title>
+    <script src="../../app-tabs/examples/theme.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+  </head>
+  <body>
+    <main class="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-8">
+      <div class="flex flex-col gap-1">
+        <h2 class="text-sm font-semibold">Under 40rem, one pane at a time (P1, P2)</h2>
+        <p class="max-w-prose text-sm text-muted-foreground">
+          Today, at the smallest window under 200% zoom, the Git changes panel keeps 320 px and the
+          diff beside it gets 0 px. With the rule, the same markup shows both panes when there's
+          room; in 430 CSS px it shows the list, and choosing a file shows its diff with
+          <b>Back to changes</b>.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-start gap-6">
+        <figure class="flex flex-col gap-2">
+          <figcaption class="text-xs font-medium text-destructive-foreground">
+            Today at 430 × 280 (captured from the app)
+          </figcaption>
+          <img
+            src="img/git-430-today.png"
+            width="430"
+            height="280"
+            alt="The Git tab at 430 by 280: the header and the branch button fill the space; no diff is visible."
+            class="rounded-lg border border-border"
+          />
+        </figure>
+        <figure class="flex flex-col gap-2">
+          <figcaption class="text-xs font-medium text-success-foreground">
+            The rule at 430 × 280
+          </figcaption>
+          <div
+            class="git-frame @container h-[280px] w-[430px] overflow-hidden rounded-lg border border-border bg-background"
+          ></div>
+        </figure>
+        <figure class="flex min-w-0 basis-full flex-col gap-2">
+          <figcaption class="text-xs font-medium text-success-foreground">
+            The same markup, wide
+          </figcaption>
+          <div
+            class="git-frame @container h-[280px] overflow-hidden rounded-lg border border-border bg-background"
+          ></div>
+        </figure>
+      </div>
+    </main>
+
+    <template id="git">
+      <div
+        class="group grid h-full grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)] @max-[40rem]:grid-cols-1"
+        data-view="list"
+      >
+        <div
+          class="flex min-h-0 flex-col border-e border-border bg-sidebar @max-[40rem]:border-e-0 @max-[40rem]:group-data-[view=detail]:hidden"
+        >
+          <p class="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground">Changes · 2</p>
+          <ul class="flex flex-col p-1.5 text-sm">
+            <li>
+              <button
+                type="button"
+                data-file="server.js"
+                class="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current]:bg-accent"
+              >
+                <span class="flex-1 truncate">server.js</span
+                ><span class="font-mono text-xs font-semibold text-warning-foreground"
+                  >M<span class="sr-only">, Changed</span></span
+                >
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                data-file="notes.txt"
+                class="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current]:bg-accent"
+              >
+                <span class="flex-1 truncate">notes.txt</span
+                ><span class="font-mono text-xs font-semibold text-success-foreground"
+                  >U<span class="sr-only">, New</span></span
+                >
+              </button>
+            </li>
+          </ul>
+        </div>
+        <div class="flex min-h-0 min-w-0 flex-col @max-[40rem]:group-data-[view=list]:hidden">
+          <div class="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
+            <button
+              type="button"
+              data-back
+              class="hidden h-7 items-center rounded-md px-2 text-xs font-medium text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring @max-[40rem]:flex"
+            >
+              ‹ Back to changes
+            </button>
+            <span data-title class="truncate font-mono text-xs">server.js</span>
+          </div>
+          <div data-empty hidden class="p-4 text-sm text-muted-foreground">
+            Choose a file to see what changed in it.
+          </div>
+          <div data-diff class="min-h-0 flex-1 overflow-auto p-3 font-mono text-xs leading-5">
+            <pre class="bg-red-500/10 text-destructive-foreground">- res.end("hello")</pre>
+            <pre class="bg-emerald-500/10 text-success-foreground">+ res.end("hello from git")</pre>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <script>
+      examplePage({ title: "Panes", rules: "P1 P2", home: "Tab contents examples" });
+      for (const frame of document.querySelectorAll(".git-frame")) {
+        frame.append(document.getElementById("git").content.cloneNode(true));
+        const root = frame.firstElementChild;
+        const files = root.querySelectorAll("[data-file]");
+        const show = (button) => {
+          for (const f of files) f.toggleAttribute("aria-current", f === button);
+          root.querySelector("[data-title]").textContent = button.dataset.file;
+          root.dataset.view = "detail";
+          root.querySelector("[data-back]").focus({ preventScroll: true });
+        };
+        for (const f of files) f.addEventListener("click", () => show(f));
+        root.querySelector("[data-back]").addEventListener("click", () => {
+          root.dataset.view = "list";
+          root.querySelector("[data-file][aria-current]")?.focus();
+        });
+        files[0].setAttribute("aria-current", "true");
+      }
+    </script>
+  </body>
+</html>

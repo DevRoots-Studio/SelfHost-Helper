@@ -72,6 +72,12 @@ function ConsoleBody({
   const allowed = can("TERMINAL_OPEN");
   const feed = useAtomValue(terminalAtom(`${connectionId}:${serviceId}`));
   const running = feed.sessions.filter((s) => s.state === "running");
+  const finished = feed.sessions
+    .filter((s) => s.state !== "running")
+    .reduce<TerminalSession | undefined>(
+      (last, s) => (!last || (s.finishedAt ?? 0) > (last.finishedAt ?? 0) ? s : last),
+      undefined,
+    );
   const active = running.at(-1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -123,16 +129,16 @@ function ConsoleBody({
         {view === "commands" && (
           <div className="flex items-center gap-1.5">
             {active && (
-              <Button variant="destructive-outline" size="sm" onClick={() => void kill(active)}>
+              <Button variant="outline" size="sm" onClick={() => void kill(active)}>
                 <SquareIcon />
-                Stop
+                Stop command
               </Button>
             )}
             <Tooltip content="Clear finished commands">
               <Button
                 variant="ghost-muted"
                 size="icon-sm"
-                aria-label="Clear"
+                aria-label="Clear finished commands"
                 onClick={() => void clear()}
               >
                 <EraserIcon />
@@ -147,6 +153,10 @@ function ConsoleBody({
         ) : (
           <CommandLines lines={feed.lines} />
         )}
+        {/* O2: the log isn't a live region; how a command ended is said here, once. */}
+        <p role="status" className="sr-only">
+          {finished ? ended(finished) : ""}
+        </p>
         <Prompt
           serviceId={serviceId}
           allowed={allowed}
@@ -162,14 +172,24 @@ function ConsoleBody({
 }
 
 /** Scroll box that sticks to the bottom unless the user scrolled up. */
+/** How a command ended, for the status region. */
+function ended(session: TerminalSession): string {
+  if (session.state === "killed") return `${session.command} was stopped`;
+  if (session.state === "failed") return `${session.command} couldn't run`;
+  return `${session.command} exited with code ${session.exitCode ?? "unknown"}`;
+}
+
 function FollowBox({
   children,
   deps,
   empty,
+  emptyText,
 }: {
   children: ReactNode;
   deps: unknown;
   empty: boolean;
+  /** E3: what will show up here, not just "nothing yet". */
+  emptyText: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [follow, setFollow] = useState(true);
@@ -181,14 +201,15 @@ function FollowBox({
       <div
         ref={box}
         role="log"
-        aria-live="polite"
+        aria-label="Output"
+        tabIndex={0}
         onScroll={(e) => {
           const el = e.currentTarget;
           setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 32);
         }}
-        className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-(length:--code-font-size) leading-5"
+        className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-(length:--code-font-size) leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
-        {empty ? <p className="text-neutral-500">Nothing here yet.</p> : children}
+        {empty ? <p className="font-sans text-sm text-neutral-400">{emptyText}</p> : children}
       </div>
       {!follow && (
         <Button
@@ -201,7 +222,7 @@ function FollowBox({
           }}
         >
           <ArrowDownIcon />
-          Latest
+          Jump to latest
         </Button>
       )}
     </>
@@ -224,14 +245,24 @@ function AnsiText({ text }: { text: string }) {
 }
 
 function Line({ ts, stream, text }: { ts: number; stream: string; text: string }) {
+  const error = stream === "stderr";
   return (
     <div
       className={cn(
         "flex gap-3 break-all whitespace-pre-wrap [content-visibility:auto]",
         STREAM[stream],
+        error && "-mx-4 bg-red-500/8 px-4",
       )}
     >
       <span className="shrink-0 text-neutral-600 tabular-nums select-none">{time.format(ts)}</span>
+      {/* O1: error output is marked by more than its colour. */}
+      <span
+        aria-hidden="true"
+        className="-ms-1.5 w-2 shrink-0 text-center text-red-400 select-none"
+      >
+        {error ? "!" : ""}
+      </span>
+      {error && <span className="sr-only">error output: </span>}
       {stream === "stdin" ? (
         <span>
           <span className="text-neutral-500 select-none">❯ </span>
@@ -247,7 +278,11 @@ function Line({ ts, stream, text }: { ts: number; stream: string; text: string }
 function OutputLines({ connectionId, serviceId }: { connectionId: string; serviceId: string }) {
   const { lines, error } = useAtomValue(logTailAtom(`${connectionId}:${serviceId}`));
   return (
-    <FollowBox deps={lines} empty={lines.length === 0 && error === null}>
+    <FollowBox
+      deps={lines}
+      empty={lines.length === 0 && error === null}
+      emptyText="The app's output shows up here when it starts."
+    >
       {error !== null && <p className="text-red-400">{errorMessage(error)}</p>}
       {lines.map((line: LogLine, i) => (
         <Line key={i} ts={line.ts} stream={line.stream} text={line.text} />
@@ -258,7 +293,11 @@ function OutputLines({ connectionId, serviceId }: { connectionId: string; servic
 
 function CommandLines({ lines }: { lines: readonly TerminalLine[] }) {
   return (
-    <FollowBox deps={lines} empty={lines.length === 0}>
+    <FollowBox
+      deps={lines}
+      empty={lines.length === 0}
+      emptyText="Commands you run show up here. Try npm install."
+    >
       {lines.map((line) => (
         <Line key={line.seq} ts={line.ts} stream={line.stream} text={line.text} />
       ))}
@@ -330,6 +369,15 @@ function Prompt({
     <div className="border-t border-white/8">
       {error && <div className="px-4 pt-2 text-xs text-red-400">{error}</div>}
       <label className="flex items-center gap-2 px-4 py-2.5 font-mono text-(length:--code-font-size)">
+        {/* I1: the mode stays said in words while typing, not only by the chevron's colour. */}
+        {active && (
+          <span
+            title={active.command}
+            className="max-w-48 shrink-0 truncate rounded bg-amber-400/15 px-1.5 py-0.5 font-sans text-xs text-amber-300"
+          >
+            Typing into {active.command}
+          </span>
+        )}
         <ChevronRightIcon
           className={cn("size-4 shrink-0", active ? "text-amber-400" : "text-sky-400")}
         />

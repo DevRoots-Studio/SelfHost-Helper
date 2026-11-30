@@ -15,11 +15,11 @@ Build first: `pnpm run build`.
 ```sh
 node scripts/walkthroughs/join.mjs   <repo root> <screenshots dir> <fake-docker dir>
 node scripts/walkthroughs/docker.mjs <repo root> <screenshots dir> <fake-docker dir>
-node scripts/walkthroughs/full.mjs   <repo root> <screenshots dir>      # SKIP_DOCKER=1 / SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 / SKIP_RUBY=1 / SKIP_PHP=1 / SKIP_RUST=1 to skip those parts
+node scripts/walkthroughs/full.mjs   <repo root> <screenshots dir>      # SKIP_DOCKER=1 / SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 / SKIP_RUBY=1 / SKIP_PHP=1 / SKIP_RUST=1 / SKIP_MOTION=1 to skip those parts
 ```
 
 `full.mjs` prints a PASS/FAIL line per check and exits non-zero if any failed. It also records
-GIFs of flows (`03-add-app.gif`: adding and launching an app; `06d-go-app.gif`: adding a Go app; `06e-java-app.gif`: a Spring Boot app; `06f-dotnet-app.gif`: an ASP.NET Core app; `06g-git.gif`: Git, from the first commit to publishing a branch; `06h-ruby-app.gif`: a Sinatra app on Puma; `06i-php-app.gif`: a Slim app with Composer; `06j-rust-app.gif`: a Rust program built in release mode)
+GIFs of flows (`03-add-app.gif`: adding and launching an app; `06d-go-app.gif`: adding a Go app; `06e-java-app.gif`: a Spring Boot app; `06f-dotnet-app.gif`: an ASP.NET Core app; `06g-git.gif`: Git, from the first commit to publishing a branch; `06h-ruby-app.gif`: a Sinatra app on Puma; `06i-php-app.gif`: a Slim app with Composer; `06j-rust-app.gif`: a Rust program built in release mode; `06m-motion-slow.gif`: a menu and the add-app wizard at a tenth of the speed)
 from screenshots taken about 8 times a second, put together by ImageMagick's `magick`. Wrap a new
 flow in `const stop = await app.record("name")` … `await stop()`. Unchanged frames are merged and
 long waits are cut to 3 s. Without `magick` the frames are kept as JPEGs. It uses the real

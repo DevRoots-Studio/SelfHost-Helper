@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lists</title>
+    <script src="../../app-tabs/examples/theme.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+  </head>
+  <body>
+    <main class="mx-auto flex max-w-5xl flex-col gap-12 px-6 py-8">
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-sm font-semibold">
+            A row is one control; its actions are siblings (L1, L2, L3)
+          </h2>
+          <p class="max-w-prose text-sm text-muted-foreground">
+            Git's changed files. Today each row is a <code>div role="button"</code> with Stage and
+            Discard inside it, hidden until hover. With the rules the file is its own button, the
+            actions sit beside it at low emphasis, and the status letter has a word a screen reader
+            reads. Tab through both lists.
+          </p>
+        </div>
+        <div class="grid gap-6 md:grid-cols-2">
+          <figure class="flex min-w-0 flex-col gap-2">
+            <figcaption class="text-xs font-medium text-destructive-foreground">Today</figcaption>
+            <ul id="today" class="rounded-lg border border-border bg-card p-1.5"></ul>
+            <p id="today-check" class="font-mono text-xs text-muted-foreground"></p>
+          </figure>
+          <figure class="flex min-w-0 flex-col gap-2">
+            <figcaption class="text-xs font-medium text-success-foreground">The rules</figcaption>
+            <ul id="rule" class="rounded-lg border border-border bg-card p-1.5"></ul>
+            <p id="rule-check" class="font-mono text-xs text-muted-foreground"></p>
+          </figure>
+        </div>
+      </section>
+
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-sm font-semibold">Ahead and behind in words (L3)</h2>
+          <p class="max-w-prose text-sm text-muted-foreground">
+            Today a screen reader reads "0 0": the meaning is in a tooltip. With the rule the arrows
+            are decoration and the words are the content.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-6 text-sm">
+          <span class="flex items-center gap-2"
+            ><span class="text-xs font-medium text-destructive-foreground">Today</span
+            ><span class="flex gap-2 font-mono text-xs text-muted-foreground tabular-nums"
+              ><span>↑2</span><span>↓1</span></span
+            ></span
+          >
+          <span class="flex items-center gap-2"
+            ><span class="text-xs font-medium text-success-foreground">Rule</span
+            ><span class="flex gap-3 text-xs text-muted-foreground tabular-nums"
+              ><span><span aria-hidden="true">↑ </span>2 to push</span
+              ><span><span aria-hidden="true">↓ </span>1 to pull</span></span
+            ></span
+          >
+        </div>
+      </section>
+    </main>
+    <script>
+      examplePage({ title: "Lists", rules: "L1 L2 L3", home: "Tab contents examples" });
+      const files = [
+        {
+          name: "server.js",
+          dir: "",
+          letter: "M",
+          word: "Changed",
+          tone: "text-warning-foreground",
+        },
+        {
+          name: "notes.txt",
+          dir: "docs",
+          letter: "U",
+          word: "New",
+          tone: "text-success-foreground",
+        },
+        {
+          name: "old.css",
+          dir: "public",
+          letter: "D",
+          word: "Deleted",
+          tone: "text-destructive-foreground",
+        },
+      ];
+      const icon = (d) =>
+        `<svg aria-hidden="true" viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${d}</svg>`;
+      const plus = icon('<path d="M12 5v14M5 12h14"/>');
+      const undo = icon('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>');
+      const btn =
+        "grid size-6 place-items-center rounded-md outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
+      document.getElementById("today").innerHTML = files
+        .map(
+          (
+            f,
+            i,
+          ) => `<li><div role="button" tabindex="0" ${i === 0 ? 'aria-current="true"' : ""} class="group flex h-8 cursor-pointer items-center gap-2 rounded-md ps-2.5 pe-1 text-sm outline-none hover:bg-accent/70 focus-visible:ring-2 focus-visible:ring-ring ${i === 0 ? "bg-accent" : ""}">
+            <span class="flex min-w-0 flex-1 items-baseline gap-1.5"><span class="truncate">${f.name}</span><span class="truncate text-xs text-muted-foreground">${f.dir}</span></span>
+            <span class="flex shrink-0 items-center text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 ${i === 0 ? "opacity-100" : ""}">
+              <button type="button" aria-label="Discard changes" class="${btn}">${undo}</button><button type="button" aria-label="Stage" class="${btn}">${plus}</button>
+            </span>
+            <span aria-label="${f.word}" class="w-4 shrink-0 text-center font-mono text-xs font-semibold ${f.tone}">${f.letter}</span>
+          </div></li>`,
+        )
+        .join("");
+      document.getElementById("rule").innerHTML = files
+        .map(
+          (
+            f,
+            i,
+          ) => `<li class="group flex items-center gap-1 rounded-md pe-1 ${i === 0 ? "bg-accent" : "hover:bg-accent/60"}">
+            <button type="button" ${i === 0 ? 'aria-current="true"' : ""} class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md ps-2.5 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <span class="flex min-w-0 flex-1 items-baseline gap-1.5"><span class="truncate">${f.name}</span><span class="truncate text-xs text-muted-foreground">${f.dir}</span></span>
+              <span class="w-4 shrink-0 text-center font-mono text-xs font-semibold ${f.tone}"><span aria-hidden="true">${f.letter}</span><span class="sr-only">, ${f.word}</span></span>
+            </button>
+            <span class="flex shrink-0 items-center ${i === 0 ? "text-foreground" : "text-muted-foreground/60"}">
+              <button type="button" aria-label="Discard changes to ${f.name}" class="${btn}">${undo}</button><button type="button" aria-label="Stage ${f.name}" class="${btn}">${plus}</button>
+            </span>
+          </li>`,
+        )
+        .join("");
+      const nested = (id) =>
+        [...document.querySelectorAll(`#${id} [role=button], #${id} button`)].filter((c) =>
+          c.querySelector("button, [role=button]"),
+        ).length;
+      document.getElementById("today-check").textContent =
+        `Controls with a control inside: ${nested("today")}`;
+      document.getElementById("rule-check").textContent =
+        `Controls with a control inside: ${nested("rule")}`;
+    </script>
+  </body>
+</html>

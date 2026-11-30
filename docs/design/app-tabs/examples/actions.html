@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Actions and words</title>
+    <script src="theme.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+  </head>
+  <body>
+    <main class="mx-auto flex max-w-5xl flex-col gap-12 px-6 py-8">
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-sm font-semibold">Verb plus object, unique on the screen (A1, A2)</h2>
+          <p class="max-w-prose text-sm text-muted-foreground">
+            The Console tab with a command running. Today two buttons both say <b>Stop</b>: one
+            stops the app, one stops the command, and the second is red although stopping deletes
+            nothing.
+          </p>
+        </div>
+        <div class="grid gap-6 lg:grid-cols-2">
+          <figure class="flex flex-col gap-2">
+            <figcaption class="text-xs font-medium text-destructive-foreground">Today</figcaption>
+            <div class="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
+              <div class="flex items-center justify-between">
+                <span class="font-heading text-xl">orders-api</span>
+                <div class="flex gap-2">
+                  <button
+                    type="button"
+                    class="h-8 rounded-lg border border-input px-3 text-sm font-medium"
+                  >
+                    Stop
+                  </button>
+                  <button
+                    type="button"
+                    class="h-8 rounded-lg border border-primary bg-primary px-3 text-sm font-medium text-primary-foreground"
+                  >
+                    Restart
+                  </button>
+                </div>
+              </div>
+              <div class="flex items-center justify-between border-t border-border pt-3">
+                <span class="text-xs text-muted-foreground">Commands · 1 running</span>
+                <div class="flex gap-1.5">
+                  <button
+                    type="button"
+                    class="h-7 rounded-lg border border-input px-2.5 text-sm font-medium text-destructive-foreground"
+                  >
+                    ■ Stop
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Clear"
+                    class="size-7 rounded-md text-muted-foreground"
+                  >
+                    ⌫
+                  </button>
+                </div>
+              </div>
+            </div>
+          </figure>
+          <figure class="flex flex-col gap-2">
+            <figcaption class="text-xs font-medium text-success-foreground">The rules</figcaption>
+            <div class="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
+              <div class="flex items-center justify-between">
+                <span class="font-heading text-xl">orders-api</span>
+                <div class="flex gap-2">
+                  <button
+                    type="button"
+                    class="h-8 rounded-lg border border-input px-3 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    Stop app
+                  </button>
+                  <button
+                    type="button"
+                    class="h-8 rounded-lg border border-primary bg-primary px-3 text-sm font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+                  >
+                    Restart
+                  </button>
+                </div>
+              </div>
+              <div class="flex items-center justify-between border-t border-border pt-3">
+                <span class="text-xs text-muted-foreground">Commands · 1 running</span>
+                <div class="flex gap-1.5">
+                  <button
+                    type="button"
+                    class="h-7 rounded-lg border border-input px-2.5 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    Stop command
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Clear finished commands"
+                    title="Clear finished commands"
+                    class="size-7 rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    ⌫
+                  </button>
+                </div>
+              </div>
+            </div>
+          </figure>
+        </div>
+      </section>
+
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-sm font-semibold">Feedback is announced, not only drawn (A4)</h2>
+          <p class="max-w-prose text-sm text-muted-foreground">
+            Copy the address: the icon turns into a check for a moment, and a status region that was
+            on the page from the start says "Address copied".
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="font-mono text-lg font-medium">orders-demo.trycloudflare.com</span>
+          <button
+            type="button"
+            id="copy"
+            aria-label="Copy address"
+            class="grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span id="copy-icon" class="transition-opacity duration-150">⧉</span>
+          </button>
+          <span id="copy-status" role="status" class="text-xs text-muted-foreground"></span>
+        </div>
+      </section>
+
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-sm font-semibold">Times and counts come from Intl (A6)</h2>
+          <p class="max-w-prose text-sm text-muted-foreground">
+            Rendered by this browser in its own language. No "min ago" built by hand and no
+            <code>n === 1 ? "" : "s"</code>.
+          </p>
+        </div>
+        <ul id="intl" class="grid gap-1 text-sm tabular-nums"></ul>
+      </section>
+    </main>
+    <script>
+      examplePage({ title: "Actions and words", rules: "A1 A2 A4 A6" });
+      const icon = document.getElementById("copy-icon");
+      const status = document.getElementById("copy-status");
+      document.getElementById("copy").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText("https://orders-demo.trycloudflare.com");
+        } catch {
+          /* the example still shows the feedback */
+        }
+        icon.textContent = "✓";
+        status.textContent = "Address copied";
+        setTimeout(() => {
+          icon.textContent = "⧉";
+          status.textContent = "";
+        }, 1500);
+      });
+      const plural = new Intl.PluralRules(undefined);
+      const changes = (n) => `${n} ${plural.select(n) === "one" ? "change" : "changes"}`;
+      const now = Date.now();
+      document.getElementById("intl").innerHTML = [
+        relative(now - 20_000),
+        relative(now - 4 * 60_000),
+        relative(now - 3 * 3600_000),
+        relative(now - 26 * 3600_000),
+        new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
+          now - 26 * 3600_000,
+        ),
+        changes(1),
+        changes(3),
+      ]
+        .map((t) => `<li>${t}</li>`)
+        .join("");
+    </script>
+  </body>
+</html>

@@ -8,7 +8,15 @@ export {
   ColorSaturationValuePlane,
 } from "./color-field";
 export { ColorPicker, IconPicker } from "./color-picker";
-export { CommandDialog, ConfirmDialog, Dialog, Modal, ModalClose, ModalTitle } from "./dialog";
+export {
+  CommandDialog,
+  ConfirmDialog,
+  Dialog,
+  Modal,
+  ModalClose,
+  ModalTitle,
+  UnsavedDialog,
+} from "./dialog";
 export { Kbd } from "./kbd";
 export { Empty } from "./empty";
 export { Field, Input } from "./input";

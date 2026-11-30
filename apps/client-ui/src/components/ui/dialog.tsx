@@ -1,14 +1,20 @@
 import { AlertDialog as BaseAlertDialog } from "@base-ui/react/alert-dialog";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { XIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { Button } from "./button";
 
-const backdrop =
-  "fixed inset-0 z-50 bg-black/32 backdrop-blur-[2px] transition-opacity duration-200 data-starting-style:opacity-0 data-ending-style:opacity-0";
-const popup =
-  "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-4rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl outline-none transition-[scale,opacity] duration-200 ease-drawer data-starting-style:scale-98 data-starting-style:opacity-0 data-ending-style:scale-98 data-ending-style:opacity-0 app-no-drag";
+const backdropBase = "fixed inset-0 z-50 bg-black/32 backdrop-blur-[2px]";
+const backdropMotion =
+  "transition-opacity duration-200 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150";
+const backdrop = cn(backdropBase, backdropMotion);
+const popupBase =
+  "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-4rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl outline-none app-no-drag";
+// In with the drawer curve; out quicker, since closing is the app answering.
+const popupMotion =
+  "transition-[scale,opacity] duration-200 ease-drawer data-starting-style:scale-98 data-starting-style:opacity-0 data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-150 data-ending-style:ease-out";
+const popup = cn(popupBase, popupMotion);
 
 /** A modal dialog with a title, body and footer (design: T3 Code). */
 export function Dialog({
@@ -156,6 +162,63 @@ export function ConfirmDialog({
   );
 }
 
+/**
+ * W1: the one dialog for unsaved work. It names the file, says what's lost, and offers Save as
+ * the primary, so closing never asks a yes/no question.
+ */
+export function UnsavedDialog({
+  name,
+  open,
+  pending,
+  error,
+  onSave,
+  onDiscard,
+  onCancel,
+}: {
+  /** The file, e.g. "server.js"; null while closed. */
+  name: string | null;
+  open: boolean;
+  pending?: boolean;
+  error?: ReactNode;
+  onSave(): void;
+  onDiscard(): void;
+  onCancel(): void;
+}) {
+  // Keep the name through the closing animation.
+  const last = useRef(name);
+  if (name) last.current = name;
+  return (
+    <BaseAlertDialog.Root open={open} onOpenChange={(next) => !next && onCancel()}>
+      <BaseAlertDialog.Portal>
+        <BaseAlertDialog.Backdrop className={backdrop} />
+        <BaseAlertDialog.Popup className={cn(popup, "max-w-md gap-4 p-5")}>
+          <div className="flex flex-col gap-1.5">
+            <BaseAlertDialog.Title className="text-base font-semibold">
+              Save changes to {last.current}?
+            </BaseAlertDialog.Title>
+            <BaseAlertDialog.Description className="text-sm text-muted-foreground">
+              Your changes are lost if you don't save them.
+            </BaseAlertDialog.Description>
+          </div>
+          {error && <p className="text-sm text-destructive-foreground">{error}</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="ghost" onClick={onDiscard} disabled={pending}>
+              Don't save
+            </Button>
+            <span className="flex-1" />
+            <BaseAlertDialog.Close render={<Button variant="outline" />}>
+              Cancel
+            </BaseAlertDialog.Close>
+            <Button autoFocus onClick={onSave} disabled={pending}>
+              {pending ? "Saving…" : "Save"}
+            </Button>
+          </div>
+        </BaseAlertDialog.Popup>
+      </BaseAlertDialog.Portal>
+    </BaseAlertDialog.Root>
+  );
+}
+
 /** A search-style dialog anchored near the top, with no header (quick open, command palette). */
 export function CommandDialog({
   open,
@@ -173,11 +236,12 @@ export function CommandDialog({
   return (
     <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
       <BaseDialog.Portal>
-        <BaseDialog.Backdrop className={cn(backdrop, "bg-black/16 backdrop-blur-none")} />
+        {/* No motion: a palette opened from the keyboard many times an hour should just be there. */}
+        <BaseDialog.Backdrop className={cn(backdropBase, "bg-black/16 backdrop-blur-none")} />
         <BaseDialog.Popup
           aria-label={label}
           className={cn(
-            popup,
+            popupBase,
             "top-[14vh] max-w-xl -translate-y-0 overflow-hidden rounded-xl",
             className,
           )}
