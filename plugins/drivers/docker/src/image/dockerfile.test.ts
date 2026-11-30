@@ -160,6 +160,41 @@ describe("generateDockerfile", () => {
     expect(DEFAULT_DOCKERIGNORE.split("\n")).toContain("**/obj");
   });
 
+  it("builds Rust apps in the rust image for the plan's toolchain", () => {
+    const app = generateDockerfile(
+      plan({
+        detector: "rust",
+        runtime: { name: "rust", version: "stable", source: "managed", flexible: true },
+        packageManager: "cargo",
+        install: [{ command: "cargo", args: ["fetch", "--locked"] }],
+        build: [
+          {
+            command: "cargo",
+            args: [
+              "build",
+              "--release",
+              "--locked",
+              "--target-dir",
+              ".selfhost/target",
+              "--bin",
+              "api",
+            ],
+          },
+        ],
+        start: { command: "./.selfhost/target/release/api", args: [] },
+      }),
+    );
+    const lines = app.dockerfile.split("\n");
+    expect(lines).toContain("FROM docker.io/library/rust:1");
+    expect(lines).toContain('RUN ["cargo","fetch","--locked"]');
+    expect(lines.filter(Boolean).at(-1)).toBe('CMD ["./.selfhost/target/release/api"]');
+    const rust = (version: string) => baseImage({ name: "rust", version, source: "managed" });
+    expect(rust("1.82.0")).toBe("docker.io/library/rust:1.82.0");
+    expect(rust("1.82")).toBe("docker.io/library/rust:1.82");
+    expect(rust("nightly-2026-01-15")).toBe("docker.io/rustlang/rust:nightly");
+    expect(rust("beta")).toBe("docker.io/library/rust:1");
+  });
+
   it("installs packages with Composer in the PHP CLI image", () => {
     const app = generateDockerfile(
       plan({

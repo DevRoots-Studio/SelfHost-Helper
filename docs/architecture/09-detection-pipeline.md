@@ -45,7 +45,7 @@ interface Detection {
 | **go** | `go.mod` | Built with a managed Go into `.selfhost/bin` (ADR-0038): the root `main` package, else `cmd/<name>`; Gin, Echo, Fiber, chi, Gorilla mux named; the newest Go that meets the `go`/`toolchain` lines |
 | **php** | `composer.json`, `public/index.php`, `index.php` | Managed PHP and Composer (ADR-0044); Laravel (first-run setup, migrations, `artisan serve`), Symfony, Slim and plain apps on PHP's built-in server serving `public`; root `index.php` sites served with a warning; version from `.php-version`/`config.platform.php`/`require.php` |
 | **ruby** | `Gemfile`, `config.ru`, `app.rb` | Pinned managed Ruby (ADR-0043), gems with Bundler into `vendor/bundle`; Rails (development mode, `db:prepare`), Jekyll (→ static `_site`), Rack apps with Puma or rackup, classic Sinatra; version from `.ruby-version`/`.tool-versions`/the Gemfile/Gemfile.lock |
-| **rust** | `Cargo.toml` | `cargo build --release` |
+| **rust** | `Cargo.toml` | Managed rustup toolchain (ADR-0045); `cargo build --release --target-dir .selfhost/target`, then the binary `cargo run` would pick; Axum, Actix Web, Rocket, Poem, Warp named; toolchain from `rust-toolchain(.toml)`, else stable |
 | **static** | `index.html` without a build system, or build output dir | Served by the daemon's static server / proxy |
 | **procfile** | `Procfile` | One service per process type |
 

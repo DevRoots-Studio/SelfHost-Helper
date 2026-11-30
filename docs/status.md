@@ -137,14 +137,15 @@ not only through the API or CLI.
   pyproject.toml; Django, FastAPI, Flask, Streamlit), Go (go.mod; Gin, Echo, Fiber, chi), Java
   (Maven and Gradle; Spring Boot, Quarkus), .NET (ASP.NET Core and console apps), Ruby
   (Bundler; Rails, Sinatra and other Rack apps, Jekyll), PHP (Composer; Laravel, Symfony, Slim,
-  plain sites) and static sites.
+  plain sites), Rust (cargo; Axum, Actix Web, Rocket …) and static sites.
 - **Managed runtimes**, downloaded on demand: Node, Python through a managed uv, Go, Java
-  (a Temurin JDK with Maven or Gradle), .NET (the SDK), Ruby (a pinned build) and PHP (with Composer). Each Python app gets its own `.venv` in its folder
+  (a Temurin JDK with Maven or Gradle), .NET (the SDK), Ruby (a pinned build), PHP (with Composer) and Rust (a rustup toolchain). Each Python app gets its own `.venv` in its folder
   (ADR-0037); Go apps are built into `.selfhost/bin` with modules cached in the engine's data
   folder (ADR-0038); Maven and Gradle run at the wrapper's version, started with `java`
   (ADR-0040); .NET apps are published to `.selfhost/publish` with NuGet's packages in the data
   folder (ADR-0041); Ruby apps get their gems in `vendor/bundle` (ADR-0043); PHP apps
-  run on PHP's built-in server with Composer's packages in `vendor` (ADR-0044). Start commands can use `${HOST}` and
+  run on PHP's built-in server with Composer's packages in `vendor` (ADR-0044); Rust apps are
+  built in release mode into `.selfhost/target` (ADR-0045). Start commands can use `${HOST}` and
   `${PORT}` for servers that take their address as arguments.
 - **Deployments** follow a state machine. The supervisor (ADR-0013) spawns, restarts and stops
   process trees, with crash-loop backoff and rotating NDJSON log segments. Host ports are
@@ -228,11 +229,9 @@ Nothing left: the small items are done. The list continues with the missing core
 
 ### Core features still missing
 
-1. **More languages:** detectors and managed runtimes for Rust
-   (09-detection-pipeline, 16 "managed runtimes"). Python (ADR-0037), Go (ADR-0038), Java
-   (ADR-0040), .NET (ADR-0041), Ruby (ADR-0043) and PHP (ADR-0044) are done; the others follow
-   the same pattern (a detector plugin, a provider in `Runtimes`, `${PORT}` where needed). Still
-   to do for Python: Poetry and Pipenv lockfiles.
+1. **Languages, the rest:** Poetry and Pipenv lockfiles for Python. Every language on the list
+   has a detector and a managed runtime: Python (ADR-0037), Go (ADR-0038), Java (ADR-0040),
+   .NET (ADR-0041), Ruby (ADR-0043), PHP (ADR-0044) and Rust (ADR-0045).
 2. **Git, the rest** (16): rebase, stash, tags, per-line staging. The basics are done
    (ADR-0042).
 3. **Push-to-deploy** (ADR-0034): webhook or polling, then build and deploy.
