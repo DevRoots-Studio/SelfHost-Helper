@@ -69,6 +69,13 @@ export function baseImage(runtime: PlanRuntime | undefined, packageManager?: str
     case "dotnet":
       // Tagged by channel (`8.0`) or by the exact SDK global.json pins (`8.0.404`).
       return `mcr.microsoft.com/dotnet/sdk:${runtime.version}`;
+    case "rust": {
+      // The official image's tags are versions (`1.82.0`, `1.82`); `stable` is its newest (`1`).
+      // Nightly toolchains come from the rust-lang project's own image (undated).
+      const channel = runtime.version;
+      if (channel.startsWith("nightly")) return "docker.io/rustlang/rust:nightly";
+      return `docker.io/library/rust:${/^\d+\.\d+/.test(channel) ? channel : "1"}`;
+    }
     case "php":
       // The official CLI image (pdo_sqlite, mbstring, openssl, curl built in); fully named, for Podman.
       return `docker.io/library/php:${runtime.version}-cli`;
