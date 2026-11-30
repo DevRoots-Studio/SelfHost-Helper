@@ -506,6 +506,57 @@ describe("projects (end to end)", () => {
     900_000,
   );
 
+  // Downloads Ruby and gems for real, so only where the network is allowed (CI).
+  it.runIf(process.env.SELFHOST_NETWORK_TESTS === "1")(
+    "installs gems and runs a Sinatra app on a managed Ruby",
+    async () => {
+      // Puma has a C extension, built with the computer's compiler; Windows has none by default,
+      // so it gets WEBrick (plain Ruby).
+      const native = process.platform !== "win32";
+      const root = folder("sinatra-app", {
+        Gemfile: [
+          'source "https://rubygems.org"',
+          'gem "sinatra", "4.1.1"',
+          'gem "rackup", "2.2.1"',
+          native ? 'gem "puma", "6.4.3"' : 'gem "webrick", "1.9.1"',
+          "",
+        ].join("\n"),
+        ".ruby-version": "3.4\n",
+        "app.rb": [
+          'require "sinatra"',
+          'get("/") { "hello from Ruby #{RUBY_VERSION} on #{request.env["SERVER_SOFTWARE"]} via #{RbConfig.ruby}" }',
+          "",
+        ].join("\n"),
+      });
+      const plan = (await as(owner).projects.detect({ path: root })).plan!;
+      expect(plan.runtime).toEqual({ name: "ruby", version: "3.4", source: "managed" });
+      expect(plan.start).toEqual({
+        command: "bundle",
+        args: ["exec", "ruby", "app.rb", "-o", "${HOST}", "-p", "${PORT}"],
+      });
+      const r = await runToEnd("Sinatra app", root, plan);
+      expect(r.svc.latestDeployment?.state, r.logs.join("\n")).toBe("running");
+      const body = await (await fetch(r.svc.url!)).text();
+      expect(body).toMatch(
+        native
+          ? /^hello from Ruby 3\.4\.\d+ on puma 6\.4\.3/
+          : /^hello from Ruby 3\.4\.\d+ on WEBrick/,
+      );
+      // The managed Ruby, and the gems in the app's own vendor/bundle.
+      expect(fs.realpathSync(body.split(" via ")[1]!)).toContain(
+        fs.realpathSync(path.join(daemon.config.dataDir, "runtimes", "ruby")),
+      );
+      const gems = path.join(root, "vendor", "bundle", "ruby", "3.4.0", "gems");
+      expect(fs.readdirSync(gems)).toEqual(expect.arrayContaining(["sinatra-4.1.1"]));
+      expect(
+        r.logs.some((t) => /^Using ruby 3\.4\.\d+ \(managed\)$/.test(t)),
+        r.logs.join("\n"),
+      ).toBe(true);
+      await as(owner).services.stop({ id: r.svc.id });
+    },
+    900_000,
+  );
+
   it("serves a static site", async () => {
     const root = folder("static", { "index.html": "<h1>static site</h1>", ".env": "SECRET=1" });
     const detected = await as(owner).projects.detect({ path: root });

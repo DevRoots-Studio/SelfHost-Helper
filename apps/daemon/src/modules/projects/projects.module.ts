@@ -20,6 +20,7 @@ import { DotnetRuntimeProvider } from "../toolchain/runtimes/dotnet-runtime.js";
 import { GoRuntimeProvider } from "../toolchain/runtimes/go-runtime.js";
 import { JavaRuntimeProvider } from "../toolchain/runtimes/java-runtime.js";
 import { PythonRuntimeProvider } from "../toolchain/runtimes/python-runtime.js";
+import { RubyRuntimeProvider } from "../toolchain/runtimes/ruby-runtime.js";
 import { Runtimes } from "../toolchain/runtimes/runtimes.js";
 import { ToolchainModule } from "../toolchain/toolchain.module.js";
 import { ToolchainService } from "../toolchain/toolchain.service.js";
@@ -119,6 +120,10 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
             ...(process.env.SELFHOST_DOTNET_METADATA && {
               metadata: process.env.SELFHOST_DOTNET_METADATA,
             }),
+          }),
+          ruby: new RubyRuntimeProvider({
+            dataDir: config.dataDir,
+            ...(process.env.SELFHOST_RUBY_MIRROR && { mirror: process.env.SELFHOST_RUBY_MIRROR }),
           }),
         }),
     },

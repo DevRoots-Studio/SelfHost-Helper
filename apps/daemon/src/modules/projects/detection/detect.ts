@@ -6,6 +6,7 @@ import { dotnetDetector } from "@selfhost/detector-dotnet";
 import { javaDetector } from "@selfhost/detector-java";
 import { nodeDetector } from "@selfhost/detector-node";
 import { pythonDetector } from "@selfhost/detector-python";
+import { rubyDetector } from "@selfhost/detector-ruby";
 import { staticDetector } from "@selfhost/detector-static";
 import { readJson, type Detection, type Detector } from "@selfhost/plugin-sdk";
 import { folderSnapshot } from "./folder-snapshot.js";
@@ -17,6 +18,7 @@ export const DETECTORS: readonly Detector[] = [
   goDetector,
   javaDetector,
   dotnetDetector,
+  rubyDetector,
   staticDetector,
 ];
 
