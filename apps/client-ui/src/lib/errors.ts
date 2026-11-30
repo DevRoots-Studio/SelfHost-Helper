@@ -10,7 +10,11 @@ export function errorMessage(error: unknown): string {
     case "SERVICE_UNAVAILABLE":
       return "The daemon isn't running or can't be reached.";
     case "BAD_REQUEST":
-      return "Some of the details aren't valid. Check them and try again.";
+      // The daemon's own BAD_REQUESTs explain themselves ("Your local changes to server.js
+      // would be overwritten…"); only oRPC's schema check needs the generic wording.
+      return message && !/validation failed/i.test(message)
+        ? message
+        : "Some of the details aren't valid. Check them and try again.";
     default:
       return message ?? "Something went wrong.";
   }
