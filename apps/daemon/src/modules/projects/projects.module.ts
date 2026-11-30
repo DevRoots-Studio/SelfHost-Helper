@@ -22,6 +22,7 @@ import { JavaRuntimeProvider } from "../toolchain/runtimes/java-runtime.js";
 import { PhpRuntimeProvider } from "../toolchain/runtimes/php-runtime.js";
 import { PythonRuntimeProvider } from "../toolchain/runtimes/python-runtime.js";
 import { RubyRuntimeProvider } from "../toolchain/runtimes/ruby-runtime.js";
+import { RustRuntimeProvider } from "../toolchain/runtimes/rust-runtime.js";
 import { Runtimes } from "../toolchain/runtimes/runtimes.js";
 import { ToolchainModule } from "../toolchain/toolchain.module.js";
 import { ToolchainService } from "../toolchain/toolchain.service.js";
@@ -125,6 +126,10 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
           ruby: new RubyRuntimeProvider({
             dataDir: config.dataDir,
             ...(process.env.SELFHOST_RUBY_MIRROR && { mirror: process.env.SELFHOST_RUBY_MIRROR }),
+          }),
+          rust: new RustRuntimeProvider({
+            dataDir: config.dataDir,
+            ...(process.env.SELFHOST_RUSTUP_DIST && { dist: process.env.SELFHOST_RUSTUP_DIST }),
           }),
           php: new PhpRuntimeProvider({
             dataDir: config.dataDir,

@@ -29,6 +29,7 @@
     "@selfhost/detector-php": "workspace:*",
     "@selfhost/detector-python": "workspace:*",
     "@selfhost/detector-ruby": "workspace:*",
+    "@selfhost/detector-rust": "workspace:*",
     "@selfhost/detector-static": "workspace:*",
     "@selfhost/domain": "workspace:*",
     "@selfhost/driver-docker": "workspace:*",
