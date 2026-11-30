@@ -18,6 +18,8 @@ export interface OpenFile {
   /** Why it can't be shown, or a save problem. */
   note: string | null;
   conflict: boolean;
+  /** Loading it failed: the note is the error, and nothing is shown as its content (E2). */
+  failed?: boolean;
 }
 
 /**
