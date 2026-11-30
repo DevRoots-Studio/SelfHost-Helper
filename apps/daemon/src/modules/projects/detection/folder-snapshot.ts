@@ -22,6 +22,8 @@ const SKIP_DIRS = new Set([
   "venv",
   "target",
 ]);
+/** Installed dependencies kept in a folder whose own name is too common to skip everywhere. */
+const SKIP_PATHS = new Set(["vendor/bundle"]);
 
 const MAX_FILES = 20_000;
 const MAX_DEPTH = 6;
@@ -45,7 +47,7 @@ export function folderSnapshot(root: string): SourceSnapshot {
       if (files.length >= MAX_FILES) return;
       const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
-        if (depth < MAX_DEPTH && !SKIP_DIRS.has(entry.name)) {
+        if (depth < MAX_DEPTH && !SKIP_DIRS.has(entry.name) && !SKIP_PATHS.has(rel)) {
           walk(path.join(dir, entry.name), rel, depth + 1);
         }
       } else if (entry.isFile()) {

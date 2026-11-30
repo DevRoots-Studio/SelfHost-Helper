@@ -26,6 +26,9 @@ export const DEFAULT_DOCKERIGNORE = [
   ".selfhost",
   // .NET's restore state names the host's paths; the container restores its own.
   "**/obj",
+  // Gems installed on the host, possibly for another platform; the image installs its own.
+  "vendor/bundle",
+  ".bundle",
   ".git",
   ".env",
   ".env.*",
@@ -64,6 +67,10 @@ export function baseImage(runtime: PlanRuntime | undefined, packageManager?: str
     case "dotnet":
       // Tagged by channel (`8.0`) or by the exact SDK global.json pins (`8.0.404`).
       return `mcr.microsoft.com/dotnet/sdk:${runtime.version}`;
+    case "ruby":
+      // The full image: native gems (puma, nokogiri on some platforms) need its compiler.
+      // Bundler installs into the image's own GEM_HOME. Fully named, for Podman.
+      return `docker.io/library/ruby:${runtime.version}`;
     default:
       throw new Error(`Docker images for ${runtime.name} aren't supported yet`);
   }
