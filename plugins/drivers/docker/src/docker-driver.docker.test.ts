@@ -32,6 +32,7 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
   const goServiceId = `${serviceId}-go`;
   const javaServiceId = `${serviceId}-java`;
   const dotnetServiceId = `${serviceId}-dotnet`;
+  const rubyServiceId = `${serviceId}-ruby`;
 
   afterAll(() => {
     docker(
@@ -42,6 +43,7 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
       `selfhost-${goServiceId}`,
       `selfhost-${javaServiceId}`,
       `selfhost-${dotnetServiceId}`,
+      `selfhost-${rubyServiceId}`,
     );
     docker(
       "image",
@@ -52,6 +54,7 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
       imageName(goServiceId, "d1"),
       imageName(javaServiceId, "d1"),
       imageName(dotnetServiceId, "d1"),
+      imageName(rubyServiceId, "d1"),
     );
     fs.rmSync(root, { recursive: true, force: true });
   });
@@ -394,6 +397,62 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
       if (!body) await new Promise((r) => setTimeout(r, 500));
     }
     expect(body).toBe("dotnet 8");
+    await driver.stop(ctx, handle, { graceMs: 2000 });
+    controller.abort();
+  }, 900_000);
+
+  it("installs gems in the Ruby image and runs a Rack app with Puma", async () => {
+    const app = path.join(root, "ruby");
+    // Gems installed on the host, which the image must not use.
+    fs.mkdirSync(path.join(app, "vendor", "bundle"), { recursive: true });
+    fs.writeFileSync(path.join(app, "vendor", "bundle", "broken.rb"), "raise 'host gems'");
+    fs.writeFileSync(
+      path.join(app, "Gemfile"),
+      'source "https://rubygems.org"\ngem "rack", "3.1.8"\ngem "puma", "6.4.3"\n',
+    );
+    fs.writeFileSync(
+      path.join(app, "config.ru"),
+      'run ->(env) { [200, {}, ["ruby #{RUBY_VERSION[0, 3]}"]] }\n',
+    );
+    const plan: Plan = {
+      detector: "ruby",
+      confidence: 1,
+      runtime: { name: "ruby", version: "3.4", source: "managed" },
+      packageManager: "bundler",
+      install: [{ command: "bundle", args: ["install"] }],
+      build: [],
+      start: {
+        command: "bundle",
+        args: ["exec", "puma", "--bind", "tcp://${HOST}:${PORT}", "config.ru"],
+      },
+      workdir: "",
+      ports: [{ name: "web", protocol: "http" }],
+      env: [],
+      notes: [],
+    };
+    const port = await freePort();
+    const controller = new AbortController();
+    const ctx: DriverContext = {
+      workspaceId: "ws-it",
+      serviceId: rubyServiceId,
+      deploymentId: "d1",
+      sourceRoot: app,
+      env: { PORT: String(port) },
+      restartPolicy: "never",
+      logDir: app,
+      signal: controller.signal,
+      log: () => {},
+    };
+    const driver = new DockerDriver({ cli: createDockerCli() });
+    const handle = await driver.start(ctx, await driver.prepare(ctx, plan));
+    let body = "";
+    for (let i = 0; i < 60 && !body; i++) {
+      body = await fetch(`http://127.0.0.1:${port}`)
+        .then((r) => r.text())
+        .catch(() => "");
+      if (!body) await new Promise((r) => setTimeout(r, 500));
+    }
+    expect(body).toBe("ruby 3.4");
     await driver.stop(ctx, handle, { graceMs: 2000 });
     controller.abort();
   }, 900_000);
