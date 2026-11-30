@@ -16,8 +16,12 @@ import { SupervisorLink } from "../projects/runtime/supervisor-link.js";
 import { SecretBox } from "../../core/secrets/secret-box.js";
 import { Runtimes } from "../toolchain/runtimes/runtimes.js";
 import { AppContext } from "./app-context.js";
+import { findExecutable } from "../../core/tools/find-executable.js";
+import { GitCli } from "./git/git-cli.js";
+import { GitService } from "./git/git.service.js";
 import {
   FilesController,
+  GitController,
   StatsController,
   TerminalController,
   TunnelsController,
@@ -110,8 +114,24 @@ class WorkbenchLifecycle implements OnApplicationBootstrap, OnApplicationShutdow
           },
         }),
     },
+    {
+      provide: GitService,
+      inject: [AppContext],
+      useFactory: (ctx: AppContext) => {
+        // Looked up again while missing, so installing Git later works without a restart.
+        let git: string | undefined;
+        const find = () => (git ??= findExecutable("git"));
+        return new GitService(ctx, new GitCli(find, appBaseEnv));
+      },
+    },
     WorkbenchLifecycle,
   ],
-  controllers: [FilesController, TerminalController, TunnelsController, StatsController],
+  controllers: [
+    FilesController,
+    TerminalController,
+    TunnelsController,
+    StatsController,
+    GitController,
+  ],
 })
 export class WorkbenchModule {}

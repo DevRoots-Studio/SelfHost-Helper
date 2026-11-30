@@ -1,0 +1,95 @@
+import { GitCommitHorizontalIcon } from "lucide-react";
+import { useState } from "react";
+import { Button, Empty, Tooltip } from "../../../../components/ui";
+import { cn } from "../../../../lib/cn";
+import { relativeTime } from "../../../../lib/relative-time";
+import { useRemote } from "../../../../lib/state/remote";
+import { gitLogAtom } from "./git-atoms";
+
+const PAGE = 50;
+
+/** Commits on the current branch, newest first. */
+export function HistoryPanel({
+  connectionId,
+  serviceId,
+}: {
+  connectionId: string;
+  serviceId: string;
+}) {
+  const [limit, setLimit] = useState(PAGE);
+  const log = useRemote(gitLogAtom(`${connectionId}:${serviceId}:${limit}`));
+
+  if (log.commits.length === 0) {
+    return (
+      <Empty icon={<GitCommitHorizontalIcon />} title="No commits yet" className="pt-24">
+        Commit your changes and they start the history here.
+      </Empty>
+    );
+  }
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <ol className="mx-auto flex max-w-4xl flex-col px-6 py-4">
+        {log.commits.map((c, i) => (
+          <li key={c.hash} className="relative flex gap-4 ps-1">
+            <div className="flex w-3 shrink-0 flex-col items-center pt-4">
+              <span
+                className={cn(
+                  "size-2.5 rounded-full border-2",
+                  i === 0
+                    ? "border-primary bg-primary/20"
+                    : "border-muted-foreground/50 bg-background",
+                )}
+              />
+              {i < log.commits.length - 1 && <span className="w-px flex-1 bg-border" />}
+            </div>
+            <div className="flex min-w-0 flex-1 items-start gap-3 border-b border-border/60 py-3">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <span className="truncate text-sm font-medium">{c.subject}</span>
+                  {c.refs.map((ref) => (
+                    <span
+                      key={ref}
+                      className={cn(
+                        "rounded-full border px-1.5 text-[10px] leading-4 font-medium",
+                        ref.startsWith("HEAD")
+                          ? "border-primary/30 bg-primary/10 text-primary"
+                          : ref.startsWith("tag:")
+                            ? "border-warning/30 bg-warning/10 text-warning-foreground"
+                            : "border-border bg-muted text-muted-foreground",
+                      )}
+                    >
+                      {ref.replace(/^HEAD -> /, "")}
+                    </span>
+                  ))}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {c.author} · {relativeTime(c.at)}
+                </span>
+              </div>
+              <Tooltip content={c.hash}>
+                <button
+                  type="button"
+                  onClick={() => void navigator.clipboard?.writeText(c.hash)}
+                  className="shrink-0 cursor-pointer rounded px-1.5 py-0.5 font-mono text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                >
+                  {c.short}
+                </button>
+              </Tooltip>
+            </div>
+          </li>
+        ))}
+      </ol>
+      {log.more && limit < 200 && (
+        <div className="flex justify-center pb-8">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setLimit((l) => Math.min(l + PAGE, 200))}
+          >
+            Show older commits
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

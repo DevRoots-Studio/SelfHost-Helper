@@ -2,7 +2,7 @@
 // set up, add and run an app, console, code, stop/start, every settings page, quit and reopen,
 // the "Start the engine" button, and (when `docker` works here) running the app in Docker.
 // node scripts/walkthroughs/full.mjs <repo> <shots dir>
-// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 to skip those apps.
+// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 to skip those parts.
 // Besides the screenshots it records GIFs of the flows (needs ImageMagick's `magick`).
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -31,6 +31,13 @@ const supPipe = pipeFor(`selfhost-full-${process.pid}-supervisor`);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "selfhost-full-"));
 const dataDir = path.join(tmp, "daemon");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The engine's Git sees none of this computer's own Git settings (name, hooks, …).
+const emptyGitConfig = path.join(tmp, "empty.gitconfig");
+fs.writeFileSync(emptyGitConfig, "");
+process.env.GIT_CONFIG_GLOBAL = emptyGitConfig;
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+/** Git run by the walkthrough itself (the other side of a push). */
+const gitHere = (cwd, ...args) => spawnSync("git", args, { cwd, encoding: "utf8" });
 
 // The sample app: a tiny HTTP server.
 const appDir = path.join(tmp, "hello-app");
@@ -295,7 +302,12 @@ async function openApp(name, extraEnv = {}) {
   };
   const text = () => evaluate("document.body.innerText");
   const main = () => evaluate(`document.querySelector("main")?.innerText ?? ""`);
-  const dialog = () => evaluate(`document.querySelector("[role=dialog]")?.innerText ?? ""`);
+  // The newest dialog with something in it: one that just closed can linger, empty, while its
+  // exit animation waits for a frame (a window behind others gets none).
+  const dialog = () =>
+    evaluate(
+      `[...document.querySelectorAll("[role=dialog]")].map((d) => d.innerText).filter((t) => t.trim()).at(-1) ?? ""`,
+    );
   const waitFor = async (needle, ms = 15000, read = text) => {
     let s = "";
     for (let t = 0; t < ms; t += 250) {
@@ -340,8 +352,14 @@ async function openApp(name, extraEnv = {}) {
     await evaluate(
       `[...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.trim() === "Close" || b.getAttribute("aria-label") === "Close")?.click()`,
     );
-    for (let i = 0; i < 20 && (await evaluate(`!!document.querySelector("[role=dialog]")`)); i++)
+    // A window behind others may get no frames, so the closing animation never ends and the
+    // empty popup stays, catching clicks: finish it, as a visible window would.
+    for (let i = 0; i < 20 && (await evaluate(`!!document.querySelector("[role=dialog]")`)); i++) {
+      await evaluate(
+        `document.getAnimations().forEach((a) => { if (a.effect?.getTiming().iterations !== Infinity) a.finish(); })`,
+      );
       await sleep(150);
+    }
   };
   const shot = async (file) => {
     // A window behind others may get no frames, so CSS transitions freeze halfway (a tab's
@@ -960,6 +978,125 @@ try {
     await app.waitFor("Up for", 30000, app.main);
   }
 
+  // 6g. Git: start a repository, commit, see a diff, branch, publish; clone in Add app (recorded).
+  if (!process.env.SKIP_GIT) {
+    const stopGit = await app.record("06g-git");
+    await app.click("hello-app", "aside a");
+    await app.waitFor("hello-app", 10000, app.main);
+    await app.click("Git", "nav a");
+    const notRepo = await app.waitFor("isn't in a Git repository", 15000, app.main);
+    check("Git tab offers to start a repository", ok(notRepo), notRepo);
+    await sleep(800);
+    await app.click("Start a repository", "main button");
+    const who = await app.waitFor("Who's committing?", 15000, app.main);
+    check("first commit asks for a name and email", ok(who), who);
+    await app.fillLabel("Name", "Ada Lovelace");
+    await app.fillLabel("Email", "ada@example.com");
+    await sleep(500);
+    await app.click("Save", "main button");
+    await app.waitFor("As Ada Lovelace", 15000, app.main);
+    const firstDiff = await app.waitFor(/notes\.txt[\s\S]*\+/, 15000, app.main);
+    check("new files are listed with their contents as a diff", ok(firstDiff), firstDiff);
+    await app.focus("textarea[aria-label='Commit message']");
+    await app.typeText("First version");
+    await sleep(500);
+    await app.shot("06g-git-first-commit");
+    await app.click("Commit all", "main button");
+    const committed = await app.waitFor("Nothing changed", 20000, app.main);
+    check("first commit made; nothing left to commit", ok(committed), committed);
+    const log1 = gitHere(appDir, "log", "--format=%an <%ae> %s");
+    check(
+      "the commit is real, by the name given",
+      log1.stdout.trim() === "Ada Lovelace <ada@example.com> First version",
+      log1.stdout + log1.stderr,
+    );
+
+    // An edit made outside the app shows up on its own.
+    fs.writeFileSync(
+      path.join(appDir, "server.js"),
+      fs
+        .readFileSync(path.join(appDir, "server.js"), "utf8")
+        .replace("hello from the full walkthrough", "hello from git"),
+    );
+    const edited = await app.waitFor(
+      /hello from the full walkthrough[\s\S]*hello from git/,
+      20000,
+      app.main,
+    );
+    check("a changed file shows what changed, line by line", ok(edited), edited);
+    await sleep(1000);
+    await app.shot("06g-git-diff");
+    await app.evaluate(`document.querySelector("main [aria-label='Stage']")?.click()`);
+    await app.waitFor(/Staged\s*1/, 15000, app.main);
+    await app.focus("textarea[aria-label='Commit message']");
+    await app.typeText("Change the greeting");
+    await app.click("Commit 1 staged", "main button");
+    await app.waitFor("Nothing changed", 20000, app.main);
+
+    // A new branch, from the branch menu.
+    await app.evaluate(
+      `(() => { const t = [...document.querySelectorAll("main button[aria-haspopup]")].find((b) => b.textContent.includes("main")); for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) t.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerType: "mouse" })); })()`,
+    );
+    await sleep(500);
+    await app.click("New branch", "[role=menuitem]");
+    await app.waitFor("Create and switch", 10000);
+    await app.typeText("feature/greeting");
+    await sleep(400);
+    await app.click("Create and switch", "[role=dialog] button");
+    const branched = await app.waitFor("feature/greeting", 15000, app.main);
+    check("new branch created and switched to", ok(branched), branched);
+
+    // Publish to a remote: a bare repository standing in for GitHub.
+    const bare = path.join(tmp, "remote.git");
+    gitHere(tmp, "init", "-q", "--bare", bare);
+    gitHere(appDir, "remote", "add", "origin", bare);
+    await app.waitFor("Publish", 10000, app.main);
+    await sleep(3500); // the tab notices the remote on its next poll
+    await app.click("Publish", "main button");
+    const pushed = await app.waitFor("Pushed.", 30000, app.main);
+    check("branch published to the remote", ok(pushed), pushed);
+    const remoteLog = gitHere(bare, "log", "--format=%s", "feature/greeting");
+    check(
+      "the remote has both commits",
+      remoteLog.stdout.trim() === "Change the greeting\nFirst version",
+      remoteLog.stdout + remoteLog.stderr,
+    );
+    await sleep(800);
+    await app.click("History", "main button");
+    const history = await app.waitFor(/Change the greeting[\s\S]*First version/, 15000, app.main);
+    check("history lists the commits", ok(history), history);
+    await sleep(1200);
+    await app.shot("06g-git-history");
+    await stopGit();
+
+    // Clone a public repository as a new app (real network).
+    let opened = await app.click("New app");
+    if (opened !== "ok") {
+      await app.evaluate(
+        `(() => { const t = document.querySelector("aside [aria-label=Add]"); for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) t.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerType: "mouse" })); })()`,
+      );
+      await sleep(300);
+      opened = await app.click("New app", "[role=menuitem]");
+    }
+    await app.waitFor("Where's your app?");
+    await app.click("From Git", "[role=dialog] button");
+    await app.waitFor("Repository address", 10000);
+    await app.fillLabel("Repository address", "https://github.com/octocat/Hello-World.git");
+    await app.fillLabel("Put it in", tmp);
+    await sleep(500);
+    await app.shot("06g-git-clone");
+    await app.click("Clone and look", "[role=dialog] button");
+    const cloned = await app.waitFor(/couldn't tell what this is|Here's what we found/, 120000);
+    check(
+      "a repository is cloned from its address, then looked at",
+      ok(cloned) && fs.existsSync(path.join(tmp, "Hello-World", "README")),
+      cloned,
+    );
+    await app.closeDialog();
+    await app.click("Overview", "nav a");
+    await app.waitFor("Up for", 30000, app.main);
+  }
+
   // 7. Every settings page.
   await app.click("Settings", "aside button");
   await app.waitFor("Color scheme");
@@ -1039,7 +1176,9 @@ try {
     await app.shot("10-docker-overview");
     const dport = appPort(dv) || appPort(await app.text());
     const dbody = dport ? await httpGet(`http://127.0.0.1:${dport}/`) : "no port shown";
-    check("container answers over HTTP", dbody.includes("hello from the full walkthrough"), dbody);
+    // The Git part commits a new greeting, which the container serves.
+    const greeting = process.env.SKIP_GIT ? "hello from the full walkthrough" : "hello from git";
+    check("container answers over HTTP", dbody.includes(greeting), dbody);
     check("container stats shown", dv.includes("In its Docker container"), dv);
     await app.click("Console", "nav a");
     const dlog = await app.waitFor("listening on", 20000, app.main);

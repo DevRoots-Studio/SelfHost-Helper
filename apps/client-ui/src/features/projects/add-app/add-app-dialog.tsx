@@ -7,6 +7,7 @@ import {
   ArrowRightIcon,
   CheckIcon,
   FolderOpenIcon,
+  GitBranchIcon,
   Loader2Icon,
   RocketIcon,
   TerminalIcon,
@@ -23,6 +24,7 @@ import {
   Modal,
   ModalClose,
   ModalTitle,
+  SegmentedControl,
 } from "../../../components/ui";
 import { daemon, useConnection } from "../../../lib/broker/atoms";
 import { cn } from "../../../lib/cn";
@@ -241,11 +243,32 @@ function FolderStep({
     if (path.trim()) void detect.run(path.trim());
   };
 
+  const [source, setSource] = useState<"folder" | "git">("folder");
+  const switcher = (
+    <SegmentedControl<"folder" | "git">
+      aria-label="Where the app comes from"
+      value={source}
+      onValueChange={setSource}
+      options={[
+        { value: "folder", label: "A folder", icon: <FolderOpenIcon /> },
+        { value: "git", label: "From Git", icon: <GitBranchIcon /> },
+      ]}
+    />
+  );
+  if (source === "git") {
+    return (
+      <CloneSource connectionId={connectionId} isLocal={isLocal} onFound={onFound}>
+        {switcher}
+      </CloneSource>
+    );
+  }
+
   return (
     <StepBody
       title="Where's your app?"
       description="Pick the folder with your website or app. We'll look at it and work out how to run it."
     >
+      <div>{switcher}</div>
       {isLocal && (
         <button
           type="button"
@@ -283,6 +306,110 @@ function FolderStep({
           </div>
         </Field>
         {detect.error && <Alert tone="error">{detect.error}</Alert>}
+      </form>
+    </StepBody>
+  );
+}
+
+/** The repository's name from its address: `https://github.com/you/shop.git` → `shop`. */
+export function repoName(url: string): string {
+  const last =
+    url
+      .trim()
+      .replace(/[/\\]+$/, "")
+      .split(/[/:\\]/)
+      .pop() ?? "";
+  return last.replace(/\.git$/i, "") || "app";
+}
+
+/** Clone a repository into a new folder on the engine's computer, then look at it. */
+function CloneSource({
+  connectionId,
+  isLocal,
+  onFound,
+  children,
+}: {
+  connectionId: string;
+  isLocal: boolean;
+  onFound(path: string, result: DetectionResult): void;
+  children: ReactNode;
+}) {
+  const [url, setUrl] = useState("");
+  const [parent, setParent] = useState("");
+  const separator = parent.includes("\\") ? "\\" : "/";
+  const target =
+    parent.trim() && url.trim()
+      ? `${parent.trim().replace(/[/\\]+$/, "")}${separator}${repoName(url)}`
+      : "";
+  const clone = useAction(async () => {
+    const api = await daemon(connectionId);
+    const { path } = await api.git.clone({ url: url.trim(), path: target });
+    onFound(path, await api.projects.detect({ path }));
+  });
+  const choose = async () => {
+    const picked = await window.selfhost?.pickFolder();
+    if (picked) setParent(picked);
+  };
+
+  return (
+    <StepBody
+      title="Where's your app?"
+      description="Paste a repository's address. It's copied to this computer, then we work out how to run it."
+    >
+      <div>{children}</div>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (target) void clone.run();
+        }}
+      >
+        <Field label="Repository address">
+          <Input
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="https://github.com/you/my-app.git"
+            className="font-mono"
+            autoFocus
+          />
+        </Field>
+        <Field
+          label="Put it in"
+          description={
+            target ? (
+              <span>
+                Into <span className="font-mono">{target}</span>
+              </span>
+            ) : (
+              "A new folder named after the repository is made here."
+            )
+          }
+        >
+          <div className="flex gap-2">
+            <Input
+              value={parent}
+              onChange={(e) => setParent(e.target.value)}
+              placeholder={isLocal ? "C:\\Users\\you\\projects" : "/home/you/projects"}
+              className="flex-1 font-mono"
+            />
+            {isLocal && (
+              <Button type="button" variant="outline" onClick={() => void choose()}>
+                Choose…
+              </Button>
+            )}
+          </div>
+        </Field>
+        <div>
+          <Button type="submit" disabled={!target || clone.pending}>
+            {clone.pending ? <Loader2Icon className="animate-spin" /> : <GitBranchIcon />}
+            {clone.pending ? "Cloning…" : "Clone and look"}
+          </Button>
+        </div>
+        {clone.error && <Alert tone="error">{clone.error}</Alert>}
+        <p className="text-xs text-muted-foreground">
+          Private repositories use the sign-in already set up on the engine's computer (for GitHub,
+          gh auth login), or an SSH key.
+        </p>
       </form>
     </StepBody>
   );
