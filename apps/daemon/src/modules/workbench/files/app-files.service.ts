@@ -110,7 +110,7 @@ export class AppFilesService {
     const service = await this.ctx.service(caller, serviceId);
     const root = this.ctx.root(service);
     try {
-      const file = resolveInside(root, relative);
+      const file = writable(root, resolveInside(root, relative));
       if (expectedModifiedAt !== undefined) {
         const current = await fs.stat(file).catch(() => undefined);
         if (current && Math.floor(current.mtimeMs) !== expectedModifiedAt) {
@@ -134,7 +134,7 @@ export class AppFilesService {
     const service = await this.ctx.service(caller, serviceId);
     const root = this.ctx.root(service);
     try {
-      const target = resolveInside(root, relative);
+      const target = writable(root, resolveInside(root, relative));
       if (target === root) throw new PathError("Enter a name");
       await fs.mkdir(path.dirname(target), { recursive: true });
       if (kind === "directory") await fs.mkdir(target);
@@ -151,8 +151,8 @@ export class AppFilesService {
     const service = await this.ctx.service(caller, serviceId);
     const root = this.ctx.root(service);
     try {
-      const source = resolveInside(root, from);
-      const target = resolveInside(root, to);
+      const source = writable(root, resolveInside(root, from));
+      const target = writable(root, resolveInside(root, to));
       if (source === root || target === root)
         throw new PathError("The app folder itself can't be renamed");
       const exists = await fs.stat(target).then(
@@ -180,7 +180,7 @@ export class AppFilesService {
     const service = await this.ctx.service(caller, serviceId);
     const root = this.ctx.root(service);
     try {
-      const target = resolveInside(root, relative);
+      const target = writable(root, resolveInside(root, relative));
       if (target === root) throw new PathError("The app folder itself can't be deleted here");
       await fs.lstat(target);
       await fs.rm(target, { recursive: true, force: false });
@@ -191,4 +191,19 @@ export class AppFilesService {
       return fsError(error);
     }
   }
+}
+
+/**
+ * Git's own folder can be read but not changed here: its config and hooks run commands, and
+ * the Git tab is the way to change a repository (ADR-0042).
+ */
+function writable(root: string, target: string): string {
+  if (
+    toRelative(root, target)
+      .split("/")
+      .some((part) => part.toLowerCase() === ".git")
+  ) {
+    throw new PathError("Git's own files can't be changed here");
+  }
+  return target;
 }
