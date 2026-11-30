@@ -1,7 +1,7 @@
 import { AlertDialog as BaseAlertDialog } from "@base-ui/react/alert-dialog";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { XIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { Button } from "./button";
 
@@ -154,6 +154,63 @@ export function ConfirmDialog({
             </BaseAlertDialog.Close>
             <Button variant="destructive" disabled={pending} onClick={onConfirm}>
               {confirmLabel}
+            </Button>
+          </div>
+        </BaseAlertDialog.Popup>
+      </BaseAlertDialog.Portal>
+    </BaseAlertDialog.Root>
+  );
+}
+
+/**
+ * W1: the one dialog for unsaved work. It names the file, says what's lost, and offers Save as
+ * the primary, so closing never asks a yes/no question.
+ */
+export function UnsavedDialog({
+  name,
+  open,
+  pending,
+  error,
+  onSave,
+  onDiscard,
+  onCancel,
+}: {
+  /** The file, e.g. "server.js"; null while closed. */
+  name: string | null;
+  open: boolean;
+  pending?: boolean;
+  error?: ReactNode;
+  onSave(): void;
+  onDiscard(): void;
+  onCancel(): void;
+}) {
+  // Keep the name through the closing animation.
+  const last = useRef(name);
+  if (name) last.current = name;
+  return (
+    <BaseAlertDialog.Root open={open} onOpenChange={(next) => !next && onCancel()}>
+      <BaseAlertDialog.Portal>
+        <BaseAlertDialog.Backdrop className={backdrop} />
+        <BaseAlertDialog.Popup className={cn(popup, "max-w-md gap-4 p-5")}>
+          <div className="flex flex-col gap-1.5">
+            <BaseAlertDialog.Title className="text-base font-semibold">
+              Save changes to {last.current}?
+            </BaseAlertDialog.Title>
+            <BaseAlertDialog.Description className="text-sm text-muted-foreground">
+              Your changes are lost if you don't save them.
+            </BaseAlertDialog.Description>
+          </div>
+          {error && <p className="text-sm text-destructive-foreground">{error}</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="ghost" onClick={onDiscard} disabled={pending}>
+              Don't save
+            </Button>
+            <span className="flex-1" />
+            <BaseAlertDialog.Close render={<Button variant="outline" />}>
+              Cancel
+            </BaseAlertDialog.Close>
+            <Button autoFocus onClick={onSave} disabled={pending}>
+              {pending ? "Saving…" : "Save"}
             </Button>
           </div>
         </BaseAlertDialog.Popup>
