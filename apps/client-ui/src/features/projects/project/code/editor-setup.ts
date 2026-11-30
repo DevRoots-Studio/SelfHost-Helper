@@ -33,6 +33,7 @@ import {
   syntaxHighlighting,
 } from "@codemirror/language";
 import { csharp } from "@codemirror/legacy-modes/mode/clike";
+import { ruby } from "@codemirror/legacy-modes/mode/ruby";
 import {
   gotoLine,
   highlightSelectionMatches,
@@ -55,10 +56,11 @@ import {
 import { tags as t } from "@lezer/highlight";
 import { completionExtensions } from "./completions";
 
-/** The language support for a file, by its extension. */
-/** C# has no Lezer grammar: CodeMirror's stream mode, made once. */
+/** C# and Ruby have no Lezer grammar: CodeMirror's stream modes, made once. */
 const csharpLanguage = StreamLanguage.define(csharp);
+const rubyLanguage = StreamLanguage.define(ruby);
 
+/** The language support for a file, by its extension (or its name: Gemfile, Rakefile). */
 export function languageFor(path: string): Extension | null {
   const name = path.split("/").pop()?.toLowerCase() ?? "";
   const ext = name.includes(".") ? name.split(".").pop()! : name;
@@ -101,6 +103,13 @@ export function languageFor(path: string): Extension | null {
     case "cs":
     case "csx":
       return csharpLanguage;
+    case "rb":
+    case "ru":
+    case "rake":
+    case "gemspec":
+    case "gemfile":
+    case "rakefile":
+      return rubyLanguage;
     // Project files (.csproj, pom.xml) and other XML.
     case "xml":
     case "csproj":
