@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Settings forms</title>
+    <script src="../../app-tabs/examples/theme.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+  </head>
+  <body>
+    <main class="mx-auto flex max-w-3xl flex-col gap-8 px-6 py-8">
+      <div class="flex flex-col gap-1">
+        <h2 class="text-sm font-semibold">One save model per kind of control (W3, I2)</h2>
+        <p class="max-w-prose text-sm text-muted-foreground">
+          App settings today mix four ways of saving. With the rule: single controls save when they
+          change, typed text saves on Enter or when it loses focus, and a set that's only valid
+          together is a form with one Save. Each says "Saved" in the same place. When a value needs
+          a restart, the notice has the Restart button.
+        </p>
+      </div>
+      <div class="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
+        <div class="flex flex-wrap items-center gap-3 p-4">
+          <label for="name" class="w-40 text-sm font-medium">Name</label>
+          <input
+            id="name"
+            value="hello-app"
+            class="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+          />
+          <span data-saved role="status" class="w-14 text-xs text-muted-foreground"></span>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 p-4">
+          <span id="auto-label" class="w-40 text-sm font-medium">Start with the engine</span>
+          <button
+            type="button"
+            id="auto"
+            role="switch"
+            aria-checked="true"
+            aria-labelledby="auto-label"
+            class="group relative h-5 w-9 rounded-full bg-primary outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-[checked=false]:bg-input"
+          >
+            <span
+              class="absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform duration-150 ease-out group-aria-[checked=true]:translate-x-4"
+            ></span>
+          </button>
+          <span class="flex-1"></span>
+          <span data-saved role="status" class="w-14 text-xs text-muted-foreground"></span>
+        </div>
+        <form id="env" novalidate class="flex flex-col gap-3 p-4">
+          <div class="flex items-baseline justify-between">
+            <span class="text-sm font-medium">Environment variables</span>
+            <span class="text-xs text-muted-foreground">Saved together</span>
+          </div>
+          <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-2">
+            <label class="sr-only" for="k1">Name of variable 1</label>
+            <input
+              id="k1"
+              value="GREETING"
+              class="h-8 rounded-md border border-input bg-background px-2.5 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 aria-[invalid=true]:border-destructive"
+              aria-describedby="env-error"
+            />
+            <label class="sr-only" for="v1">Value of variable 1</label>
+            <input
+              id="v1"
+              value="hello"
+              class="h-8 rounded-md border border-input bg-background px-2.5 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            />
+            <label class="sr-only" for="k2">Name of variable 2</label>
+            <input
+              id="k2"
+              value=""
+              placeholder="PORT_NAME"
+              class="h-8 rounded-md border border-input bg-background px-2.5 font-mono text-xs outline-none placeholder:text-muted-foreground/60 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 aria-[invalid=true]:border-destructive"
+              aria-describedby="env-error"
+            />
+            <label class="sr-only" for="v2">Value of variable 2</label>
+            <input
+              id="v2"
+              value="1 2"
+              class="h-8 rounded-md border border-input bg-background px-2.5 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            />
+          </div>
+          <p id="env-error" class="text-xs text-destructive-foreground"></p>
+          <div class="flex items-center gap-3">
+            <button
+              class="h-8 rounded-lg border border-primary bg-primary px-3 text-sm font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+            >
+              Save variables
+            </button>
+            <span id="env-status" role="status" class="text-xs text-muted-foreground"></span>
+          </div>
+          <div
+            id="restart"
+            hidden
+            class="flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted px-3 py-2 text-sm"
+          >
+            <span class="flex-1">Saved. The app uses the new values after a restart.</span>
+            <button
+              type="button"
+              class="h-7 rounded-md border border-input bg-popover px-2.5 text-xs font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Restart app
+            </button>
+          </div>
+        </form>
+      </div>
+    </main>
+    <script>
+      examplePage({ title: "Settings forms", rules: "W3 I2", home: "Tab contents examples" });
+      const flash = (row) => {
+        const s = row.querySelector("[data-saved]");
+        s.textContent = "Saved";
+        clearTimeout(s._t);
+        s._t = setTimeout(() => (s.textContent = ""), 2000);
+      };
+      const name = document.getElementById("name");
+      let lastName = name.value;
+      const commitName = () => {
+        if (name.value.trim() && name.value.trim() !== lastName) {
+          lastName = name.value.trim();
+          flash(name.parentElement);
+        }
+      };
+      name.addEventListener("blur", commitName);
+      name.addEventListener("keydown", (e) => e.key === "Enter" && commitName());
+      const auto = document.getElementById("auto");
+      auto.addEventListener("click", () => {
+        auto.setAttribute(
+          "aria-checked",
+          auto.getAttribute("aria-checked") === "true" ? "false" : "true",
+        );
+        flash(auto.parentElement);
+      });
+      const form = document.getElementById("env");
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const bad = [...form.querySelectorAll("#k1, #k2")].find(
+          (k) =>
+            !/^[A-Za-z_][A-Za-z0-9_]*$/.test(k.value) &&
+            (k.value || form.querySelector("#v" + k.id.slice(1)).value),
+        );
+        for (const k of form.querySelectorAll("#k1, #k2"))
+          k.toggleAttribute("aria-invalid", k === bad);
+        if (bad) {
+          bad.setAttribute("aria-invalid", "true");
+          document.getElementById("env-error").textContent = bad.value
+            ? `"${bad.value}" can't be a variable name: use letters, digits and _, not starting with a digit.`
+            : "Give variable 2 a name, or clear its value.";
+          document.getElementById("restart").hidden = true;
+          bad.focus();
+          return;
+        }
+        document.getElementById("env-error").textContent = "";
+        document.getElementById("restart").hidden = false;
+      });
+    </script>
+  </body>
+</html>
