@@ -19,6 +19,7 @@ import { NodeRuntimeProvider } from "../toolchain/runtimes/node-runtime.js";
 import { DotnetRuntimeProvider } from "../toolchain/runtimes/dotnet-runtime.js";
 import { GoRuntimeProvider } from "../toolchain/runtimes/go-runtime.js";
 import { JavaRuntimeProvider } from "../toolchain/runtimes/java-runtime.js";
+import { PhpRuntimeProvider } from "../toolchain/runtimes/php-runtime.js";
 import { PythonRuntimeProvider } from "../toolchain/runtimes/python-runtime.js";
 import { RubyRuntimeProvider } from "../toolchain/runtimes/ruby-runtime.js";
 import { Runtimes } from "../toolchain/runtimes/runtimes.js";
@@ -124,6 +125,13 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
           ruby: new RubyRuntimeProvider({
             dataDir: config.dataDir,
             ...(process.env.SELFHOST_RUBY_MIRROR && { mirror: process.env.SELFHOST_RUBY_MIRROR }),
+          }),
+          php: new PhpRuntimeProvider({
+            dataDir: config.dataDir,
+            ...(process.env.SELFHOST_PHP_MIRROR && { staticDist: process.env.SELFHOST_PHP_MIRROR }),
+            ...(process.env.SELFHOST_PHP_WINDOWS_MIRROR && {
+              windowsDist: process.env.SELFHOST_PHP_WINDOWS_MIRROR,
+            }),
           }),
         }),
     },
