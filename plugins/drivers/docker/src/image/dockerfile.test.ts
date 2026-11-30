@@ -155,6 +155,31 @@ describe("generateDockerfile", () => {
     expect(DEFAULT_DOCKERIGNORE.split("\n")).toContain("**/obj");
   });
 
+  it("installs gems with Bundler in the full Ruby image", () => {
+    const app = generateDockerfile(
+      plan({
+        detector: "ruby",
+        runtime: { name: "ruby", version: "3.3.4", source: "managed" },
+        install: [{ command: "bundle", args: ["install"] }],
+        start: {
+          command: "bundle",
+          args: ["exec", "puma", "--bind", "tcp://${HOST}:${PORT}", "config.ru"],
+        },
+      }),
+    );
+    const lines = app.dockerfile.split("\n");
+    // The full image, not -slim: native gems need its compiler.
+    expect(lines).toContain("FROM docker.io/library/ruby:3.3.4");
+    expect(lines).toContain('RUN ["bundle","install"]');
+    expect(lines.filter(Boolean).at(-1)).toBe(
+      'CMD ["bundle","exec","puma","--bind","tcp://0.0.0.0:8000","config.ru"]',
+    );
+    // Gems installed on the host (maybe for another OS) stay out of the image.
+    expect(DEFAULT_DOCKERIGNORE.split("\n")).toEqual(
+      expect.arrayContaining(["vendor/bundle", ".bundle"]),
+    );
+  });
+
   it("keeps arguments literal: no shell expansion", () => {
     const { dockerfile } = generateDockerfile(
       plan({ start: { command: "node", args: ["-e", 'console.log("$HOME && rm -rf /")'] } }),
