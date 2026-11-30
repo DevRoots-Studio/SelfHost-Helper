@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import type { FileEntry } from "@selfhost/contracts";
 import {
   ChevronRightIcon,
@@ -211,7 +212,15 @@ function Entry({ entry, depth, ...props }: TreeProps & { entry: FileEntry; depth
                 </ContextMenuItem>
               </>
             )}
-            <ContextMenuItem onClick={() => void navigator.clipboard.writeText(entry.path)}>
+            <ContextMenuItem
+              onClick={() =>
+                // The menu closes on click, so the copy is confirmed where it can be seen.
+                navigator.clipboard.writeText(entry.path).then(
+                  () => toast.success("Path copied", { description: entry.path }),
+                  () => toast.error("Couldn't copy the path", { description: entry.path }),
+                )
+              }
+            >
               <CopyIcon />
               Copy path
             </ContextMenuItem>
