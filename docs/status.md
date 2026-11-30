@@ -216,6 +216,11 @@ not only through the API or CLI.
   shutdown, so connected apps never block SIGTERM.
 - UI kit on Base UI. Atom state layer that only publishes on change. React Compiler. Theme engine
   (presets, custom themes, contrast, fonts). Searchable settings.
+- **Motion** (ADR-0046):
+  - Curves come from shared tokens.
+  - Popups grow from their trigger; exits are quicker than entrances.
+  - Nothing animates for repeated keyboard actions (quick-open, Ctrl/⌘+B, keyboard-opened menus).
+  - Reduced motion keeps fades and spinners and drops movement.
 
 ---
 
