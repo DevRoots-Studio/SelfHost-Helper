@@ -23,6 +23,7 @@ import {
   Field,
   Input,
   Kbd,
+  UnsavedDialog,
   Tooltip,
 } from "../../../../components/ui";
 import { daemon } from "../../../../lib/broker/atoms";
@@ -126,13 +127,14 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
         dirty: false,
       });
     } catch (error) {
-      ws.update(path, { loading: false, note: errorMessage(error), readOnly: true });
+      ws.update(path, { loading: false, note: errorMessage(error), readOnly: true, failed: true });
     }
   };
 
-  const save = async (path: string, force = false) => {
+  /** True when the file is on disk as it is in the editor. */
+  const save = async (path: string, force = false): Promise<boolean> => {
     const file = ws.file(path);
-    if (!file?.state || file.readOnly) return;
+    if (!file?.state || file.readOnly) return false;
     const text = file.state.doc.toString();
     try {
       const result = await (
@@ -151,30 +153,64 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
       });
       ws.edited(path, ws.file(path)!.state!);
       if (path === "package.json") setPackages(packageNames(text));
+      return true;
     } catch (error) {
       const conflict = (error as { code?: unknown } | null)?.code === "CONFLICT";
+      // W2: what's on disk never replaces what's being typed; the notice offers both.
       ws.update(path, {
-        note: conflict ? "This file changed on disk since you opened it." : errorMessage(error),
+        note: conflict ? `${nameOf(path)} changed on disk.` : errorMessage(error),
         conflict,
       });
+      return false;
     }
   };
 
+  /** Load the copy on disk. A failure is shown as a failure, never as an empty file (E2). */
   const reload = async (path: string) => {
-    ws.update(path, { loading: true, note: null, conflict: false, state: null, dirty: false });
-    const file = await (
-      await daemon(connectionId)
-    ).files
-      .read({ id: serviceId, path })
-      .catch(() => null);
-    const { text, eol } = fromDisk(file?.content ?? "");
-    ws.update(path, { loading: false, saved: text, eol, modifiedAt: file?.modifiedAt ?? 0 });
+    ws.update(path, {
+      loading: true,
+      note: null,
+      conflict: false,
+      failed: false,
+      state: null,
+      dirty: false,
+    });
+    try {
+      const file = await (await daemon(connectionId)).files.read({ id: serviceId, path });
+      const { text, eol } = fromDisk(file.content ?? "");
+      ws.update(path, {
+        loading: false,
+        saved: text,
+        eol,
+        modifiedAt: file.modifiedAt,
+        readOnly: !canWrite || file.content === null,
+        note: file.binary
+          ? "This is a binary file, so it can't be shown here."
+          : file.tooLarge
+            ? "This file is too large to edit here."
+            : null,
+      });
+    } catch (error) {
+      ws.update(path, { loading: false, note: errorMessage(error), readOnly: true, failed: true });
+    }
   };
 
+  // W1: closing a changed file asks with the unsaved-work dialog, never window.confirm.
+  const [unsaved, setUnsaved] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
   const close = (path: string) => {
     const file = ws.file(path);
     if (!file) return;
-    if (!file.dirty || window.confirm(`Close ${nameOf(path)} without saving?`)) ws.close(path);
+    if (file.dirty) setUnsaved(path);
+    else ws.close(path);
+  };
+  const saveAndClose = async () => {
+    if (!unsaved) return;
+    setClosing(true);
+    const ok = await save(unsaved);
+    setClosing(false);
+    if (ok) ws.close(unsaved);
+    setUnsaved(null);
   };
 
   // VS Code-style shortcuts while the Code tab is open (capture phase, before the app's own).
@@ -341,6 +377,17 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
         onOverwrite={(p) => void save(p, true)}
         onReload={(p) => void reload(p)}
       />
+      <UnsavedDialog
+        open={unsaved !== null}
+        name={unsaved && nameOf(unsaved)}
+        pending={closing}
+        onSave={() => void saveAndClose()}
+        onDiscard={() => {
+          if (unsaved) ws.close(unsaved);
+          setUnsaved(null);
+        }}
+        onCancel={() => setUnsaved(null)}
+      />
       <QuickOpen
         connectionId={connectionId}
         serviceId={serviceId}
@@ -412,7 +459,8 @@ function EditorPane({
   const path = file?.path;
   const readOnly = file?.readOnly ?? true;
   const loading = file?.loading ?? true;
-  const hasContent = !!file && !file.loading && (file.note === null || file.conflict);
+  const hasContent =
+    !!file && !file.loading && !file.failed && (file.note === null || file.conflict);
   useEffect(() => {
     const v = view.current;
     if (!v || !path || !hasContent) return;
@@ -505,6 +553,7 @@ function EditorPane({
                 onClick={() => ws.select(f.path)}
               >
                 {nameOf(f.path)}
+                {f.dirty && <span className="sr-only">, unsaved</span>}
               </button>
               <button
                 type="button"
@@ -513,7 +562,12 @@ function EditorPane({
                 onClick={() => onClose(f.path)}
                 className="flex size-5 items-center justify-center rounded outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {f.dirty ? <CircleIcon className="size-2 fill-current group-hover:hidden" /> : null}
+                {f.dirty ? (
+                  <CircleIcon
+                    aria-hidden="true"
+                    className="size-2 fill-current group-hover:hidden"
+                  />
+                ) : null}
                 <XIcon className={cn("size-3.5", f.dirty && "hidden group-hover:block")} />
               </button>
             </div>
@@ -527,14 +581,18 @@ function EditorPane({
             tone={file.conflict ? "warning" : "error"}
             action={
               file.conflict ? (
-                <div className="flex gap-1.5">
-                  <Button size="sm" variant="outline" onClick={() => onReload(file.path)}>
-                    Reload
+                <div className="flex flex-wrap gap-1.5">
+                  <Button size="sm" onClick={() => onOverwrite(file.path)}>
+                    Keep my version
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => onOverwrite(file.path)}>
-                    Overwrite
+                  <Button size="sm" variant="outline" onClick={() => onReload(file.path)}>
+                    Load theirs (drops your changes)
                   </Button>
                 </div>
+              ) : file.failed ? (
+                <Button size="sm" variant="outline" onClick={() => onReload(file.path)}>
+                  Try again
+                </Button>
               ) : undefined
             }
           >
@@ -575,7 +633,11 @@ function EditorPane({
           <span className="truncate font-mono">{file.path}</span>
           <span className="flex shrink-0 items-center gap-3">
             <span>{file.eol === "\r\n" ? "CRLF" : "LF"}</span>
-            {file.readOnly ? (
+            {file.failed ? (
+              <span className="text-destructive-foreground">Couldn't load</span>
+            ) : file.loading ? (
+              <span>Loading…</span>
+            ) : file.readOnly ? (
               <span>Read-only</span>
             ) : file.dirty ? (
               <span className="text-warning-foreground">Unsaved</span>
