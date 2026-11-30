@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Metrics and status</title>
+    <script src="theme.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+  </head>
+  <body>
+    <main class="mx-auto flex max-w-5xl flex-col gap-12 px-6 py-8">
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-sm font-semibold">
+            Live numbers in the sans, with tabular figures (N1, N2)
+          </h2>
+          <p class="max-w-prose text-sm text-muted-foreground">
+            The display serif's "1" reads as "l". The app showed these exact values.
+          </p>
+        </div>
+        <div class="grid gap-6 sm:grid-cols-2">
+          <figure class="flex flex-col gap-3 rounded-lg border border-border bg-card p-5">
+            <figcaption class="text-xs font-medium text-destructive-foreground">
+              Today: font-heading text-3xl
+            </figcaption>
+            <div class="flex flex-wrap gap-8">
+              <span class="font-heading text-3xl leading-none tabular-nums">111 MB</span>
+              <span class="font-heading text-3xl leading-none tabular-nums">1m 26s</span>
+              <span class="font-heading text-3xl leading-none tabular-nums">11s</span>
+            </div>
+          </figure>
+          <figure class="flex flex-col gap-3 rounded-lg border border-border bg-card p-5">
+            <figcaption class="text-xs font-medium text-success-foreground">
+              The rule: font-sans text-2xl font-medium tabular-nums
+            </figcaption>
+            <div class="flex flex-wrap gap-8">
+              <span class="text-2xl leading-none font-medium tabular-nums"
+                >111 <span class="text-sm font-normal text-muted-foreground">MB</span></span
+              >
+              <span class="text-2xl leading-none font-medium tabular-nums"
+                >1<span class="text-sm font-normal text-muted-foreground">m</span> 26<span
+                  class="text-sm font-normal text-muted-foreground"
+                  >s</span
+                ></span
+              >
+              <span class="text-2xl leading-none font-medium tabular-nums"
+                >11<span class="text-sm font-normal text-muted-foreground">s</span></span
+              >
+            </div>
+          </figure>
+        </div>
+      </section>
+
+      <section class="flex flex-col gap-4">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div class="flex flex-col gap-1">
+            <h2 class="text-sm font-semibold">
+              The status decides what a number may say (S1, S2, S3)
+            </h2>
+            <p class="max-w-prose text-sm text-muted-foreground">
+              Switch the status. Stopped turns every live value into "—" at once, not at the next
+              poll. "Up for" ticks every second on its own.
+            </p>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label="App status"
+            class="flex gap-1 rounded-lg bg-muted p-1"
+            id="status-switch"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked="true"
+              data-status="running"
+              class="h-7 rounded-md px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring aria-checked:bg-card aria-checked:shadow-sm"
+            >
+              Running
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked="false"
+              data-status="starting"
+              tabindex="-1"
+              class="h-7 rounded-md px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring aria-checked:bg-card aria-checked:shadow-sm"
+            >
+              Starting
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked="false"
+              data-status="stopped"
+              tabindex="-1"
+              class="h-7 rounded-md px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring aria-checked:bg-card aria-checked:shadow-sm"
+            >
+              Stopped
+            </button>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-sm">
+          <span
+            id="status-badge"
+            class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium"
+          ></span>
+        </div>
+        <dl
+          class="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4"
+          id="tiles"
+        ></dl>
+      </section>
+    </main>
+
+    <script>
+      examplePage({ title: "Metrics and status", rules: "N1 N2 S1 S2 S3" });
+      const STATUS = {
+        running: {
+          word: "Running",
+          dot: "bg-success",
+          badge: "bg-success/10 text-success-foreground",
+        },
+        starting: {
+          word: "Starting",
+          dot: "bg-primary animate-pulse",
+          badge: "bg-primary/10 text-primary",
+        },
+        stopped: {
+          word: "Stopped",
+          dot: "bg-muted-foreground/50",
+          badge: "bg-muted text-muted-foreground",
+        },
+      };
+      let status = "running";
+      let startedAt = Date.now() - 86_000;
+      const uptime = (ms) => {
+        const s = Math.floor(ms / 1000);
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const unit = (u) => `<span class="text-sm font-normal text-muted-foreground">${u}</span>`;
+        return h
+          ? `${h}${unit("h")} ${m}${unit("m")}`
+          : m
+            ? `${m}${unit("m")} ${s % 60}${unit("s")}`
+            : `${s}${unit("s")}`;
+      };
+      const tile = (label, value, hint) => `
+        <div class="flex min-w-0 flex-col gap-1.5 bg-card px-4 py-4">
+          <dt class="text-xs text-muted-foreground">${label}</dt>
+          <dd class="text-2xl leading-none font-medium tabular-nums">${value}</dd>
+          <dd class="truncate text-xs text-muted-foreground">${hint}</dd>
+        </div>`;
+      const render = () => {
+        const s = STATUS[status];
+        const badge = document.getElementById("status-badge");
+        badge.className = `inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${s.badge}`;
+        badge.innerHTML = `<span aria-hidden="true" class="size-1.5 rounded-full ${s.dot}"></span>${s.word}`;
+        const live = status === "running";
+        const none = (why) => ["—", why];
+        const [cpu, cpuHint] = live
+          ? [
+              '0.5<span class="text-sm font-normal text-muted-foreground">%</span>',
+              "28 cores on this computer",
+            ]
+          : none(status === "starting" ? "Starting…" : "Not running");
+        const [mem, memHint] = live
+          ? [
+              '111 <span class="text-sm font-normal text-muted-foreground">MB</span>',
+              "0.7% of 15.3 GB",
+            ]
+          : none(status === "starting" ? "Starting…" : "Not running");
+        const [up, upHint] = live
+          ? [uptime(Date.now() - startedAt), "Since it last started"]
+          : none(status === "starting" ? "Starting…" : "Not running");
+        document.getElementById("tiles").innerHTML =
+          tile("CPU", cpu, cpuHint) +
+          tile("Memory", mem, memHint) +
+          tile("Up for", up, upHint) +
+          tile("Restarts", "0", "No crashes");
+      };
+      const radios = [...document.querySelectorAll("#status-switch [role=radio]")];
+      const choose = (button) => {
+        for (const r of radios) {
+          r.setAttribute("aria-checked", String(r === button));
+          r.tabIndex = r === button ? 0 : -1;
+        }
+        status = button.dataset.status;
+        if (status === "running") startedAt = Date.now();
+        render();
+      };
+      for (const r of radios) {
+        r.addEventListener("click", () => choose(r));
+        r.addEventListener("keydown", (e) => {
+          const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+          if (!step) return;
+          e.preventDefault();
+          const next = radios[(radios.indexOf(r) + step + radios.length) % radios.length];
+          next.focus();
+          choose(next);
+        });
+      }
+      render();
+      setInterval(() => status === "running" && render(), 1000);
+    </script>
+  </body>
+</html>
