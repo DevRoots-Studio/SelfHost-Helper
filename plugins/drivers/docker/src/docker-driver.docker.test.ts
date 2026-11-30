@@ -31,6 +31,7 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
   const pyServiceId = `${serviceId}-py`;
   const goServiceId = `${serviceId}-go`;
   const javaServiceId = `${serviceId}-java`;
+  const dotnetServiceId = `${serviceId}-dotnet`;
 
   afterAll(() => {
     docker(
@@ -40,6 +41,7 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
       `selfhost-${pyServiceId}`,
       `selfhost-${goServiceId}`,
       `selfhost-${javaServiceId}`,
+      `selfhost-${dotnetServiceId}`,
     );
     docker(
       "image",
@@ -49,6 +51,7 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
       imageName(pyServiceId, "d1"),
       imageName(goServiceId, "d1"),
       imageName(javaServiceId, "d1"),
+      imageName(dotnetServiceId, "d1"),
     );
     fs.rmSync(root, { recursive: true, force: true });
   });
@@ -319,6 +322,78 @@ describe.runIf(hasDocker)("DockerDriver with a real Docker engine", () => {
       if (!body) await new Promise((r) => setTimeout(r, 500));
     }
     expect(body).toBe("java 21");
+    await driver.stop(ctx, handle, { graceMs: 2000 });
+    controller.abort();
+  }, 900_000);
+
+  it("publishes an ASP.NET Core app in the .NET SDK image and runs it", async () => {
+    const app = path.join(root, "dotnet");
+    fs.mkdirSync(path.join(app, "obj"), { recursive: true });
+    // The host's restore state, which the image must not use.
+    fs.writeFileSync(path.join(app, "obj", "project.assets.json"), "{ not json");
+    fs.writeFileSync(
+      path.join(app, "Hello.csproj"),
+      '<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>',
+    );
+    fs.writeFileSync(
+      path.join(app, "Program.cs"),
+      [
+        "var app = WebApplication.CreateBuilder(args).Build();",
+        'app.MapGet("/", () => $"dotnet {Environment.Version.Major}");',
+        "app.Run();",
+      ].join("\n"),
+    );
+    const plan: Plan = {
+      detector: "dotnet",
+      confidence: 1,
+      runtime: { name: "dotnet", version: "8.0", source: "managed" },
+      install: [{ command: "dotnet", args: ["restore", "Hello.csproj"] }],
+      build: [
+        {
+          command: "dotnet",
+          args: [
+            "publish",
+            "Hello.csproj",
+            "-c",
+            "Release",
+            "-o",
+            ".selfhost/publish",
+            "--no-restore",
+          ],
+        },
+      ],
+      start: {
+        command: "dotnet",
+        args: [".selfhost/publish/Hello.dll", "--urls", "http://${HOST}:${PORT}"],
+      },
+      workdir: "",
+      ports: [{ name: "web", protocol: "http" }],
+      env: [],
+      notes: [],
+    };
+    const port = await freePort();
+    const controller = new AbortController();
+    const ctx: DriverContext = {
+      workspaceId: "ws-it",
+      serviceId: dotnetServiceId,
+      deploymentId: "d1",
+      sourceRoot: app,
+      env: { PORT: String(port) },
+      restartPolicy: "never",
+      logDir: app,
+      signal: controller.signal,
+      log: () => {},
+    };
+    const driver = new DockerDriver({ cli: createDockerCli() });
+    const handle = await driver.start(ctx, await driver.prepare(ctx, plan));
+    let body = "";
+    for (let i = 0; i < 60 && !body; i++) {
+      body = await fetch(`http://127.0.0.1:${port}`)
+        .then((r) => r.text())
+        .catch(() => "");
+      if (!body) await new Promise((r) => setTimeout(r, 500));
+    }
+    expect(body).toBe("dotnet 8");
     await driver.stop(ctx, handle, { graceMs: 2000 });
     controller.abort();
   }, 900_000);
