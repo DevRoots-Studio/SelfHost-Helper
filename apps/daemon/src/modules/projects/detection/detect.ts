@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { PlanSchema, type DetectionResult } from "@selfhost/contracts";
 import { goDetector } from "@selfhost/detector-go";
+import { dotnetDetector } from "@selfhost/detector-dotnet";
 import { javaDetector } from "@selfhost/detector-java";
 import { nodeDetector } from "@selfhost/detector-node";
 import { pythonDetector } from "@selfhost/detector-python";
@@ -15,6 +16,7 @@ export const DETECTORS: readonly Detector[] = [
   pythonDetector,
   goDetector,
   javaDetector,
+  dotnetDetector,
   staticDetector,
 ];
 

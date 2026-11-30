@@ -453,6 +453,57 @@ describe("projects (end to end)", () => {
     900_000,
   );
 
+  // Downloads a .NET SDK and NuGet packages for real, so only where the network is allowed (CI).
+  it.runIf(process.env.SELFHOST_NETWORK_TESTS === "1")(
+    "publishes and runs an ASP.NET Core app with a managed .NET SDK",
+    async () => {
+      const root = folder("dotnet-api", {
+        "HelloApi.csproj": [
+          '<Project Sdk="Microsoft.NET.Sdk.Web">',
+          "  <PropertyGroup>",
+          "    <TargetFramework>net8.0</TargetFramework>",
+          "    <ImplicitUsings>enable</ImplicitUsings>",
+          "  </PropertyGroup>",
+          '  <ItemGroup><PackageReference Include="Newtonsoft.Json" Version="13.0.3" /></ItemGroup>',
+          "</Project>",
+          "",
+        ].join("\n"),
+        "Program.cs": [
+          "using System.Runtime.InteropServices;",
+          "var app = WebApplication.CreateBuilder(args).Build();",
+          'app.MapGet("/", () => $"hello from .NET {Environment.Version.Major} via {RuntimeEnvironment.GetRuntimeDirectory()}");',
+          "app.Run();",
+          "",
+        ].join("\n"),
+      });
+      const plan = (await as(owner).projects.detect({ path: root })).plan!;
+      expect(plan.runtime).toEqual({ name: "dotnet", version: "8.0", source: "managed" });
+      expect(plan.start).toEqual({
+        command: "dotnet",
+        args: [".selfhost/publish/HelloApi.dll", "--urls", "http://${HOST}:${PORT}"],
+      });
+      const r = await runToEnd("ASP.NET app", root, plan);
+      expect(r.svc.latestDeployment?.state, r.logs.join("\n")).toBe("running");
+      const body = await (await fetch(r.svc.url!)).text();
+      expect(body).toMatch(/^hello from \.NET 8 via /);
+      // The managed SDK's runtime, and NuGet's packages in the engine's data folder.
+      expect(fs.realpathSync(body.split(" via ")[1]!)).toContain(
+        fs.realpathSync(path.join(daemon.config.dataDir, "runtimes", "dotnet")),
+      );
+      expect(
+        fs.existsSync(
+          path.join(daemon.config.dataDir, "cache", "nuget", "packages", "newtonsoft.json"),
+        ),
+      ).toBe(true);
+      expect(
+        r.logs.some((t) => /^Using dotnet 8\.0\.\S+ \(managed\)$/.test(t)),
+        r.logs.join("\n"),
+      ).toBe(true);
+      await as(owner).services.stop({ id: r.svc.id });
+    },
+    900_000,
+  );
+
   it("serves a static site", async () => {
     const root = folder("static", { "index.html": "<h1>static site</h1>", ".env": "SECRET=1" });
     const detected = await as(owner).projects.detect({ path: root });
