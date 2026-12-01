@@ -24,15 +24,6 @@
   /* Transitions that don't say otherwise are hovers and colour changes: plain ease. */
   --default-transition-timing-function: ease;
   /* A wizard step coming in: from the right going forward, from the left going back. */
-  /* A tab's content arriving: a short rise and fade, so switching reads as one surface
-     changing rather than a page blinking. Backwards fill only, so nothing is left transformed. */
-  --animate-tab-in: tab-in 180ms var(--ease-out) backwards;
-  @keyframes tab-in {
-    from {
-      opacity: 0;
-      translate: 0 var(--tab-in-rise, 4px);
-    }
-  }
   --animate-step-in: step-in 220ms var(--ease-out) both;
   @keyframes step-in {
     from {
@@ -210,9 +201,6 @@
   /* Reduced motion: fewer and gentler, not none. Popups and dialogs still fade but don't
      zoom; spinners and status pulses keep going, since they say something is working. */
   @media (prefers-reduced-motion: reduce) {
-    :root {
-      --tab-in-rise: 0px;
-    }
     [data-starting-style],
     [data-ending-style] {
       scale: 1 !important;

@@ -86,6 +86,7 @@ export function ProjectLayout({
   const path = useRouterState({ select: (s) => s.location.pathname });
   // The tab's own segment ("" for Overview): its content fades in when it changes.
   const tab = path.split(`/p/${projectId}`)[1]?.split("/")[1] ?? "";
+  const content = useTabFadeIn(tab);
   return (
     // In a short window (280 CSS px at 200% zoom) the header scrolls away with the page, the
     // tab bar sticks, and the tab gets the whole height under it (F4).
@@ -100,7 +101,7 @@ export function ProjectLayout({
         deploying={isDeploying(project.services[0]?.latestDeployment)}
       />
       <div className="min-h-0 flex-1 overflow-y-auto short:h-[calc(100dvh-var(--titlebar-height)-2.5rem)] short:flex-none">
-        <div key={tab} className="h-full animate-tab-in short:h-auto">
+        <div ref={content} className="h-full short:h-auto">
           <Suspense fallback={<TabSkeleton />}>
             <Outlet />
           </Suspense>
@@ -108,6 +109,35 @@ export function ProjectLayout({
       </div>
     </div>
   );
+}
+
+/**
+ * A tab's content rises 4px and fades in when the tab changes (180 ms, the app's ease-out; only
+ * the fade under reduced motion). Played on the same element rather than remounting it under a
+ * key: a remount gave the route a new Suspense boundary, and switching then waited for a frame.
+ */
+function useTabFadeIn(tab: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const el = ref.current;
+    if (!el) return;
+    // A quick second switch starts over instead of stacking on the first.
+    for (const running of el.getAnimations()) running.cancel();
+    const rise = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "0px" : "4px";
+    el.animate(
+      [
+        { opacity: 0, translate: `0 ${rise}` },
+        { opacity: 1, translate: "0 0" },
+      ],
+      { duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+    );
+  }, [tab]);
+  return ref;
 }
 
 function ProjectTabs({
