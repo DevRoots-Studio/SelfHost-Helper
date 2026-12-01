@@ -6,7 +6,6 @@ import {
   FilePlusIcon,
   FolderPlusIcon,
   ListCollapseIcon,
-  Loader2Icon,
   PanelLeftIcon,
   RefreshCwIcon,
   SaveIcon,
@@ -23,6 +22,7 @@ import {
   Field,
   Input,
   Kbd,
+  Skeleton,
   UnsavedDialog,
   Tooltip,
 } from "../../../../components/ui";
@@ -622,8 +622,13 @@ function EditorPane({
           </div>
         )}
         {file?.loading && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <Loader2Icon className="size-5 animate-spin text-muted-foreground" />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 flex flex-col gap-2.5 bg-background p-4"
+          >
+            {["w-1/3", "w-1/2", "w-2/5", "w-3/5", "w-1/4", "w-1/2", "w-1/3"].map((w, i) => (
+              <Skeleton key={i} className={`h-3.5 ${w}`} />
+            ))}
           </div>
         )}
       </div>
