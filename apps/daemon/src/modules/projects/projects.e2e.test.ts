@@ -766,6 +766,27 @@ describe("projects (end to end)", () => {
     ).toBe("OK");
   });
 
+  it("keeps notes about an app, and clears them when emptied", async () => {
+    const root = folder("noted", { "server.js": SERVER });
+    const created = await as(owner).projects.create({
+      name: "Noted",
+      path: root,
+      plan: nodePlan(),
+      deploy: false,
+    });
+    expect(created.description).toBeNull();
+    const noted = await as(owner).projects.update({
+      id: created.id,
+      description: "Admin login is in the team vault.\n",
+    });
+    expect(noted.description).toBe("Admin login is in the team vault.");
+    expect((await as(owner).projects.get({ id: created.id })).description).toBe(
+      "Admin login is in the team vault.",
+    );
+    const cleared = await as(owner).projects.update({ id: created.id, description: "  " });
+    expect(cleared.description).toBeNull();
+  });
+
   it("changes an app's commands and port, applied on its next start", async () => {
     const root = folder("editable", {
       "server.js": SERVER,

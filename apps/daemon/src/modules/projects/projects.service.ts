@@ -313,6 +313,7 @@ export class ProjectsService {
     input: {
       id: string;
       name?: string;
+      description?: string | null;
       color?: string | null;
       icon?: string | null;
       categoryId?: string | null;
@@ -327,6 +328,9 @@ export class ProjectsService {
       ...(input.color !== undefined && { color: input.color }),
       ...(input.icon !== undefined && { icon: input.icon }),
       ...(input.categoryId !== undefined && { categoryId: input.categoryId }),
+      ...(input.description !== undefined && {
+        description: input.description?.trim() ? input.description.trimEnd() : null,
+      }),
     };
     await this.store.tx(async (db) => {
       if (
@@ -338,7 +342,12 @@ export class ProjectsService {
         ...patch,
         updatedAt: this.now(),
       });
-      await this.#audit(db, caller, "project.updated", project.id, patch);
+      // Notes can be long and personal: the log says they changed, not what they say.
+      const { description, ...logged } = patch;
+      await this.#audit(db, caller, "project.updated", project.id, {
+        ...logged,
+        ...(description !== undefined && { notes: "changed" }),
+      });
     });
     this.#changed(caller, project.id, "updated");
     return this.get(caller, project.id);
