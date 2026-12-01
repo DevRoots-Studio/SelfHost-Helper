@@ -195,6 +195,8 @@ export const projectsContract = {
       z.object({
         id: Id,
         name: ProjectName.optional(),
+        /** Notes about the app (plain text, shown on its Overview); null or "" clears them. */
+        description: z.string().max(10_000).nullable().optional(),
         color: StyleKey.nullable().optional(),
         icon: StyleKey.nullable().optional(),
         categoryId: Id.nullable().optional(),
