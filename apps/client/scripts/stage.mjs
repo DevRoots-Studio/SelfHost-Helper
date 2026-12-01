@@ -1,0 +1,118 @@
+// Lays out what an installer ships, in apps/client/stage (electron-builder.yml packs it):
+//
+//   stage/app       the Electron main process, bundled into one file (no node_modules to collect)
+//                   plus the preload and a minimal package.json
+//   stage/selfhost  the engine: this machine's Node (the pinned one from .node-version, so the
+//                   native addons match it) and the daemon deployed with its production modules
+//   stage/ui        the built interface
+//
+// Run after `pnpm run build`, on the OS and architecture the installer is for.
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+
+const client = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const root = path.resolve(client, "../..");
+const stage = path.join(client, "stage");
+const want = fs.readFileSync(path.join(root, ".node-version"), "utf8").trim().replace(/^v/, "");
+// The shipped Node is this one, and the daemon's native addons were installed for it.
+const major = (v) => v.split(".")[0];
+if (major(process.versions.node) !== major(want) && !process.env.SELFHOST_STAGE_ANY_NODE) {
+  throw new Error(
+    `Stage with Node ${want} (.node-version); this is ${process.versions.node}. ` +
+      "Set SELFHOST_STAGE_ANY_NODE=1 for a local test build.",
+  );
+}
+
+fs.rmSync(stage, { recursive: true, force: true });
+fs.mkdirSync(path.join(stage, "app", "preload"), { recursive: true });
+
+// 1. The main process.
+await build({
+  entryPoints: [path.join(client, "dist", "main.js")],
+  outfile: path.join(stage, "app", "main.js"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node22",
+  external: ["electron"],
+  // Bundled CommonJS dependencies call require(); give the ES module one.
+  banner: {
+    js: 'import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);',
+  },
+  legalComments: "none",
+});
+fs.copyFileSync(
+  path.join(client, "dist", "preload", "preload.cjs"),
+  path.join(stage, "app", "preload", "preload.cjs"),
+);
+const own = JSON.parse(fs.readFileSync(path.join(client, "package.json"), "utf8"));
+fs.writeFileSync(
+  path.join(stage, "app", "package.json"),
+  JSON.stringify(
+    {
+      name: "selfhost-helper",
+      productName: "SelfHost Helper",
+      version: own.version,
+      description: "Run and share the apps on your computer.",
+      author: "DevRoots Studio",
+      type: "module",
+      main: "main.js",
+      desktopName: "selfhost-helper.desktop",
+    },
+    null,
+    2,
+  ),
+);
+
+// 2. The engine.
+const engine = path.join(stage, "selfhost");
+execFileSync(
+  "pnpm",
+  ["--filter", "@selfhost/daemon", "deploy", "--prod", "--legacy", path.join(engine, "daemon")],
+  { cwd: root, stdio: "inherit", shell: process.platform === "win32" },
+);
+prune(path.join(engine, "daemon"));
+fs.copyFileSync(
+  process.execPath,
+  path.join(engine, process.platform === "win32" ? "node.exe" : "node"),
+);
+
+// 3. The interface.
+fs.cpSync(path.join(root, "apps", "client-ui", "dist", "client"), path.join(stage, "ui"), {
+  recursive: true,
+});
+
+console.log(`Staged in ${path.relative(root, stage)}`);
+
+/**
+ * What the engine never loads: sources, type declarations, docs and source maps, the native
+ * addons' C sources, and packages only pulled in as optional peers or for types.
+ */
+function prune(dir) {
+  const unused = /^(@types\+|@electric-sql\+pglite@)/;
+  const store = path.join(dir, "node_modules", ".pnpm");
+  for (const name of fs.readdirSync(store)) {
+    if (unused.test(name)) fs.rmSync(path.join(store, name), { recursive: true, force: true });
+  }
+  fs.rmSync(path.join(dir, "src"), { recursive: true, force: true });
+  const junk = /(\.d\.[cm]?ts|\.map|\.md|\.markdown|\.test\.[cm]?js|tsconfig.*\.json)$/i;
+  const walk = (at) => {
+    for (const entry of fs.readdirSync(at, { withFileTypes: true })) {
+      const full = path.join(at, entry.name);
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory()) {
+        // better-sqlite3 and friends ship their C/C++ sources next to the built addon.
+        const addonSources =
+          ["deps", "src"].includes(entry.name) && fs.existsSync(path.join(at, "binding.gyp"));
+        if (addonSources) fs.rmSync(full, { recursive: true, force: true });
+        else walk(full);
+      } else if (junk.test(entry.name)) {
+        fs.rmSync(full, { force: true });
+      }
+    }
+  };
+  walk(dir);
+}
