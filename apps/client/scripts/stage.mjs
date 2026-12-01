@@ -59,6 +59,7 @@ fs.writeFileSync(
       version: process.env.SELFHOST_VERSION || own.version,
       description: "Run and share the apps on your computer.",
       author: "DevRoots Studio",
+      homepage: "https://github.com/DevRoots-Studio/SelfHost-Helper",
       type: "module",
       main: "main.js",
       desktopName: "selfhost-helper.desktop",
@@ -103,7 +104,12 @@ function prune(dir) {
   const walk = (at) => {
     for (const entry of fs.readdirSync(at, { withFileTypes: true })) {
       const full = path.join(at, entry.name);
-      if (entry.isSymbolicLink()) continue;
+      // pnpm links packages into each other; drop the links that pointed at what was pruned
+      // (Windows installers can't pack a junction to nowhere).
+      if (entry.isSymbolicLink()) {
+        if (!fs.existsSync(full)) fs.rmSync(full, { force: true });
+        continue;
+      }
       if (entry.isDirectory()) {
         // better-sqlite3 and friends ship their C/C++ sources next to the built addon.
         const addonSources =
