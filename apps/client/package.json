@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "SelfHost Helper desktop client \u2014 Electron shell (ADR-0003, ADR-0029)",
+  "description": "SelfHost Helper desktop client — Electron shell (ADR-0003, ADR-0029)",
   "main": "./dist/main.js",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -20,7 +20,8 @@
     "@orpc/contract": "1.16.6",
     "@orpc/server": "1.16.6",
     "@selfhost/client-sdk": "workspace:*",
-    "@selfhost/contracts": "workspace:*"
+    "@selfhost/contracts": "workspace:*",
+    "electron-updater": "6.8.12"
   },
   "devDependencies": {
     "@selfhost/client-ui": "workspace:*",
