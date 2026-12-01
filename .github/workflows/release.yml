@@ -1,0 +1,106 @@
+name: Release
+
+# Installers for every platform (apps/client/electron-builder.yml, docs/architecture/13).
+# A pull request that touches the packaging builds them to prove they still build; pushing a
+# v* tag also drafts a GitHub Release with them and their checksums, for a person to publish.
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - apps/client/electron-builder.yml
+      - apps/client/scripts/stage.mjs
+      - apps/client/build/**
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  installers:
+    name: Installers (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows x64, os: windows-latest, args: --win --x64 }
+          - { name: macOS arm64, os: macos-latest, args: --mac --arm64 }
+          # Native addons are built for the runner: x64 needs an Intel machine.
+          - { name: macOS x64, os: macos-15-intel, args: --mac --x64 }
+          - { name: Linux x64, os: ubuntu-latest, args: --linux --x64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: rpm tooling
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF#refs/tags/v}"
+          else v="0.0.0-pr.${{ github.run_number }}"; fi
+          echo "value=$v" >> "$GITHUB_OUTPUT"
+      - name: Stage
+        run: pnpm --filter @selfhost/client run stage
+        env:
+          SELFHOST_VERSION: ${{ steps.version.outputs.value }}
+      - name: Package
+        working-directory: apps/client
+        run: pnpm exec electron-builder ${{ matrix.args }} --publish never
+        env:
+          # Unsigned (ADR-0018): don't look for certificates in the keychain.
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ runner.os }}-${{ strategy.job-index }}
+          if-no-files-found: error
+          path: |
+            apps/client/release/*.exe
+            apps/client/release/*.dmg
+            apps/client/release/*.zip
+            apps/client/release/*.AppImage
+            apps/client/release/*.deb
+            apps/client/release/*.rpm
+            apps/client/release/*.blockmap
+            apps/client/release/latest*.yml
+
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: installers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Checksums
+        working-directory: out
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* \
+            --repo "$GITHUB_REPOSITORY" --draft --generate-notes \
+            --title "SelfHost Helper ${GITHUB_REF_NAME#v}" \
+            $([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease)

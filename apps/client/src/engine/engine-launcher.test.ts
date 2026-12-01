@@ -175,6 +175,18 @@ describe("launchPlan", () => {
     });
   });
 
+  it("runs an installed app's engine on the Node it ships", () => {
+    const daemonEntry = entry();
+    const base = { localEndpoint: "/run/a.sock", defaultEndpoint: "/run/a.sock", daemonEntry };
+    expect(launchPlan({ ...base, env: {}, node: "/opt/app/selfhost/node" })?.command).toBe(
+      "/opt/app/selfhost/node",
+    );
+    // A developer's override still wins.
+    expect(
+      launchPlan({ ...base, env: { SELFHOST_DAEMON_NODE: "/x/node" }, node: "/opt/n" })?.command,
+    ).toBe("/x/node");
+  });
+
   it("is undefined when the daemon isn't built", () => {
     expect(
       launchPlan({

@@ -29,8 +29,23 @@ function keychainBox(): SecretBox {
 
 const require = createRequire(import.meta.url);
 
-/** The built daemon in the monorepo; packaging will point at the bundled one instead. */
+/**
+ * The engine shipped inside the installed app (`resources/selfhost`, see electron-builder.yml):
+ * its own pinned Node and the daemon. Undefined in development.
+ */
+function bundledEngine(): { entry: string; node: string } | undefined {
+  if (!app.isPackaged) return undefined;
+  const root = path.join(process.resourcesPath, "selfhost");
+  return {
+    entry: path.join(root, "daemon", "dist", "main.js"),
+    node: path.join(root, process.platform === "win32" ? "node.exe" : "node"),
+  };
+}
+
+/** The built daemon: the bundled one in an installed app, else the monorepo's. */
 function daemonEntry(): string | undefined {
+  const bundled = bundledEngine();
+  if (bundled) return bundled.entry;
   try {
     return path.join(
       path.dirname(require.resolve("@selfhost/daemon/package.json")),
@@ -54,6 +69,7 @@ export function createAppBroker() {
       localEndpoint,
       defaultEndpoint,
       daemonEntry: daemonEntry(),
+      node: bundledEngine()?.node,
     }),
     logFile: path.join(app.getPath("logs"), "engine.log"),
     probe: () => probe(),

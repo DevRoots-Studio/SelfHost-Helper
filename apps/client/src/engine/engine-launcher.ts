@@ -161,6 +161,8 @@ export function launchPlan(options: {
   defaultEndpoint: string;
   /** The daemon's built entry, if found. */
   daemonEntry: string | undefined;
+  /** The Node that runs it; an installed app ships its own. Defaults to `node` on the PATH. */
+  node?: string;
 }): EngineCommand | undefined {
   const { env, localEndpoint, defaultEndpoint } = options;
   const entry = env.SELFHOST_DAEMON_ENTRY ?? options.daemonEntry;
@@ -175,5 +177,9 @@ export function launchPlan(options: {
   }
   // Always where this client looks, whatever SELFHOST_LISTEN the client inherited.
   childEnv.SELFHOST_LISTEN = `pipe:${localEndpoint}`;
-  return { command: env.SELFHOST_DAEMON_NODE ?? "node", args: [entry], env: childEnv };
+  return {
+    command: env.SELFHOST_DAEMON_NODE ?? options.node ?? "node",
+    args: [entry],
+    env: childEnv,
+  };
 }
