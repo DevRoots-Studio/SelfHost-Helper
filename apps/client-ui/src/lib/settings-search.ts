@@ -9,11 +9,11 @@ export interface SearchEntry<S extends string = string> {
 const normalize = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").trim();
 
 /** Entries matching a query: every word must appear in the title, section label or terms. */
-export function searchIndex<S extends string, E extends SearchEntry<S>>(
-  index: readonly E[],
+export function searchIndex<S extends string>(
+  index: readonly SearchEntry<S>[],
   sectionLabel: (section: S) => string,
   query: string,
-): E[] {
+): SearchEntry<S>[] {
   const words = normalize(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
   return index.filter((item) => {
