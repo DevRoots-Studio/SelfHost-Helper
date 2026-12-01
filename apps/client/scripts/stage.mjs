@@ -55,7 +55,8 @@ fs.writeFileSync(
     {
       name: "selfhost-helper",
       productName: "SelfHost Helper",
-      version: own.version,
+      // Releases pass the tag's version (release.yml); local builds keep package.json's.
+      version: process.env.SELFHOST_VERSION || own.version,
       description: "Run and share the apps on your computer.",
       author: "DevRoots Studio",
       type: "module",
