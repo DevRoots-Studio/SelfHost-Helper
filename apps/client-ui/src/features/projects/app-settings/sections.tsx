@@ -25,6 +25,7 @@ import { APP_ICONS, AppIcon } from "../app-icon";
 import { envAtom, projectsAtom } from "../atoms";
 import { closeAppSettings, holdUnsaved } from "./app-settings-state";
 import { Titled, useSavedNote } from "./saved-note";
+import { PortRow } from "./port-row";
 import { RuntimeRows } from "./runtime-rows";
 
 /** Name, color and icon: how the app shows in the sidebar and around the app. */
@@ -457,12 +458,9 @@ export function RunningSection({
         }
       />
       {service.port !== null && (
-        <SettingsRow
-          data-setting="port"
-          title="Port"
-          description="Given to the app as PORT. Fixed for as long as the app exists."
-          control={<span className="font-mono text-sm">{service.port}</span>}
-        />
+        <Suspense fallback={null}>
+          <PortRow connectionId={connectionId} service={service} editable={editable} />
+        </Suspense>
       )}
       {save.error && (
         <div className="py-3">
