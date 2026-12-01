@@ -15,7 +15,15 @@ import {
   SquareTerminalIcon,
   type LucideIcon,
 } from "lucide-react";
-import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Badge, Button, Empty, Skeleton, Tooltip } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
@@ -75,6 +83,9 @@ export function ProjectLayout({
       </Empty>
     );
   }
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  // The tab's own segment ("" for Overview): its content fades in when it changes.
+  const tab = path.split(`/p/${projectId}`)[1]?.split("/")[1] ?? "";
   return (
     // In a short window (280 CSS px at 200% zoom) the header scrolls away with the page, the
     // tab bar sticks, and the tab gets the whole height under it (F4).
@@ -82,20 +93,58 @@ export function ProjectLayout({
       <div className="shrink-0 px-6 pt-2">
         <ProjectHeader connectionId={connectionId} project={project} />
       </div>
-      <ProjectTabs connectionId={connectionId} projectId={projectId} />
+      <ProjectTabs
+        connectionId={connectionId}
+        projectId={projectId}
+        path={path}
+        deploying={isDeploying(project.services[0]?.latestDeployment)}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto short:h-[calc(100dvh-var(--titlebar-height)-2.5rem)] short:flex-none">
-        <Suspense fallback={<TabSkeleton />}>
-          <Outlet />
-        </Suspense>
+        <div key={tab} className="h-full animate-tab-in short:h-auto">
+          <Suspense fallback={<TabSkeleton />}>
+            <Outlet />
+          </Suspense>
+        </div>
       </div>
     </div>
   );
 }
 
-function ProjectTabs({ connectionId, projectId }: { connectionId: string; projectId: string }) {
+function ProjectTabs({
+  connectionId,
+  projectId,
+  path,
+  deploying,
+}: {
+  connectionId: string;
+  projectId: string;
+  path: string;
+  /** A start or restart is under way: the Deployments tab says so wherever you are. */
+  deploying: boolean;
+}) {
   const { can } = useMe(connectionId);
   const nav = useRef<HTMLElement>(null);
-  const path = useRouterState({ select: (s) => s.location.pathname });
+  const marker = useRef<HTMLSpanElement>(null);
+  // The marker glides from tab to tab, but lands without moving the first time and after a
+  // resize, so it never sweeps in from the edge.
+  const placed = useRef(false);
+  const place = useCallback(
+    (glide: boolean) => {
+      const el = nav.current;
+      const bar = marker.current;
+      if (!el || !bar) return;
+      // Found by href: when the path changes, the links haven't moved aria-current yet.
+      const current = [...el.querySelectorAll("a")].find((a) => a.pathname === path);
+      bar.style.opacity = current ? "1" : "0";
+      if (!current) return;
+      bar.style.transitionDuration = glide && placed.current ? "" : "0s";
+      bar.style.translate = `${current.offsetLeft + 6}px 0`;
+      bar.style.width = `${current.offsetWidth - 12}px`;
+      placed.current = true;
+    },
+    [path],
+  );
+  useLayoutEffect(() => place(true), [place]);
   // Which edges have more tabs past them, so the bar can fade there (F4).
   const [more, setMore] = useState({ start: false, end: false });
   const measure = useCallback(() => {
@@ -121,20 +170,25 @@ function ProjectTabs({ connectionId, projectId }: { connectionId: string; projec
       measure();
     });
     measure();
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(() => {
+      measure();
+      place(false);
+    });
     observer.observe(el);
+    // Tab widths change when the interface font finishes loading.
+    void document.fonts?.ready.then(() => place(false));
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [path, measure]);
+  }, [path, measure, place]);
   return (
     <nav
       ref={nav}
       aria-label="App sections"
       onScroll={measure}
       className={cn(
-        "mt-3 flex shrink-0 gap-1 overflow-x-auto border-b border-border bg-background px-4 [scrollbar-width:none] short:sticky short:top-0 short:z-10",
+        "relative mt-2 flex shrink-0 gap-0.5 overflow-x-auto border-b border-border bg-background px-4 [scrollbar-width:none] short:sticky short:top-0 short:z-10",
         more.end && !more.start && "mask-r-from-[calc(100%-2.5rem)]",
         more.start && !more.end && "mask-l-from-[calc(100%-2.5rem)]",
         more.start && more.end && "mask-x-from-[calc(100%-2.5rem)]",
@@ -146,15 +200,31 @@ function ProjectTabs({ connectionId, projectId }: { connectionId: string; projec
           to={to}
           params={{ connectionId, projectId }}
           activeOptions={{ exact: !!exact }}
-          className="relative -mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-2.5 text-sm rounded-t-md text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-3.5"
-          activeProps={{
-            className: "border-primary! font-medium text-foreground! [&_svg]:text-primary",
-          }}
+          // The link is the full height of the bar; the pill inside it is what lights up.
+          className="group/tab flex h-11 shrink-0 items-center text-sm text-muted-foreground outline-none hover:text-foreground aria-[current=page]:text-foreground [&_svg]:size-3.5"
         >
-          <Icon />
-          {label}
+          <span className="flex h-8 items-center gap-1.5 rounded-md px-2.5 transition-colors duration-150 group-hover/tab:bg-accent/70 group-focus-visible/tab:ring-2 group-focus-visible/tab:ring-ring group-aria-[current=page]/tab:font-medium group-aria-[current=page]/tab:[&_svg]:text-primary">
+            <Icon />
+            {label}
+            {to.endsWith("/deployments") && deploying && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 animate-pulse rounded-full bg-primary"
+                />
+                <span className="sr-only">, starting</span>
+              </>
+            )}
+          </span>
         </Link>
       ))}
+      {/* One marker under the current tab that moves between tabs, instead of each tab
+          drawing its own underline: the eye follows it to where you went. */}
+      <span
+        ref={marker}
+        aria-hidden="true"
+        className="pointer-events-none absolute start-0 bottom-0 h-0.5 rounded-full bg-primary opacity-0 transition-[translate,width] duration-220 ease-out motion-reduce:transition-none"
+      />
     </nav>
   );
 }
