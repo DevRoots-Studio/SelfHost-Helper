@@ -1,6 +1,6 @@
 import type { Service } from "@selfhost/contracts";
 import { useEffect, useRef, useState } from "react";
-import { Button, Field, Input } from "../../../components/ui";
+import { Button, Input, SettingsRow } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
@@ -59,21 +59,24 @@ export function PortRow({
   }, [dirty]);
   useEffect(() => () => holdUnsaved(null), []);
 
+  const error = problem ?? save.error ?? undefined;
   return (
-    <div data-setting="port" className="flex flex-col gap-3 px-4 py-3">
-      <Field
-        label={<Titled saved={saved.is("port")}>Port</Titled>}
-        description="Your app gets this as its PORT setting. Takes effect on its next start."
-        error={problem ?? save.error ?? undefined}
-      >
-        <div className="flex items-start gap-2">
+    <SettingsRow
+      data-setting="port"
+      title={<Titled saved={saved.is("port")}>Port</Titled>}
+      description="Your app gets this as its PORT setting. Takes effect on its next start."
+      control={
+        <>
           <Input
             ref={input}
+            aria-label="Port"
+            aria-invalid={error !== undefined || undefined}
+            aria-describedby={error !== undefined ? "port-error" : undefined}
             inputMode="numeric"
             type="number"
             min={1024}
             max={65535}
-            className="w-32 font-mono"
+            className="w-28 font-mono"
             value={value}
             disabled={!editable}
             onChange={(e) => {
@@ -86,15 +89,20 @@ export function PortRow({
             <Button
               variant="outline"
               size="sm"
-              className="h-8"
               disabled={save.pending}
               onClick={() => void submit()}
             >
               {save.pending ? "Saving…" : "Save port"}
             </Button>
           )}
-        </div>
-      </Field>
+        </>
+      }
+    >
+      {error !== undefined && (
+        <p id="port-error" className="text-xs text-destructive-foreground">
+          {error}
+        </p>
+      )}
       {done && !save.pending && (
         <RestartNotice
           connectionId={connectionId}
@@ -112,6 +120,6 @@ export function PortRow({
           )}
         </RestartNotice>
       )}
-    </div>
+    </SettingsRow>
   );
 }
