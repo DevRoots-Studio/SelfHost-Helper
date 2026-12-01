@@ -11,7 +11,12 @@ import {
   deriveThemeVariables,
   type ThemeDefinition,
 } from "./themes";
-import { DEFAULT_TYPOGRAPHY, parseTypography, typographyVariables } from "./typography";
+import {
+  DEFAULT_TYPOGRAPHY,
+  loadTypographyFonts,
+  parseTypography,
+  typographyVariables,
+} from "./typography";
 
 export type ThemePreference = "light" | "dark" | "system";
 const PREFERENCES: readonly ThemePreference[] = ["light", "dark", "system"];
@@ -109,13 +114,21 @@ export function ThemeController(): null {
     const vars = themeVariables(theme, resolved, contrast);
     for (const name of THEME_VARIABLES) root.style.removeProperty(name);
     for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
-    const fonts = typographyVariables(typography);
-    for (const [name, value] of Object.entries(fonts)) root.style.setProperty(name, value);
-    try {
-      localStorage.setItem(BOOT_KEY, JSON.stringify({ ...vars, ...fonts }));
-    } catch {
-      // only affects the first frame next time
-    }
+    let cancelled = false;
+    // Fonts are applied once their CSS is loaded, so choosing one never flashes the fallback.
+    void loadTypographyFonts(typography).then(() => {
+      if (cancelled) return;
+      const fonts = typographyVariables(typography);
+      for (const [name, value] of Object.entries(fonts)) root.style.setProperty(name, value);
+      try {
+        localStorage.setItem(BOOT_KEY, JSON.stringify({ ...vars, ...fonts }));
+      } catch {
+        // only affects the first frame next time
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [resolved, theme, contrast, typography]);
 
   useEffect(() => {

@@ -6,6 +6,8 @@ import { popupSurface } from "./menu";
 export interface SelectOption<V extends string> {
   value: V;
   label: string;
+  /** Renders this option's label in the given CSS font-family stack. */
+  fontFamily?: string;
   /** Shown but not choosable (e.g. Docker when it isn't installed). */
   disabled?: boolean;
 }
@@ -53,6 +55,7 @@ export function Select<V extends string>({
                 key={o.value}
                 value={o.value}
                 disabled={o.disabled}
+                style={o.fontFamily ? { fontFamily: o.fontFamily } : undefined}
                 className="grid min-h-7 cursor-default data-disabled:opacity-50 grid-cols-[1fr_auto] items-center gap-3 rounded-sm px-2 py-1 text-sm outline-none select-none data-highlighted:bg-accent"
               >
                 <BaseSelect.ItemText>{o.label}</BaseSelect.ItemText>
