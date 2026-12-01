@@ -1,12 +1,20 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { LogLine, TerminalLine, TerminalSession } from "@selfhost/contracts";
 import { ArrowDownIcon, ChevronRightIcon, EraserIcon, LockIcon, SquareIcon } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Button, SegmentedControl, Tooltip } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { ansiCss, hasAnsi, parseAnsi } from "../../../lib/ansi";
 import { cn } from "../../../lib/cn";
 import { errorMessage } from "../../../lib/errors";
+import { shouldFollow } from "../../../lib/follow";
 import { isMac } from "../../../lib/platform";
 import { useRemote } from "../../../lib/state/remote";
 import { useMe } from "../../workspace/use-me";
@@ -192,10 +200,32 @@ function FollowBox({
   emptyText: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const last = useRef({ top: 0, height: 0, client: 0 });
   const [follow, setFollow] = useState(true);
+  const followRef = useRef(true);
+  followRef.current = follow;
+  const pin = () => {
+    const el = box.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    last.current = { top: el.scrollTop, height: el.scrollHeight, client: el.clientHeight };
+  };
   useLayoutEffect(() => {
-    if (follow && box.current) box.current.scrollTop = box.current.scrollHeight;
+    if (follow) pin();
   }, [deps, follow]);
+  // Lines can change height after they're added (late layout, wrapping, resize): stay pinned.
+  useEffect(() => {
+    const target = content.current;
+    const el = box.current;
+    if (!target || !el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (followRef.current) pin();
+    });
+    observer.observe(target);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   return (
     <>
       <div
@@ -205,11 +235,16 @@ function FollowBox({
         tabIndex={0}
         onScroll={(e) => {
           const el = e.currentTarget;
-          setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 32);
+          const next = { top: el.scrollTop, height: el.scrollHeight, client: el.clientHeight };
+          const prev = last.current;
+          last.current = next;
+          setFollow((f) => shouldFollow(prev, next, f));
         }}
         className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-(length:--code-font-size) leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
-        {empty ? <p className="font-sans text-sm text-neutral-400">{emptyText}</p> : children}
+        <div ref={content}>
+          {empty ? <p className="font-sans text-sm text-neutral-400">{emptyText}</p> : children}
+        </div>
       </div>
       {!follow && (
         <Button
@@ -218,7 +253,7 @@ function FollowBox({
           className="absolute right-4 bottom-16 shadow-md"
           onClick={() => {
             setFollow(true);
-            box.current?.scrollTo({ top: box.current.scrollHeight });
+            pin();
           }}
         >
           <ArrowDownIcon />
@@ -249,7 +284,7 @@ function Line({ ts, stream, text }: { ts: number; stream: string; text: string }
   return (
     <div
       className={cn(
-        "flex gap-3 break-all whitespace-pre-wrap [content-visibility:auto]",
+        "flex gap-3 break-all whitespace-pre-wrap [contain-intrinsic-size:auto_1.25rem] [content-visibility:auto]",
         STREAM[stream],
         error && "-mx-4 bg-red-500/8 px-4",
       )}
