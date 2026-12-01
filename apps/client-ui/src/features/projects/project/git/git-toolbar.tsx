@@ -30,6 +30,7 @@ import { daemon } from "../../../../lib/broker/atoms";
 import { count } from "../../../../lib/count";
 import { errorMessage } from "../../../../lib/errors";
 import { useRemote } from "../../../../lib/state/remote";
+import { toast } from "sonner";
 import { useAction } from "../../../../lib/state/use-action";
 import { refreshGit } from "./changes-panel";
 import { gitBranchesAtom } from "./git-atoms";
@@ -49,18 +50,18 @@ export function GitToolbar({
   children: ReactNode;
 }) {
   const id = service.id;
-  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const [addingRemote, setAddingRemote] = useState(false);
   const [aborting, setAborting] = useState(false);
   const [switchError, setSwitchError] = useState<{ branch: string; error: string } | null>(null);
 
   const sync = useAction(async (what: "fetch" | "pull" | "push") => {
-    setNotice(null);
     setSwitchError(null);
     const git = (await daemon(connectionId)).git;
     try {
       const { output } = await git[what]({ id });
-      setNotice({ tone: "success", text: summary(what, output) });
+      // Done is said as a toast: it needs no answer, and the list below already shows the result.
+      // A failure stays inline, whole, where the button was (E1).
+      toast.success(summary(what, output), { id: `git-sync:${id}` });
     } finally {
       refreshGit(connectionId, id);
     }
@@ -171,30 +172,22 @@ export function GitToolbar({
           <SwitchError {...switchError} onDismiss={() => setSwitchError(null)} />
         </div>
       )}
-      {/* I3: how a sync went is said here; the region is on the page before it. */}
-      <p role="status" className="sr-only">
-        {notice && !sync.error ? notice.text : ""}
-      </p>
-      {(notice || sync.error) && (
+      {sync.error && (
         <div className="px-4 pb-3">
           <Alert
-            tone={sync.error ? "error" : notice!.tone}
-            live={!!sync.error}
+            tone="error"
             action={
               <Button
                 variant="ghost-muted"
                 size="icon-xs"
                 aria-label="Dismiss"
-                onClick={() => {
-                  setNotice(null);
-                  sync.clearError();
-                }}
+                onClick={() => sync.clearError()}
               >
                 <XIcon />
               </Button>
             }
           >
-            <span className="whitespace-pre-wrap">{sync.error ?? notice!.text}</span>
+            <span className="whitespace-pre-wrap">{sync.error}</span>
           </Alert>
         </div>
       )}
