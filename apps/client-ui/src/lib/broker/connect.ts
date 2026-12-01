@@ -5,6 +5,16 @@ import type { BrokerClient } from "@selfhost/client-sdk";
 /** Must match apps/client/src/ipc/channels.ts. */
 const BROKER_PORT_MESSAGE = "selfhost:broker-port";
 
+/** Mirrors UpdateState in apps/client/src/updates/updates.ts. */
+export type UpdateState =
+  | { kind: "unsupported" }
+  | { kind: "idle"; checkedAt: number | null }
+  | { kind: "checking" }
+  | { kind: "available"; version: string; mode: "auto" | "manual" }
+  | { kind: "downloading"; version: string; percent: number }
+  | { kind: "ready"; version: string }
+  | { kind: "error"; message: string; checkedAt: number | null };
+
 /** The bridge exposed by the Electron preload. */
 interface SelfhostBridge {
   platform: string;
@@ -17,6 +27,13 @@ interface SelfhostBridge {
   takeInviteLink?(): Promise<string | null>;
   /** Called when another invite link opened the app. */
   onInviteLink?(listener: () => void): void;
+  /** Update checks (installed builds only; older clients lack it). */
+  updates?: {
+    state(): Promise<UpdateState | null>;
+    check(): Promise<UpdateState | null>;
+    install(): void;
+    onChange(listener: (state: UpdateState) => void): void;
+  };
 }
 
 declare global {
