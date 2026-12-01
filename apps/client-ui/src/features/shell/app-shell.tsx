@@ -106,7 +106,7 @@ export function AppShell({
           className="app-drag flex h-(--titlebar-height) shrink-0 items-center gap-1 px-2"
           style={mac ? { paddingLeft: TRAFFIC_LIGHTS_INSET } : undefined}
         >
-          <Suspense fallback={<Skeleton className="h-6 flex-1" />}>
+          <Suspense fallback={<SwitcherSkeleton />}>
             <WorkspaceSwitcher connectionId={connectionId} />
           </Suspense>
         </div>
@@ -191,12 +191,29 @@ function NewAppLink({ connectionId }: { connectionId: string }) {
   );
 }
 
+/** The workspace switcher's row: logo, name. */
+function SwitcherSkeleton() {
+  return (
+    <div className="flex h-8 min-w-0 flex-1 items-center gap-2 px-1.5">
+      <Skeleton className="size-5 shrink-0" />
+      <Skeleton className="h-3.5 w-28" />
+    </div>
+  );
+}
+
+/** The "Apps" heading and a few rows, at the real row height (h-7). */
 function SidebarSkeleton() {
   return (
-    <div className="flex flex-col gap-2 px-2 pt-2">
-      <Skeleton className="h-3 w-12" />
-      <Skeleton className="h-5" />
-      <Skeleton className="h-5 w-4/5" />
+    <div className="flex flex-col gap-0.5">
+      <div className="flex h-7 items-center ps-2">
+        <Skeleton className="h-3 w-10" />
+      </div>
+      {["w-24", "w-32", "w-20", "w-28"].map((w) => (
+        <div key={w} className="flex h-7 items-center gap-2 px-2">
+          <Skeleton className="size-4 shrink-0" />
+          <Skeleton className={`h-3.5 ${w}`} />
+        </div>
+      ))}
     </div>
   );
 }

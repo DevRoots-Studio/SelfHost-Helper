@@ -1,6 +1,6 @@
-import { FileIcon, Loader2Icon, SearchIcon } from "lucide-react";
+import { FileIcon, SearchIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { CommandDialog } from "../../../../components/ui";
+import { CommandDialog, Skeleton } from "../../../../components/ui";
 import { daemon } from "../../../../lib/broker/atoms";
 import { cn } from "../../../../lib/cn";
 
@@ -164,9 +164,15 @@ function Picker({
           aria-label="Search files by name"
           className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
         />
-        {files === null && <Loader2Icon className="size-4 animate-spin text-muted-foreground" />}
       </label>
       <ul ref={list} role="listbox" className="max-h-[50vh] overflow-y-auto p-1.5">
+        {files === null &&
+          ["w-1/2", "w-2/3", "w-2/5", "w-3/5"].map((w) => (
+            <li key={w} aria-hidden="true" className="flex items-center gap-2 px-3 py-2">
+              <Skeleton className="size-4 shrink-0" />
+              <Skeleton className={`h-3.5 ${w}`} />
+            </li>
+          ))}
         {files !== null && results.length === 0 && (
           <li className="px-3 py-6 text-center text-sm text-muted-foreground">No files match.</li>
         )}
