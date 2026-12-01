@@ -6,12 +6,15 @@ export type AppSettingsSection = "general" | "running" | "commands" | "environme
 interface AppSettingsState {
   projectId: string | null;
   section: AppSettingsSection;
+  /** A setting to scroll to and highlight once the section shows. */
+  target: string | null;
 }
 
 /** The app settings pop-up: which app, and which section (null project = closed). */
 export const appSettingsAtom = Atom.make<AppSettingsState>({
   projectId: null,
   section: "general",
+  target: null,
 }).pipe(Atom.keepAlive, Atom.withLabel("appSettings"));
 
 /**
@@ -31,10 +34,18 @@ export function unsavedWork(): UnsavedWork | null {
   return unsaved;
 }
 
-export function openAppSettings(projectId: string, section: AppSettingsSection = "general") {
-  appRegistry.set(appSettingsAtom, { projectId, section });
+export function openAppSettings(
+  projectId: string,
+  section: AppSettingsSection = "general",
+  target: string | null = null,
+) {
+  appRegistry.set(appSettingsAtom, { projectId, section, target });
 }
 
 export function closeAppSettings() {
-  appRegistry.set(appSettingsAtom, { ...appRegistry.get(appSettingsAtom), projectId: null });
+  appRegistry.set(appSettingsAtom, {
+    ...appRegistry.get(appSettingsAtom),
+    projectId: null,
+    target: null,
+  });
 }

@@ -147,7 +147,7 @@ export function CommandsSection({
     const rows = form[name];
     const set = (next: StepRow[]) => change({ [name]: next });
     return (
-      <fieldset className="flex flex-col gap-1.5">
+      <fieldset data-setting={name} className="flex flex-col gap-1.5">
         <legend className="mb-1.5 text-sm font-medium text-foreground">{label}</legend>
         {rows.length === 0 && (
           <p className="text-xs text-muted-foreground">No {label.toLowerCase()} steps.</p>
@@ -229,6 +229,7 @@ export function CommandsSection({
         {steps("build", "Build")}
         {isStatic ? (
           <Field
+            data-setting="static-output"
             label={<Titled saved={saved.is("commands")}>Static files folder</Titled>}
             description="The folder with your built site, relative to the working folder."
             error={problem?.field === "static" ? problem.text : undefined}
@@ -246,6 +247,7 @@ export function CommandsSection({
           </Field>
         ) : (
           <Field
+            data-setting="start"
             label={<Titled saved={saved.is("commands")}>Start</Titled>}
             description="Runs your app. It should listen on the PORT setting."
             error={problem?.field === "start" ? problem.text : undefined}
@@ -263,6 +265,7 @@ export function CommandsSection({
           </Field>
         )}
         <Field
+          data-setting="workdir"
           label="Working folder"
           description="Where the commands run, relative to the app's folder."
         >
