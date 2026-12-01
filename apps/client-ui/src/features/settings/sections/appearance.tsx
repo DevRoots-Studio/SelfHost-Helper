@@ -11,7 +11,7 @@ import {
   SunIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useReducer, useState, type CSSProperties, type ReactNode } from "react";
 import {
   Button,
   ColorField,
@@ -54,6 +54,8 @@ import {
   DEFAULT_TYPOGRAPHY,
   HEADING_FONTS,
   UI_FONTS,
+  isFontLoaded,
+  loadFont,
   UI_SIZES,
   type FontChoice,
   type Typography,
@@ -299,6 +301,27 @@ function InterfaceSettings() {
 
 const CUSTOM = "__custom";
 
+/** Options labelled in their own font, but only for fonts that are already loaded. */
+function fontOptions(choices: readonly FontChoice[]) {
+  return choices.map((c) => ({
+    value: c.key,
+    label: c.label,
+    fontFamily: isFontLoaded(c) ? c.stack : undefined,
+  }));
+}
+
+/** Loads the selected preset font and re-renders once it's ready, so its option previews itself. */
+function useSelectedFontLoaded(choices: readonly FontChoice[], value: string) {
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    let live = true;
+    void loadFont(choices, value).then(() => live && bump());
+    return () => {
+      live = false;
+    };
+  }, [choices, value]);
+}
+
 /** A font select with an "Other…" option for any font installed on the computer. */
 function FontSelect({
   label,
@@ -311,6 +334,7 @@ function FontSelect({
   choices: readonly FontChoice[];
   onChange(value: string): void;
 }) {
+  useSelectedFontLoaded(choices, value);
   const isPreset = choices.some((c) => c.key === value);
   const [custom, setCustom] = useState(isPreset ? "" : value);
   const [showCustom, setShowCustom] = useState(!isPreset);
@@ -339,10 +363,7 @@ function FontSelect({
           setShowCustom(false);
           onChange(next);
         }}
-        options={[
-          ...choices.map((c) => ({ value: c.key, label: c.label })),
-          { value: CUSTOM, label: "Other…" },
-        ]}
+        options={[...fontOptions(choices), { value: CUSTOM, label: "Other…" }]}
       />
     </div>
   );
@@ -378,6 +399,7 @@ function SizeSelect({
 function TypographySettings() {
   const [t, setT] = useAtom(typographyAtom);
   const set = (patch: Partial<Typography>) => setT({ ...t, ...patch });
+  useSelectedFontLoaded(HEADING_FONTS, t.heading);
   const changed = JSON.stringify(t) !== JSON.stringify(DEFAULT_TYPOGRAPHY);
   return (
     <SettingsSection title="Typography" data-setting="fonts">
@@ -420,7 +442,7 @@ function TypographySettings() {
             aria-label="Heading font"
             value={HEADING_FONTS.some((h) => h.key === t.heading) ? t.heading : "serif"}
             onValueChange={(heading) => set({ heading })}
-            options={HEADING_FONTS.map((h) => ({ value: h.key, label: h.label }))}
+            options={fontOptions(HEADING_FONTS)}
           />
         }
       />
