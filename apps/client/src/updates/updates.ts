@@ -68,6 +68,13 @@ export function createUpdater(): Updater {
     set({ ...state, percent: Math.min(100, Math.max(0, Math.round(progress.percent))) });
   });
   autoUpdater.on("update-downloaded", (info) => set({ kind: "ready", version: info.version }));
+  // A download that fails partway: say so, and let the next check start over (otherwise the state
+  // would stay "downloading" and every later check would return early).
+  autoUpdater.on("error", (error) => {
+    if (state.kind === "downloading") {
+      set({ kind: "error", message: describe(error), checkedAt: Date.now() });
+    }
+  });
 
   const runCheck = async (): Promise<UpdateState> => {
     // Keep what we know while a version waits to be downloaded, downloads or waits for a restart.
@@ -114,7 +121,7 @@ export function createUpdater(): Updater {
 function describe(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
   // The first line is the reason; the rest is usually a dump of headers.
-  return text.split("\n")[0]?.slice(0, 200) || "Something went wrong.";
+  return text.split("\n")[0]?.slice(0, 200) || "The update server didn't answer.";
 }
 
 /** Writes the updater's own messages to updates.log in the logs folder (it logs no tokens). */
