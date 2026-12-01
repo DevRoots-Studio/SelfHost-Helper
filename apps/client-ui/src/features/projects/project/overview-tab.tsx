@@ -1,15 +1,21 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { Service, ServiceStats } from "@selfhost/contracts";
+import type { Project, Service, ServiceStats } from "@selfhost/contracts";
 import { Link } from "@tanstack/react-router";
-import { ArrowRightIcon } from "lucide-react";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { ArrowRightIcon, PencilIcon, PlusIcon } from "lucide-react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { AreaChart, overTheLast } from "../../../components/charts/area-chart";
 import { Alert, Button, Panel, Skeleton } from "../../../components/ui";
 import { ansiCss, hasAnsi, parseAnsi } from "../../../lib/ansi";
+import { daemon } from "../../../lib/broker/atoms";
 import { cn } from "../../../lib/cn";
+import { count } from "../../../lib/count";
+import { errorMessage } from "../../../lib/errors";
+import { isMac } from "../../../lib/platform";
+import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
 import { useMe } from "../../workspace/use-me";
-import { logTailAtom, projectAtom, statsAtom } from "../atoms";
+import { openAppSettings } from "../app-settings/app-settings-state";
+import { logTailAtom, projectAtom, projectsAtom, statsAtom } from "../atoms";
 import { DeploymentList } from "./deployment-list";
 import { TabPage } from "./project-layout";
 
@@ -40,7 +46,10 @@ const formatCpu = (v: number) => `${v >= 10 ? v.toFixed(0) : v.toFixed(1)}%`;
 const plural = new Intl.PluralRules(undefined);
 const cores = (n: number) => `${n} ${plural.select(n) === "one" ? "core" : "cores"}`;
 
-/** The app right now: live CPU and memory, what it printed last, and recent deployments. */
+/**
+ * The app at a glance: live usage beside how it's set up, notes people keep about it, the last
+ * lines it printed and its recent starts. Two columns when there's room, one when not.
+ */
 export function OverviewTab({
   connectionId,
   projectId,
@@ -51,12 +60,12 @@ export function OverviewTab({
   const project = useRemote(projectAtom(`${connectionId}:${projectId}`));
   const { can } = useMe(connectionId);
   const service = project?.services[0];
-  if (!service) return null;
+  if (!project || !service) return null;
   const latest = service.latestDeployment;
 
   return (
     <TabPage>
-      <div className="flex flex-col gap-8">
+      <div className="@container flex flex-col gap-8">
         {latest?.error && (latest.state === "failed" || latest.state === "crashed") && (
           <Alert
             tone="error"
@@ -79,60 +88,44 @@ export function OverviewTab({
             {latest.error}
           </Alert>
         )}
-        {can("METRICS_VIEW") && (
-          <Suspense fallback={<UsageSkeleton />}>
-            <Usage connectionId={connectionId} service={service} />
-          </Suspense>
-        )}
-        <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
-          {can("LOGS_VIEW") && (
-            <Panel
-              title="Recent output"
-              actions={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  render={
-                    <Link
-                      to="/w/$connectionId/p/$projectId/console"
-                      params={{ connectionId, projectId }}
-                    />
-                  }
-                >
-                  Console
-                  <ArrowRightIcon />
-                </Button>
-              }
-            >
-              <RecentOutput connectionId={connectionId} serviceId={service.id} />
+        <div className="grid gap-8 @4xl:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]">
+          <div className="flex min-w-0 flex-col gap-8">
+            {can("METRICS_VIEW") && (
+              <Suspense fallback={<UsageSkeleton />}>
+                <Usage connectionId={connectionId} service={service} />
+              </Suspense>
+            )}
+            {can("LOGS_VIEW") && (
+              <ConsoleGlance connectionId={connectionId} projectId={projectId} service={service} />
+            )}
+          </div>
+          <aside className="flex min-w-0 flex-col gap-8" aria-label="About this app">
+            <Setup service={service} />
+            <Notes connectionId={connectionId} project={project} canEdit={can("PROJECT_EDIT")} />
+            <Panel title="Recent deployments" bodyClassName="py-1">
+              <DeploymentList
+                connectionId={connectionId}
+                serviceId={service.id}
+                limit={5}
+                compact
+              />
             </Panel>
-          )}
-          <Panel title="Recent deployments" bodyClassName="py-1">
-            <DeploymentList connectionId={connectionId} serviceId={service.id} limit={5} compact />
-          </Panel>
+          </aside>
         </div>
       </div>
     </TabPage>
   );
 }
 
-/** The stat strip and the chart row of Usage, so the page below doesn't move when it loads. */
+/** The usage cards and the facts row, so the page below doesn't move when they load. */
 function UsageSkeleton() {
   return (
-    <div className="flex flex-col gap-8">
-      <div className="grid grid-cols-2 border-y border-border sm:grid-cols-5">
-        {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="flex flex-col gap-1.5 px-4 py-4 first:ps-0">
-            <Skeleton className="h-3 w-10" />
-            <Skeleton className="h-6 w-16" />
-            <Skeleton className="h-3 w-24" />
-          </div>
-        ))}
+    <div className="flex flex-col gap-4">
+      <div className="grid gap-4 @xl:grid-cols-2">
+        <Skeleton className="h-60 rounded-xl" />
+        <Skeleton className="h-60 rounded-xl" />
       </div>
-      <div className="grid gap-8 lg:grid-cols-2">
-        <Skeleton className="h-40" />
-        <Skeleton className="h-40" />
-      </div>
+      <Skeleton className="h-16 rounded-xl" />
     </div>
   );
 }
@@ -152,11 +145,14 @@ function Usage({ connectionId, service }: { connectionId: string; service: Servi
   // can lag behind it by a few seconds.
   const live = service.status === "running";
   const idle = service.status === "starting" ? "Starting…" : "Not running";
+  const window = capitalize(overTheLast(stats.history.length * stats.intervalMs));
+  const crowded = live && memoryShare !== null && !!capLabel && memoryShare > 0.9;
   return (
-    <div className="flex flex-col gap-8">
-      <dl className="grid grid-cols-2 border-y border-border sm:grid-cols-5 sm:divide-x sm:divide-border">
-        <Stat
+    <section aria-label="Usage" className="flex flex-col gap-4">
+      <div className="grid gap-4 @xl:grid-cols-2">
+        <MetricCard
           label="CPU"
+          value={live && stats.cpu !== null ? formatCpu(stats.cpu) : "—"}
           hint={
             !live
               ? idle
@@ -164,11 +160,19 @@ function Usage({ connectionId, service }: { connectionId: string; service: Servi
                 ? `Limited to ${cores(cpuCap)}`
                 : `${cores(stats.host.cores)} on this computer`
           }
+          window={window}
         >
-          {live && stats.cpu !== null ? formatCpu(stats.cpu) : "—"}
-        </Stat>
-        <Stat
+          <UsageChart
+            stats={stats}
+            label="CPU"
+            pick={(s) => s.cpu}
+            format={formatCpu}
+            minMax={10}
+          />
+        </MetricCard>
+        <MetricCard
           label="Memory"
+          value={live && stats.memory !== null ? formatBytes(stats.memory) : "—"}
           hint={
             !live
               ? idle
@@ -178,23 +182,32 @@ function Usage({ connectionId, service }: { connectionId: string; service: Servi
                   ? `Limited to ${formatBytes(memoryCap)}`
                   : `${formatBytes(stats.host.memory)} on this computer`
           }
-          tone={
-            live && memoryShare !== null && capLabel && memoryShare > 0.9 ? "warning" : undefined
-          }
+          tone={crowded ? "warning" : undefined}
+          window={window}
+          meter={live && memoryShare !== null ? memoryShare : null}
         >
-          {live && stats.memory !== null ? formatBytes(stats.memory) : "—"}
-        </Stat>
-        <Stat label="Up for" hint={live && stats.startedAt ? "Since it last started" : idle}>
+          <UsageChart
+            stats={stats}
+            label="Memory"
+            pick={(s) => s.memory}
+            format={(v) => formatBytes(v)}
+            minMax={64 * 1024 * 1024}
+            bytes
+          />
+        </MetricCard>
+      </div>
+      <dl className="grid grid-cols-3 divide-x divide-border rounded-xl border border-border">
+        <Fact label="Up for" hint={live && stats.startedAt ? "Since it last started" : idle}>
           {live && stats.startedAt ? <Uptime since={stats.startedAt} /> : "—"}
-        </Stat>
-        <Stat
+        </Fact>
+        <Fact
           label="Restarts"
           hint={stats.restarts > 0 ? "After crashing" : "No crashes"}
           tone={stats.restarts > 0 ? "warning" : undefined}
         >
-          {stats.restarts}
-        </Stat>
-        <Stat
+          {String(stats.restarts)}
+        </Fact>
+        <Fact
           label="Processes"
           hint={
             !live || !stats.running
@@ -204,25 +217,71 @@ function Usage({ connectionId, service }: { connectionId: string; service: Servi
                 : `Main process ${stats.pid}`
           }
         >
-          {live && stats.running ? stats.processes : "—"}
-        </Stat>
+          {live && stats.running ? String(stats.processes) : "—"}
+        </Fact>
       </dl>
-      <div className="grid gap-8 lg:grid-cols-2">
-        <UsageChart title="CPU" stats={stats} pick={(s) => s.cpu} format={formatCpu} minMax={10} />
-        <UsageChart
-          title="Memory"
-          stats={stats}
-          pick={(s) => s.memory}
-          format={(v) => formatBytes(v)}
-          minMax={64 * 1024 * 1024}
-          bytes
-        />
-      </div>
-    </div>
+    </section>
   );
 }
 
-function Stat({
+/** One live measure: the number now, what it's measured against, and its recent history. */
+function MetricCard({
+  label,
+  value,
+  hint,
+  tone,
+  window,
+  meter = null,
+  children,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  tone?: "warning";
+  window: string;
+  /** Share of what it may use (0..1), drawn as a bar under the number. */
+  meter?: number | null;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      aria-label={label}
+      className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4"
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-sm font-semibold">{label}</h2>
+        <span className="truncate text-xs text-muted-foreground">{window}</span>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <p
+          className={cn(
+            "text-3xl leading-none font-medium tabular-nums",
+            tone === "warning" && "text-warning-foreground",
+          )}
+        >
+          <Measure text={value} />
+        </p>
+        <p className="truncate text-xs text-muted-foreground" title={hint}>
+          {hint}
+        </p>
+        {meter !== null && (
+          <div aria-hidden="true" className="mt-1 h-1 overflow-hidden rounded-full bg-muted">
+            <div
+              className={cn(
+                "h-full rounded-full transition-[width] duration-500 ease-out",
+                tone === "warning" ? "bg-warning" : "bg-primary/70",
+              )}
+              style={{ width: `${Math.min(100, Math.max(1, meter * 100))}%` }}
+            />
+          </div>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Fact({
   label,
   hint,
   tone,
@@ -234,11 +293,11 @@ function Stat({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 px-4 py-4 first:ps-0">
+    <div className="flex min-w-0 flex-col gap-1 px-4 py-3">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd
         className={cn(
-          "font-sans text-2xl leading-none font-medium tabular-nums",
+          "text-lg leading-none font-medium tabular-nums",
           tone === "warning" && "text-warning-foreground",
         )}
       >
@@ -263,7 +322,7 @@ function Measure({ text }: { text: string }) {
         !part ? null : /^\d/.test(part) ? (
           <span key={i}>{part}</span>
         ) : (
-          <span key={i} className="text-sm font-normal text-muted-foreground">
+          <span key={i} className="text-[0.55em] font-normal text-muted-foreground">
             {part}
           </span>
         ),
@@ -283,66 +342,317 @@ function Uptime({ since }: { since: number }) {
 }
 
 function UsageChart({
-  title,
   stats,
+  label,
   pick,
   format,
   minMax,
   bytes,
 }: {
-  title: string;
   stats: ServiceStats;
+  label: string;
   pick(sample: { cpu: number; memory: number }): number | null;
   format(value: number): string;
   minMax: number;
   bytes?: boolean;
 }) {
   const points = stats.history.map((s) => ({ t: s.t, value: pick(s) ?? 0 }));
-  return (
-    <Panel
-      title={title}
-      description={`${capitalize(overTheLast(stats.history.length * stats.intervalMs))}, while this page is open`}
-      bodyClassName="pt-4"
-    >
-      <AreaChart points={points} label={title} format={format} minMax={minMax} bytes={bytes} />
-    </Panel>
-  );
+  return <AreaChart points={points} label={label} format={format} minMax={minMax} bytes={bytes} />;
 }
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-function RecentOutput({ connectionId, serviceId }: { connectionId: string; serviceId: string }) {
-  const { lines } = useAtomValue(logTailAtom(`${connectionId}:${serviceId}`));
-  const recent = lines.slice(-10);
-  if (recent.length === 0) {
-    return <p className="py-6 text-sm text-muted-foreground">Nothing printed yet.</p>;
-  }
-  return (
-    <pre className="overflow-x-auto rounded-md bg-neutral-950 px-3 py-2.5 font-mono text-(length:--code-font-size) leading-5 text-neutral-200">
-      {recent.map((line, i) => (
-        <div
-          key={i}
-          className={cn(
-            "flex gap-2 whitespace-pre-wrap",
-            line.stream === "stderr" && "-mx-3 bg-red-500/8 px-3 text-red-400",
-          )}
-        >
-          {/* O1: error output is marked by more than its colour. */}
-          <span aria-hidden="true" className="w-2 shrink-0 text-center select-none">
-            {line.stream === "stderr" ? "!" : ""}
-          </span>
-          {line.stream === "stderr" && <span className="sr-only">error output: </span>}
-          <span className="min-w-0">
-            {hasAnsi(line.text)
-              ? parseAnsi(line.text).segments.map((seg, j) => (
-                  <span key={j} style={ansiCss(seg.style)}>
-                    {seg.text}
-                  </span>
-                ))
-              : line.text}
-          </span>
-        </div>
-      ))}
-    </pre>
+/** The command line a step runs, as someone would type it. */
+function commandLine(step: { command: string; args: readonly string[] }): string {
+  return [step.command, ...step.args.map((a) => (/[\s"']/.test(a) ? JSON.stringify(a) : a))].join(
+    " ",
   );
 }
+
+const RESTARTS: Record<Service["restartPolicy"], string> = {
+  never: "Stays stopped if it crashes",
+  "on-failure": "Restarts if it crashes",
+  always: "Always restarts",
+};
+
+/** How the app is set up to run, in a few facts; the details live in its settings. */
+function Setup({ service }: { service: Service }) {
+  const plan = service.plan;
+  const runtime = plan?.runtime;
+  const facts: { label: string; value: ReactNode; mono?: boolean }[] = [
+    {
+      label: "Runtime",
+      value:
+        service.driver === "docker"
+          ? "Docker"
+          : runtime
+            ? `${capitalize(runtime.name)} ${runtime.version}`
+            : "This computer",
+    },
+    ...(plan?.start
+      ? [{ label: "Start command", value: commandLine(plan.start), mono: true }]
+      : plan?.staticOutput
+        ? [{ label: "Serves", value: `${plan.staticOutput}/`, mono: true }]
+        : []),
+    ...(service.port !== null ? [{ label: "Port", value: String(service.port), mono: true }] : []),
+    { label: "Folder", value: service.source.path, mono: true },
+    { label: "On a crash", value: RESTARTS[service.restartPolicy] },
+    {
+      label: "With the computer",
+      value: service.autoStart ? "Starts when it starts" : "Started by hand",
+    },
+  ];
+  return (
+    <Panel
+      title="Setup"
+      actions={
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => openAppSettings(service.projectId, "running")}
+        >
+          Change
+        </Button>
+      }
+    >
+      <dl className="flex flex-col divide-y divide-border/60">
+        {facts.map(({ label, value, mono }) => (
+          <div key={label} className="flex items-baseline justify-between gap-4 py-2">
+            <dt className="shrink-0 text-xs text-muted-foreground">{label}</dt>
+            <dd
+              className={cn("min-w-0 truncate text-end text-sm", mono && "font-mono text-xs")}
+              title={typeof value === "string" ? value : undefined}
+            >
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
+  );
+}
+
+/** Notes people keep about the app: what it's for, how to log in, what to watch out for. */
+function Notes({
+  connectionId,
+  project,
+  canEdit,
+}: {
+  connectionId: string;
+  project: Project;
+  canEdit: boolean;
+}) {
+  const saved = project.description ?? "";
+  const [draft, setDraft] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const editing = draft !== null;
+  useEffect(() => {
+    if (editing) box.current?.focus();
+  }, [editing]);
+
+  const save = async () => {
+    if (draft === null) return;
+    if (draft.trim() === saved.trim()) return setDraft(null);
+    setPending(true);
+    setError(null);
+    try {
+      await (await daemon(connectionId)).projects.update({ id: project.id, description: draft });
+      refresh(projectsAtom(connectionId), projectAtom(`${connectionId}:${project.id}`));
+      setDraft(null);
+    } catch (e) {
+      setError(`Couldn't save the notes. ${errorMessage(e)}`);
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <Panel
+      title="Notes"
+      actions={
+        canEdit &&
+        !editing &&
+        saved && (
+          <Button variant="ghost" size="sm" onClick={() => setDraft(saved)}>
+            <PencilIcon />
+            Edit
+          </Button>
+        )
+      }
+      bodyClassName="pt-3"
+    >
+      {editing ? (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <textarea
+            ref={box}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                void save();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                setDraft(null);
+                setError(null);
+              }
+            }}
+            aria-label="Notes"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "notes-error" : undefined}
+            maxLength={10_000}
+            rows={6}
+            placeholder="e.g. Admin login is in the team vault. Restart after changing .env."
+            className="min-h-28 w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm leading-relaxed shadow-xs/5 outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/24"
+          />
+          {error && (
+            <p id="notes-error" className="text-xs text-destructive-foreground">
+              {error}
+            </p>
+          )}
+          <div className="flex items-center justify-end gap-2">
+            <span className="me-auto text-xs text-muted-foreground">
+              {isMac() ? "⌘" : "Ctrl+"}Enter to save
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setDraft(null);
+                setError(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={pending}>
+              {pending ? "Saving…" : "Save notes"}
+            </Button>
+          </div>
+        </form>
+      ) : saved ? (
+        <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">{saved}</p>
+      ) : (
+        <div className="flex flex-col items-start gap-2.5">
+          <p className="text-sm text-muted-foreground">
+            {canEdit
+              ? "Keep what's worth remembering here: what it's for, how to log in, what to watch out for."
+              : "No notes about this app yet."}
+          </p>
+          {canEdit && (
+            <Button variant="outline" size="sm" onClick={() => setDraft("")}>
+              <PlusIcon />
+              Add notes
+            </Button>
+          )}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+/** The last lines the app printed, live, with how many were errors; the console is one click. */
+function ConsoleGlance({
+  connectionId,
+  projectId,
+  service,
+}: {
+  connectionId: string;
+  projectId: string;
+  service: Service;
+}) {
+  const { lines } = useAtomValue(logTailAtom(`${connectionId}:${service.id}`));
+  const recent = lines.slice(-12);
+  const errors = recent.filter((l) => l.stream === "stderr").length;
+  const live = service.status === "running";
+  return (
+    <Panel
+      title="Console"
+      description={
+        recent.length === 0
+          ? undefined
+          : errors > 0
+            ? `${count(errors, "error", "errors")} in the last ${recent.length} lines`
+            : live
+              ? "Live · the last lines it printed"
+              : "The last lines it printed"
+      }
+      actions={
+        <Button
+          variant="ghost"
+          size="sm"
+          render={
+            <Link to="/w/$connectionId/p/$projectId/console" params={{ connectionId, projectId }} />
+          }
+        >
+          Open console
+          <ArrowRightIcon />
+        </Button>
+      }
+      bodyClassName="pt-3"
+    >
+      {recent.length === 0 ? (
+        <p className="rounded-lg bg-neutral-950 px-4 py-6 text-sm text-neutral-400">
+          Nothing printed yet. The app's output shows up here when it starts.
+        </p>
+      ) : (
+        <div className="relative overflow-hidden rounded-lg bg-neutral-950">
+          <pre className="max-h-72 overflow-auto px-3 py-2.5 font-mono text-(length:--code-font-size) leading-5 text-neutral-200">
+            {recent.map((line, i) => (
+              <div
+                key={`${line.ts}.${i}`}
+                className={cn(
+                  "flex gap-2 whitespace-pre-wrap",
+                  line.stream === "stderr" && "-mx-3 bg-red-500/8 px-3 text-red-400",
+                  line.stream === "system" && "text-neutral-500 italic",
+                )}
+              >
+                <span className="shrink-0 text-neutral-600 tabular-nums select-none">
+                  {clock.format(line.ts)}
+                </span>
+                {/* O1: error output is marked by more than its colour. */}
+                <span aria-hidden="true" className="w-2 shrink-0 text-center select-none">
+                  {line.stream === "stderr" ? "!" : ""}
+                </span>
+                {line.stream === "stderr" && <span className="sr-only">error output: </span>}
+                <span className="min-w-0 break-all">
+                  {hasAnsi(line.text)
+                    ? parseAnsi(line.text).segments.map((seg, j) => (
+                        <span key={j} style={ansiCss(seg.style)}>
+                          {seg.text}
+                        </span>
+                      ))
+                    : line.text}
+                </span>
+              </div>
+            ))}
+          </pre>
+          {live && (
+            <span className="pointer-events-none absolute end-3 top-2.5 flex items-center gap-1.5 rounded-full bg-neutral-900/90 px-2 py-0.5 text-[11px] text-neutral-400">
+              <span
+                aria-hidden="true"
+                className="size-1.5 animate-pulse rounded-full bg-emerald-400"
+              />
+              Live
+            </span>
+          )}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+const clock = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
