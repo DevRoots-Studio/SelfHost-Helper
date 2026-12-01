@@ -98,11 +98,15 @@ export function SidebarApps({ connectionId }: { connectionId: string }) {
 
   return (
     <div className="flex min-h-0 flex-col gap-0.5">
-      <div className="flex h-7 items-center justify-between ps-2 pe-1">
+      <div className="flex h-7 items-center justify-between ps-2 pe-px">
         <span className="text-xs font-medium text-sidebar-muted-foreground">Apps</span>
         <Menu>
           <Tooltip content="Add">
-            <MenuTrigger render={<Button variant="ghost-muted" size="icon-xs" aria-label="Add" />}>
+            <MenuTrigger
+              render={
+                <Button variant="ghost-muted" size="icon-xs" className="size-5" aria-label="Add" />
+              }
+            >
               <PlusIcon />
             </MenuTrigger>
           </Tooltip>
