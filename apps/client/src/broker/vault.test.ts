@@ -71,6 +71,25 @@ describe("ConnectionVault", () => {
     expect(vault.refreshToken("c1")).toBeUndefined();
   });
 
+  it.each([
+    ["empty", ""],
+    ["cut short", '{"version":1,"connections":[{"id"'],
+    ["from an unknown version", '{"version":9,"connections":[]}'],
+  ])("sets an unreadable file aside (%s) and starts without it", (_name, content) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+    const vault = new ConnectionVault(file, box());
+    expect(() => vault.load()).not.toThrow();
+    expect(vault.list()).toEqual([]);
+    expect(fs.existsSync(file)).toBe(false);
+    expect(fs.readFileSync(vault.setAside!, "utf8")).toBe(content);
+    // And it saves again as normal.
+    vault.save(local, "shr_secret");
+    const reloaded = new ConnectionVault(file, box());
+    reloaded.load();
+    expect(reloaded.list()).toEqual([local]);
+  });
+
   it("removes connections", () => {
     const vault = new ConnectionVault(file, box());
     vault.save(local, "shr");
