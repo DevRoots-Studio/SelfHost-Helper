@@ -35,7 +35,8 @@ jobs:
         include:
           - { name: Windows x64, os: windows-latest, args: --win --x64 }
           - { name: macOS arm64, os: macos-latest, args: --mac --arm64 }
-          - { name: macOS x64, os: macos-13, args: --mac --x64 }
+          # Native addons are built for the runner: x64 needs an Intel machine.
+          - { name: macOS x64, os: macos-15-intel, args: --mac --x64 }
           - { name: Linux x64, os: ubuntu-latest, args: --linux --x64 }
     steps:
       - uses: actions/checkout@v4
