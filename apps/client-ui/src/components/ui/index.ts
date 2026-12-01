@@ -34,7 +34,7 @@ export {
 export { PageHeader, Panel } from "./panel";
 export { Select, type SelectOption } from "./select";
 export { SettingsRow, SettingsSection } from "./settings";
-export { Skeleton } from "./skeleton";
+export { Skeleton, SkeletonText } from "./skeleton";
 export { Switch } from "./switch";
 export { SegmentedControl } from "./toggle-group";
 export { Tooltip, TooltipProvider } from "./tooltip";

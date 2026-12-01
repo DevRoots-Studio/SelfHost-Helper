@@ -24,7 +24,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Badge, Button, Empty, Skeleton, Tooltip } from "../../../components/ui";
+import { Badge, Button, Empty, Skeleton, SkeletonText, Tooltip } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
@@ -356,9 +356,17 @@ function ServiceActions({
 
 function TabSkeleton() {
   return (
-    <div className="flex flex-col gap-3 px-6 py-4">
-      <Skeleton className="h-24" />
+    <div className="flex flex-col gap-8 px-6 pt-5 pb-10">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="flex flex-col gap-1.5">
+            <Skeleton className="h-3 w-10" />
+            <Skeleton className="h-6 w-16" />
+          </div>
+        ))}
+      </div>
       <Skeleton className="h-40" />
+      <SkeletonText lines={3} />
     </div>
   );
 }

@@ -80,7 +80,7 @@ export function OverviewTab({
           </Alert>
         )}
         {can("METRICS_VIEW") && (
-          <Suspense fallback={<Skeleton className="h-64" />}>
+          <Suspense fallback={<UsageSkeleton />}>
             <Usage connectionId={connectionId} service={service} />
           </Suspense>
         )}
@@ -113,6 +113,27 @@ export function OverviewTab({
         </div>
       </div>
     </TabPage>
+  );
+}
+
+/** The stat strip and the chart row of Usage, so the page below doesn't move when it loads. */
+function UsageSkeleton() {
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="grid grid-cols-2 border-y border-border sm:grid-cols-5">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="flex flex-col gap-1.5 px-4 py-4 first:ps-0">
+            <Skeleton className="h-3 w-10" />
+            <Skeleton className="h-6 w-16" />
+            <Skeleton className="h-3 w-24" />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-8 lg:grid-cols-2">
+        <Skeleton className="h-40" />
+        <Skeleton className="h-40" />
+      </div>
+    </div>
   );
 }
 

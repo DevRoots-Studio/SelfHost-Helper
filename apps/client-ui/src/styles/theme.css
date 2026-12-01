@@ -220,6 +220,45 @@
   }
 }
 
+/* A loading placeholder (components/ui/skeleton.tsx): a soft highlight sweeps across the
+   accent fill. It fades in after 150 ms so a fast load never flashes one. Reduced motion
+   swaps the sweep for a slow opacity breathe. */
+@keyframes skeleton-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes skeleton-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes skeleton-breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+@utility skeleton {
+  background-color: var(--accent);
+  background-image: linear-gradient(
+    90deg,
+    transparent 25%,
+    color-mix(in oklab, var(--foreground) 7%, transparent) 50%,
+    transparent 75%
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation:
+    skeleton-in 200ms ease 150ms backwards,
+    skeleton-shimmer 1.8s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    background-image: none;
+    animation:
+      skeleton-in 200ms ease 150ms backwards,
+      skeleton-breathe 2s ease-in-out infinite;
+  }
+}
+
 /* Electron: the title bar is a drag region; controls inside it opt out. */
 @utility app-drag {
   -webkit-app-region: drag;
