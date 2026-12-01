@@ -57,7 +57,8 @@ function focusMainWindow(): void {
 }
 
 function clientUiRoot(): string {
-  // Development/monorepo: the built @selfhost/client-ui package. Packaging adds a resources path later.
+  // Installed: copied next to the app (electron-builder.yml). Development: the built package.
+  if (app.isPackaged) return path.join(process.resourcesPath, "ui");
   return path.join(
     path.dirname(require.resolve("@selfhost/client-ui/package.json")),
     "dist",

@@ -1,0 +1,76 @@
+# Installers for the desktop app (docs/architecture/13, ADR-0018: unsigned, ADR-0032).
+# Run `pnpm --filter @selfhost/client dist` after `pnpm run build`; scripts/stage.mjs lays out
+# what ships. The version comes from the release tag (see .github/workflows/release.yml).
+
+# Same id as v0, so v1 installs over it (ADR-0017).
+appId: com.selfhosthelper.app
+productName: SelfHost Helper
+copyright: Copyright © DevRoots Studio
+artifactName: SelfHost-Helper-${version}-${os}-${arch}.${ext}
+
+directories:
+  app: stage/app
+  output: release
+  buildResources: build
+
+asar: true
+# The main process is bundled; nothing to rebuild or collect (without the pattern electron-builder
+# falls back to apps/client and copies its dependencies, which main.js already contains).
+npmRebuild: false
+nodeGypRebuild: false
+files:
+  - "**/*"
+  - "!**/node_modules/**"
+
+extraResources:
+  - from: stage/selfhost
+    to: selfhost
+  - from: stage/ui
+    to: ui
+
+protocols:
+  - name: SelfHost Helper invite link
+    schemes: [selfhost]
+
+# ADR-0032: the app can't be turned into a general Node runtime or debugged into.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableCookieEncryption: true
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
+  loadBrowserProcessSpecificV8Snapshot: false
+  grantFileProtocolExtraPrivileges: false
+
+win:
+  target: nsis
+nsis:
+  oneClick: true
+  perMachine: false
+  allowToChangeInstallationDirectory: false
+  deleteAppDataOnUninstall: false
+
+mac:
+  target: [dmg, zip]
+  category: public.app-category.developer-tools
+  # Ad-hoc signed (ADR-0018): Gatekeeper says "unidentified developer", not "damaged".
+  identity: "-"
+  hardenedRuntime: false
+  gatekeeperAssess: false
+dmg:
+  sign: false
+
+linux:
+  target: [AppImage, deb, rpm]
+  # The window and the menu entry are the same app to the desktop.
+  syncDesktopName: true
+  category: Development
+  maintainer: DevRoots Studio
+  synopsis: Run and share the apps on your computer.
+
+publish:
+  provider: github
+  owner: DevRoots-Studio
+  repo: SelfHost-Helper
+  releaseType: draft

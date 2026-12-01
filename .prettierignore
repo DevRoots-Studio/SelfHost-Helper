@@ -12,3 +12,5 @@ docs/architecture/*.md
 /electron
 /MyToDo.md
 packages/db/migrations
+apps/client/stage
+apps/client/release

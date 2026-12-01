@@ -5,8 +5,10 @@ node_modules/
 # Build output
 dist/
 build/
+# Except the app icon and other installer resources (electron-builder.yml).
+!apps/client/build/
 out/
-release/
+apps/client/release/
 release-dev/
 .turbo/
 *.tsbuildinfo
@@ -39,3 +41,5 @@ pnpm-debug.log*
 
 # Built locally from scripts/walkthroughs/fake-docker/docker.cs
 scripts/walkthroughs/fake-docker/docker.exe
+# What an installer ships, laid out by apps/client/scripts/stage.mjs
+apps/client/stage/
