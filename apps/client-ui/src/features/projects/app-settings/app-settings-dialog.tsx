@@ -5,6 +5,7 @@ import {
   PlayCircleIcon,
   SearchIcon,
   SlidersHorizontalIcon,
+  TerminalSquareIcon,
   TriangleAlertIcon,
   XIcon,
   type LucideIcon,
@@ -25,6 +26,7 @@ import {
   type AppSettingsSection,
   type UnsavedWork,
 } from "./app-settings-state";
+import { CommandsSection } from "./commands-section";
 import { EnvSection, GeneralSection, RemoveSection, RunningSection } from "./sections";
 
 const SECTIONS: readonly {
@@ -47,6 +49,15 @@ const SECTIONS: readonly {
     description: "Restarts, starting with the computer, folder and port.",
     icon: PlayCircleIcon,
     terms: "restart crash autostart start with computer boot folder path port",
+  },
+  {
+    id: "commands",
+    label: "Commands",
+    description:
+      "What installs, builds and starts your app. Changes apply the next time it starts.",
+    icon: TerminalSquareIcon,
+    terms:
+      "commands install build start run script npm working folder workdir static files output steps",
   },
   {
     id: "environment",
@@ -243,6 +254,8 @@ function SectionBody({
       return <GeneralSection key={project.id} connectionId={connectionId} project={project} />;
     case "running":
       return service ? <RunningSection connectionId={connectionId} service={service} /> : null;
+    case "commands":
+      return service ? <CommandsSection connectionId={connectionId} service={service} /> : null;
     case "environment":
       return service ? <EnvSection connectionId={connectionId} service={service} /> : null;
     case "danger":

@@ -1,7 +1,7 @@
 import { Atom } from "effect/reactivity";
 import { appRegistry } from "../../../lib/state/registry";
 
-export type AppSettingsSection = "general" | "running" | "environment" | "danger";
+export type AppSettingsSection = "general" | "running" | "commands" | "environment" | "danger";
 
 interface AppSettingsState {
   projectId: string | null;
