@@ -250,7 +250,9 @@ export const servicesContract = {
     .output(DeploymentSchema),
   /**
    * Change how the app runs: restart policy, starting with the computer, where it runs (native or
-   * Docker) and its CPU and memory limits. Switching where it runs stops the app; deploy again.
+   * Docker), its CPU and memory limits, its plan (how it's installed, built and started) and its
+   * port. Switching where it runs stops the app; deploy again. A new plan or port applies on the
+   * next start. Changing the commands in the plan needs SERVICE_EDIT_COMMANDS as well.
    */
   update: base
     .meta({ access: { kind: "permission", permissions: ["PROJECT_EDIT"], scope: "project" } })
@@ -262,6 +264,9 @@ export const servicesContract = {
         autoStart: z.boolean().optional(),
         driver: z.enum(["native", "docker"]).optional(),
         limits: ServiceLimitsSchema.optional(),
+        plan: PlanSchema.optional(),
+        /** The host port the app listens on (its PORT setting). */
+        port: z.number().int().min(1024).max(65535).optional(),
       }),
     )
     .output(ServiceSchema),
