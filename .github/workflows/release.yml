@@ -58,7 +58,7 @@ jobs:
           else v="0.0.0-pr.${{ github.run_number }}"; fi
           echo "value=$v" >> "$GITHUB_OUTPUT"
       - name: Stage
-        run: pnpm --filter @selfhost/client stage
+        run: pnpm --filter @selfhost/client run stage
         env:
           SELFHOST_VERSION: ${{ steps.version.outputs.value }}
       - name: Package
