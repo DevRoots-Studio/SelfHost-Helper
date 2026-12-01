@@ -1,15 +1,25 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { LogLine, TerminalLine, TerminalSession } from "@selfhost/contracts";
-import { ArrowDownIcon, ChevronRightIcon, EraserIcon, LockIcon, SquareIcon } from "lucide-react";
+import type { TerminalSession } from "@selfhost/contracts";
+import {
+  ArrowDownIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  EraserIcon,
+  LockIcon,
+  SearchIcon,
+  SquareIcon,
+} from "lucide-react";
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Button, SegmentedControl, Tooltip } from "../../../components/ui";
+import { Button, Input, SegmentedControl, Tooltip } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { ansiCss, hasAnsi, parseAnsi } from "../../../lib/ansi";
 import { cn } from "../../../lib/cn";
@@ -19,8 +29,14 @@ import { isMac } from "../../../lib/platform";
 import { useRemote } from "../../../lib/state/remote";
 import { useMe } from "../../workspace/use-me";
 import { logTailAtom, projectAtom, terminalAtom } from "../atoms";
-
-type View = "output" | "commands";
+import {
+  applyFilter,
+  findAll,
+  mergeStreams,
+  splitByRanges,
+  type Entry,
+  type Filter,
+} from "./console/stream";
 
 const time = new Intl.DateTimeFormat(undefined, {
   hour: "2-digit",
@@ -39,8 +55,9 @@ const STREAM: Record<string, string> = {
 const history = new Map<string, string[]>();
 
 /**
- * The app console: what the app prints, and a prompt that runs commands in its folder (with its
- * settings and runtime). While a command runs, what you type goes to it.
+ * The app console: one stream of what the app prints and what commands run at the prompt print
+ * (in the app's folder, with its settings and runtime), filterable by source or to errors, with
+ * find. While a command runs, what you type goes to it.
  */
 export function ConsoleTab({
   connectionId,
@@ -51,15 +68,15 @@ export function ConsoleTab({
 }) {
   const project = useRemote(projectAtom(`${connectionId}:${projectId}`));
   const service = project?.services[0];
-  const [view, setView] = useState<View>("output");
+  const [filter, setFilter] = useState<Filter>("all");
   if (!service) return null;
   return (
     <div className="flex h-full flex-col">
       <ConsoleBody
         connectionId={connectionId}
         serviceId={service.id}
-        view={view}
-        onView={setView}
+        filter={filter}
+        onFilter={setFilter}
       />
     </div>
   );
@@ -68,17 +85,33 @@ export function ConsoleTab({
 function ConsoleBody({
   connectionId,
   serviceId,
-  view,
-  onView,
+  filter,
+  onFilter,
 }: {
   connectionId: string;
   serviceId: string;
-  view: View;
-  onView(view: View): void;
+  filter: Filter;
+  onFilter(filter: Filter): void;
 }) {
   const { can } = useMe(connectionId);
   const allowed = can("TERMINAL_OPEN");
   const feed = useAtomValue(terminalAtom(`${connectionId}:${serviceId}`));
+  const tail = useAtomValue(logTailAtom(`${connectionId}:${serviceId}`));
+  const entries = useMemo(() => mergeStreams(tail.lines, feed.lines), [tail.lines, feed.lines]);
+  const errors = useMemo(() => entries.filter((e) => e.stream === "stderr").length, [entries]);
+  const shown = useMemo(() => applyFilter(entries, filter), [entries, filter]);
+  const [query, setQuery] = useState("");
+  const find = useRef<HTMLInputElement>(null);
+  // Matches per shown line, numbered across the stream; the current one starts at the newest.
+  const matches = useMemo(
+    () => shown.map((e) => (query ? findAll(plainText(e.text), query) : [])),
+    [shown, query],
+  );
+  const total = useMemo(() => matches.reduce((n, m) => n + m.length, 0), [matches]);
+  const [current, setCurrent] = useState(0);
+  // A new search (or filter) starts at the newest match; new lines arriving keep your place.
+  useEffect(() => setCurrent(Math.max(0, total - 1)), [query, filter]);
+  const step = (by: number) => total > 0 && setCurrent((c) => (c + by + total) % total);
   const running = feed.sessions.filter((s) => s.state === "running");
   const finished = feed.sessions
     .filter((s) => s.state !== "running")
@@ -97,7 +130,8 @@ function ConsoleBody({
       const client = await daemon(connectionId);
       if (active) await client.terminal.input({ sessionId: active.id, data: command });
       else await client.terminal.run({ id: serviceId, command });
-      onView("commands");
+      // Its output must be visible: only the app's output (or only errors) would hide it.
+      if (filter === "app" || filter === "errors") onFilter("all");
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -120,28 +154,43 @@ function ConsoleBody({
   };
 
   return (
-    <>
-      <div className="flex shrink-0 items-center justify-between gap-3 px-6 py-2.5">
-        <SegmentedControl<View>
-          aria-label="Console view"
-          value={view}
-          onValueChange={onView}
+    <div
+      className="contents"
+      onKeyDown={(e) => {
+        // Find, as in a browser, while anywhere in the console.
+        if (e.key.toLowerCase() === "f" && (e.metaKey || e.ctrlKey) && !e.shiftKey) {
+          e.preventDefault();
+          find.current?.focus();
+          find.current?.select();
+        }
+      }}
+    >
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-6 py-2.5">
+        <SegmentedControl<Filter>
+          aria-label="Show"
+          value={filter}
+          onValueChange={onFilter}
           options={[
-            { value: "output", label: "App output" },
+            { value: "all", label: "All" },
+            { value: "app", label: "App" },
             {
               value: "commands",
               label: running.length > 0 ? `Commands · ${running.length} running` : "Commands",
             },
+            {
+              value: "errors",
+              label: errors > 0 ? `Errors · ${errors.toLocaleString()}` : "Errors",
+            },
           ]}
         />
-        {view === "commands" && (
-          <div className="flex items-center gap-1.5">
-            {active && (
-              <Button variant="outline" size="sm" onClick={() => void kill(active)}>
-                <SquareIcon />
-                Stop command
-              </Button>
-            )}
+        <div className="flex items-center gap-1.5">
+          {active && (
+            <Button variant="outline" size="sm" onClick={() => void kill(active)}>
+              <SquareIcon />
+              Stop command
+            </Button>
+          )}
+          {feed.sessions.length > 0 && (
             <Tooltip content="Clear finished commands">
               <Button
                 variant="ghost-muted"
@@ -152,15 +201,25 @@ function ConsoleBody({
                 <EraserIcon />
               </Button>
             </Tooltip>
-          </div>
-        )}
+          )}
+          <FindBox
+            inputRef={find}
+            query={query}
+            onQuery={setQuery}
+            total={total}
+            current={current}
+            onStep={step}
+          />
+        </div>
       </div>
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden border-t border-border bg-neutral-950 dark:border-white/8">
-        {view === "output" ? (
-          <OutputLines connectionId={connectionId} serviceId={serviceId} />
-        ) : (
-          <CommandLines lines={feed.lines} />
-        )}
+        <Stream
+          entries={shown}
+          filter={filter}
+          matches={matches}
+          current={query && total > 0 ? current : null}
+          error={tail.error !== null ? errorMessage(tail.error) : null}
+        />
         {/* O2: the log isn't a live region; how a command ended is said here, once. */}
         <p role="status" className="sr-only">
           {finished ? ended(finished) : ""}
@@ -175,7 +234,7 @@ function ConsoleBody({
           onInterrupt={active ? () => void kill(active) : undefined}
         />
       </div>
-    </>
+    </div>
   );
 }
 
@@ -192,10 +251,13 @@ function FollowBox({
   deps,
   empty,
   emptyText,
+  hold = false,
 }: {
   children: ReactNode;
   deps: unknown;
   empty: boolean;
+  /** Don't pull to the bottom (while finding: the current match is what's in view). */
+  hold?: boolean;
   /** E3: what will show up here, not just "nothing yet". */
   emptyText: string;
 }) {
@@ -204,7 +266,7 @@ function FollowBox({
   const last = useRef({ top: 0, height: 0, client: 0 });
   const [follow, setFollow] = useState(true);
   const followRef = useRef(true);
-  followRef.current = follow;
+  followRef.current = follow && !hold;
   const pin = () => {
     const el = box.current;
     if (!el) return;
@@ -212,8 +274,8 @@ function FollowBox({
     last.current = { top: el.scrollTop, height: el.scrollHeight, client: el.clientHeight };
   };
   useLayoutEffect(() => {
-    if (follow) pin();
-  }, [deps, follow]);
+    if (follow && !hold) pin();
+  }, [deps, follow, hold]);
   // Lines can change height after they're added (late layout, wrapping, resize): stay pinned.
   useEffect(() => {
     const target = content.current;
@@ -259,7 +321,7 @@ function FollowBox({
           {empty ? <p className="font-sans text-sm text-neutral-400">{emptyText}</p> : children}
         </div>
       </div>
-      {!follow && (
+      {(!follow || hold) && (
         <Button
           size="sm"
           variant="secondary"
@@ -292,14 +354,76 @@ function AnsiText({ text }: { text: string }) {
   );
 }
 
-function Line({ ts, stream, text }: { ts: number; stream: string; text: string }) {
+/** The text of a line without its terminal colour codes, as find sees it. */
+function plainText(text: string): string {
+  return hasAnsi(text)
+    ? parseAnsi(text)
+        .segments.map((seg) => seg.text)
+        .join("")
+    : text;
+}
+
+/** A line's text with its finds marked; marked lines lose their colours, not their words. */
+function Marked({
+  text,
+  ranges,
+  first,
+  current,
+}: {
+  text: string;
+  ranges: readonly [number, number][];
+  /** The stream-wide number of this line's first match. */
+  first: number;
+  current: number | null;
+}) {
+  const plain = plainText(text);
+  return (
+    <span>
+      {splitByRanges(plain, ranges).map((part, i) =>
+        part.match === null ? (
+          <span key={i}>{part.text}</span>
+        ) : (
+          <mark
+            key={i}
+            data-match={first + part.match}
+            className={cn(
+              "rounded-[3px] text-inherit",
+              first + part.match === current
+                ? "bg-amber-400/80 text-neutral-950 outline outline-amber-300"
+                : "bg-amber-400/25",
+            )}
+          >
+            {part.text}
+          </mark>
+        ),
+      )}
+    </span>
+  );
+}
+
+function Line({
+  entry,
+  ranges,
+  first,
+  current,
+}: {
+  entry: Entry;
+  ranges: readonly [number, number][];
+  first: number;
+  current: number | null;
+}) {
+  const { ts, stream, text, source } = entry;
   const error = stream === "stderr";
   return (
     <div
       className={cn(
         "flex gap-3 break-all whitespace-pre-wrap [contain-intrinsic-size:auto_1.25rem] [content-visibility:auto]",
         STREAM[stream],
-        error && "-mx-4 bg-red-500/8 px-4",
+        (error || source === "command") && "-mx-4 px-4",
+        error && "bg-red-500/8",
+        // Lines from commands run at the prompt carry a lane, so they read apart from the app's.
+        // Drawn inside the line: content-visibility clips anything painted outside it.
+        source === "command" && "shadow-[inset_2px_0_0_--theme(--color-sky-400/45%)]",
       )}
     >
       <span className="shrink-0 text-neutral-600 tabular-nums select-none">{time.format(ts)}</span>
@@ -311,11 +435,11 @@ function Line({ ts, stream, text }: { ts: number; stream: string; text: string }
         {error ? "!" : ""}
       </span>
       {error && <span className="sr-only">error output: </span>}
-      {stream === "stdin" ? (
-        <span>
-          <span className="text-neutral-500 select-none">❯ </span>
-          {text}
-        </span>
+      {stream === "stdin" && <span className="-me-2 text-neutral-500 select-none">❯ </span>}
+      {ranges.length > 0 ? (
+        <Marked text={text} ranges={ranges} first={first} current={current} />
+      ) : stream === "stdin" ? (
+        <span>{text}</span>
       ) : (
         <AnsiText text={text} />
       )}
@@ -323,33 +447,131 @@ function Line({ ts, stream, text }: { ts: number; stream: string; text: string }
   );
 }
 
-function OutputLines({ connectionId, serviceId }: { connectionId: string; serviceId: string }) {
-  const { lines, error } = useAtomValue(logTailAtom(`${connectionId}:${serviceId}`));
+const EMPTY: Record<Filter, string> = {
+  all: "Your app's output and the commands you run show up here. Try npm install.",
+  app: "The app's output shows up here when it starts.",
+  commands: "Commands you run show up here. Try npm install.",
+  errors: "No errors. What the app or a command writes as errors shows up here.",
+};
+
+function Stream({
+  entries,
+  filter,
+  matches,
+  current,
+  error,
+}: {
+  entries: readonly Entry[];
+  filter: Filter;
+  matches: readonly [number, number][][];
+  current: number | null;
+  error: string | null;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  // Bring the current find into view (and keep it there while lines arrive).
+  useLayoutEffect(() => {
+    if (current === null) return;
+    box.current
+      ?.querySelector(`[data-match="${current}"]`)
+      ?.scrollIntoView({ block: "center", inline: "nearest" });
+  }, [current, matches]);
+  let numbered = 0;
   return (
-    <FollowBox
-      deps={lines}
-      empty={lines.length === 0 && error === null}
-      emptyText="The app's output shows up here when it starts."
-    >
-      {error !== null && <p className="text-red-400">{errorMessage(error)}</p>}
-      {lines.map((line: LogLine, i) => (
-        <Line key={i} ts={line.ts} stream={line.stream} text={line.text} />
-      ))}
-    </FollowBox>
+    <div ref={box} className="contents">
+      <FollowBox
+        deps={entries}
+        empty={entries.length === 0 && error === null}
+        emptyText={EMPTY[filter]}
+        hold={current !== null}
+      >
+        {error !== null && <p className="text-red-400">{error}</p>}
+        {entries.map((entry, i) => {
+          const ranges = matches[i] ?? [];
+          const first = numbered;
+          numbered += ranges.length;
+          return (
+            <Line key={entry.key} entry={entry} ranges={ranges} first={first} current={current} />
+          );
+        })}
+      </FollowBox>
+    </div>
   );
 }
 
-function CommandLines({ lines }: { lines: readonly TerminalLine[] }) {
+function FindBox({
+  inputRef,
+  query,
+  onQuery,
+  total,
+  current,
+  onStep,
+}: {
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  query: string;
+  onQuery(query: string): void;
+  total: number;
+  current: number;
+  onStep(by: number): void;
+}) {
   return (
-    <FollowBox
-      deps={lines}
-      empty={lines.length === 0}
-      emptyText="Commands you run show up here. Try npm install."
-    >
-      {lines.map((line) => (
-        <Line key={line.seq} ts={line.ts} stream={line.stream} text={line.text} />
-      ))}
-    </FollowBox>
+    <div className="flex items-center gap-1">
+      <Input
+        ref={inputRef}
+        size="sm"
+        className="w-52"
+        start={<SearchIcon />}
+        aria-label="Find in the console"
+        placeholder={`Find  ${isMac() ? "⌘" : "Ctrl+"}F`}
+        value={query}
+        onChange={(e) => onQuery(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            onStep(e.shiftKey ? -1 : 1);
+          } else if (e.key === "Escape" && query) {
+            e.preventDefault();
+            onQuery("");
+          }
+        }}
+        end={
+          query ? (
+            <span className="pe-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+              {total === 0 ? "No matches" : `${current + 1} of ${total.toLocaleString()}`}
+            </span>
+          ) : undefined
+        }
+      />
+      {query && (
+        <>
+          <Tooltip content="Previous match (Shift+Enter)">
+            <Button
+              variant="ghost-muted"
+              size="icon-sm"
+              aria-label="Previous match"
+              disabled={total === 0}
+              onClick={() => onStep(-1)}
+            >
+              <ChevronUpIcon />
+            </Button>
+          </Tooltip>
+          <Tooltip content="Next match (Enter)">
+            <Button
+              variant="ghost-muted"
+              size="icon-sm"
+              aria-label="Next match"
+              disabled={total === 0}
+              onClick={() => onStep(1)}
+            >
+              <ChevronDownIcon />
+            </Button>
+          </Tooltip>
+        </>
+      )}
+      {/* The count, said once it settles, for screen readers. */}
+      <span role="status" className="sr-only">
+        {query ? (total === 0 ? "No matches" : `${total} matches`) : ""}
+      </span>
+    </div>
   );
 }
 
