@@ -10,6 +10,14 @@ export const IPC = {
   inviteLink: "invite:arrived",
   /** Page takes the waiting invite link, if any. */
   takeInviteLink: "invite:take",
+  /** Renderer asks for the update status. */
+  updatesState: "updates:state",
+  /** Renderer asks for an update check the person started; answers with the new status. */
+  updatesCheck: "updates:check",
+  /** Renderer asks to restart into the update, or to open its download page. */
+  updatesInstall: "updates:install",
+  /** Main tells the page the update status changed. */
+  updatesChanged: "updates:changed",
 } as const;
 
 /** window.postMessage tag the preload uses to hand the broker port to the page. */

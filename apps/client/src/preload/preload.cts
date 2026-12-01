@@ -9,6 +9,10 @@ const PICK_FOLDER = "dialog:pick-folder";
 const SET_THEME = "theme:set";
 const INVITE_ARRIVED = "invite:arrived";
 const TAKE_INVITE = "invite:take";
+const UPDATES_STATE = "updates:state";
+const UPDATES_CHECK = "updates:check";
+const UPDATES_INSTALL = "updates:install";
+const UPDATES_CHANGED = "updates:changed";
 
 // MessagePorts cannot cross contextBridge; forward it to the page with window.postMessage.
 ipcRenderer.on(BROKER_PORT, (event) => {
@@ -28,5 +32,17 @@ contextBridge.exposeInMainWorld("selfhost", {
   /** Called when a new invite link opened the app; take it with takeInviteLink. */
   onInviteLink: (listener: () => void): void => {
     ipcRenderer.on(INVITE_ARRIVED, () => listener());
+  },
+  updates: {
+    /** The current update status. */
+    state: (): Promise<unknown> => ipcRenderer.invoke(UPDATES_STATE),
+    /** Check now; resolves with the status once the check finishes. */
+    check: (): Promise<unknown> => ipcRenderer.invoke(UPDATES_CHECK),
+    /** Restart into a downloaded update, or open the release page when it installs by hand. */
+    install: (): void => ipcRenderer.send(UPDATES_INSTALL),
+    /** Called with the new status whenever it changes. */
+    onChange: (listener: (state: unknown) => void): void => {
+      ipcRenderer.on(UPDATES_CHANGED, (_event, state: unknown) => listener(state));
+    },
   },
 });
