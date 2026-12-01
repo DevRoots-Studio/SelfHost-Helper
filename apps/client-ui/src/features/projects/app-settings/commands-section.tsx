@@ -191,8 +191,9 @@ export function CommandsSection({
 
   return (
     <SettingsSection>
-      <div ref={ref} className="flex flex-col gap-5 px-4 py-3">
-        {plan.notes.length > 0 && (
+      <div ref={ref} className="flex flex-col gap-5 py-3.5">
+        {/* What detection found; once the commands are hand-written, it no longer describes them. */}
+        {plan.detector !== "custom" && plan.notes.length > 0 && (
           <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
             {plan.notes.map((note, i) => (
               <li key={i}>{note}</li>
