@@ -1,16 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Project } from "@selfhost/contracts";
+import { Suspense, useMemo, useRef, useState } from "react";
 import {
-  KeyRoundIcon,
-  PlayCircleIcon,
-  SearchIcon,
-  SlidersHorizontalIcon,
-  TerminalSquareIcon,
-  TriangleAlertIcon,
-  XIcon,
-  type LucideIcon,
-} from "lucide-react";
-import { Suspense, useState } from "react";
+  SettingsSearchInput,
+  SettingsSearchResults,
+  useSettingFlash,
+} from "../../../components/settings-search";
 import {
   Modal,
   ModalClose,
@@ -33,55 +28,10 @@ import {
   type AppSettingsSection,
   type UnsavedWork,
 } from "./app-settings-state";
+import { appSettingsIndex, searchAppSettings } from "./app-settings-search";
+import { APP_SECTION_BY_ID, APP_SETTINGS_SECTIONS } from "./app-settings-sections";
 import { CommandsSection } from "./commands-section";
 import { EnvSection, GeneralSection, RemoveSection, RunningSection } from "./sections";
-
-const SECTIONS: readonly {
-  id: AppSettingsSection;
-  label: string;
-  description: string;
-  icon: LucideIcon;
-  terms: string;
-}[] = [
-  {
-    id: "general",
-    label: "General",
-    description: "Name, color and icon.",
-    icon: SlidersHorizontalIcon,
-    terms: "name rename color colour icon look",
-  },
-  {
-    id: "running",
-    label: "Running",
-    description: "Restarts, starting with the computer, folder and port.",
-    icon: PlayCircleIcon,
-    terms: "restart crash autostart start with computer boot folder path port",
-  },
-  {
-    id: "commands",
-    label: "Commands",
-    description:
-      "What installs, builds and starts your app. Changes apply the next time it starts.",
-    icon: TerminalSquareIcon,
-    terms:
-      "commands install build start run script npm working folder workdir static files output steps",
-  },
-  {
-    id: "environment",
-    label: "Environment",
-    description:
-      "Values your app reads from its environment. Changes apply the next time it starts. PORT is set for you.",
-    icon: KeyRoundIcon,
-    terms: "environment variables env secrets keys api token config",
-  },
-  {
-    id: "danger",
-    label: "Danger zone",
-    description: "Remove this app from SelfHost Helper.",
-    icon: TriangleAlertIcon,
-    terms: "remove delete uninstall forget",
-  },
-];
 
 /** One app's settings as a pop-up (opened from the sidebar menu or the app page). */
 export function AppSettingsDialog({ connectionId }: { connectionId: string }) {
@@ -143,23 +93,40 @@ function Body({
   guard(go: () => void): void;
 }) {
   const project = useRemote(projectAtom(`${connectionId}:${projectId}`));
-  const { section } = useAtomValue(appSettingsAtom);
+  const state = useAtomValue(appSettingsAtom);
+  const { section, target } = state;
   const { can } = useMe(connectionId);
   const [query, setQuery] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  useSettingFlash(box, target, state);
+  const service = project?.services[0];
+  const canViewEnv = can("ENV_VIEW");
+  const canRemove = can("PROJECT_DELETE");
+  const index = useMemo(
+    () =>
+      appSettingsIndex({
+        hasService: !!service,
+        hasPort: !!service && service.port !== null,
+        docker: service?.driver === "docker",
+        plan: service?.plan ? (service.plan.start ? "start" : "static") : "none",
+        canViewEnv,
+        canRemove,
+      }),
+    [service, canViewEnv, canRemove],
+  );
   if (!project) return null;
 
-  const allowed = SECTIONS.filter(
-    (s) =>
-      (s.id !== "environment" || can("ENV_VIEW")) && (s.id !== "danger" || can("PROJECT_DELETE")),
+  const allowed = APP_SETTINGS_SECTIONS.filter(
+    (s) => (s.id !== "environment" || canViewEnv) && (s.id !== "danger" || canRemove),
   );
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = words.length
-    ? allowed.filter((s) => {
-        const hay = `${s.label} ${s.description} ${s.terms}`.toLowerCase();
-        return words.every((w) => hay.includes(w));
-      })
-    : allowed;
+  const searching = query.trim() !== "";
+  const results = searchAppSettings(index, query);
   const current = allowed.find((s) => s.id === section) ?? allowed[0]!;
+  const jump = (to: AppSettingsSection, setting: string | null = null) => {
+    if (to !== current.id) guard(() => openAppSettings(projectId, to, setting));
+    else openAppSettings(projectId, to, setting);
+    setQuery("");
+  };
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -171,61 +138,43 @@ function Body({
           <AppIcon project={project} className="size-4" />
           <span className="truncate text-sm font-semibold">{project.name}</span>
         </div>
-        <label className="flex h-8 items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/24">
-          <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && shown[0]) {
-                const id = shown[0].id;
-                guard(() => openAppSettings(projectId, id));
-                setQuery("");
-              }
-              if (e.key === "Escape" && query) {
-                e.stopPropagation();
-                setQuery("");
-              }
-            }}
-            placeholder="Search"
-            aria-label="Search app settings"
-            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => setQuery("")}
-              className="rounded p-0.5 text-muted-foreground hover:text-foreground"
-            >
-              <XIcon className="size-3" />
-            </button>
+        <SettingsSearchInput
+          query={query}
+          onQueryChange={setQuery}
+          onSubmit={() => results[0] && jump(results[0].section, results[0].id)}
+          placeholder="Search settings"
+          label="Search app settings"
+        />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {searching ? (
+            <SettingsSearchResults
+              query={query}
+              results={results}
+              sections={APP_SECTION_BY_ID}
+              onPick={(item) => jump(item.section, item.id)}
+              onClear={() => setQuery("")}
+            />
+          ) : (
+            <div className="flex flex-col gap-0.5">
+              {allowed.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={id === current.id ? "page" : undefined}
+                  onClick={() => jump(id)}
+                  className={cn(
+                    "flex h-8 items-center gap-2.5 rounded-md px-2 text-sm text-sidebar-foreground outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:text-muted-foreground",
+                    id === current.id &&
+                      "bg-sidebar-row-active font-medium shadow-xs/5 hover:bg-sidebar-row-active [&_svg]:text-foreground",
+                    id === "danger" && "[&_svg]:text-destructive-foreground/80",
+                  )}
+                >
+                  <Icon />
+                  {label}
+                </button>
+              ))}
+            </div>
           )}
-        </label>
-        <div className="flex flex-col gap-0.5">
-          {shown.length === 0 && (
-            <p className="px-2 py-4 text-center text-xs text-muted-foreground">Nothing matches.</p>
-          )}
-          {shown.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              aria-current={id === current.id ? "page" : undefined}
-              onClick={() => {
-                if (id !== current.id) guard(() => openAppSettings(projectId, id));
-                setQuery("");
-              }}
-              className={cn(
-                "flex h-8 items-center gap-2.5 rounded-md px-2 text-sm text-sidebar-foreground outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:text-muted-foreground",
-                id === current.id &&
-                  "bg-sidebar-row-active font-medium shadow-xs/5 hover:bg-sidebar-row-active [&_svg]:text-foreground",
-                id === "danger" && "[&_svg]:text-destructive-foreground/80",
-              )}
-            >
-              <Icon />
-              {label}
-            </button>
-          ))}
         </div>
       </nav>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -236,7 +185,7 @@ function Body({
           </div>
           <ModalClose className="-mt-1 -mr-3" />
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto px-8 pb-10">
+        <div ref={box} className="min-h-0 flex-1 overflow-y-auto px-8 pb-10">
           <Suspense fallback={<SectionSkeleton />}>
             <SectionBody connectionId={connectionId} project={project} section={current.id} />
           </Suspense>

@@ -207,7 +207,7 @@ export function EnvSection({ connectionId, service }: { connectionId: string; se
   const running = service.status === "running" || service.status === "starting";
   return (
     <SettingsSection>
-      <div ref={form} className="flex flex-col gap-2 py-3">
+      <div ref={form} data-setting="env" className="flex flex-col gap-2 py-3">
         {theirs && (
           <Alert
             tone="warning"
@@ -355,6 +355,7 @@ export function RemoveSection({
   return (
     <SettingsSection>
       <SettingsRow
+        data-setting="remove"
         title="Remove this app"
         description="Stops it and forgets its settings and history. Your folder and its files are not touched."
         control={
