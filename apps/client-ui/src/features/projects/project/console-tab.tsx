@@ -233,6 +233,19 @@ function FollowBox({
         role="log"
         aria-label="Output"
         tabIndex={0}
+        // Leaving the bottom on purpose stops following at once, even while output streams in
+        // (then the size changes between scroll events and onScroll alone can't tell).
+        onWheel={(e) => {
+          if (e.deltaY < 0) setFollow(false);
+        }}
+        onKeyDown={(e) => {
+          if (["ArrowUp", "PageUp", "Home"].includes(e.key)) setFollow(false);
+        }}
+        onPointerDown={(e) => {
+          // The scrollbar: a press past the content box's right edge.
+          const el = e.currentTarget;
+          if (e.nativeEvent.offsetX > el.clientWidth) setFollow(false);
+        }}
         onScroll={(e) => {
           const el = e.currentTarget;
           const next = { top: el.scrollTop, height: el.scrollHeight, client: el.clientHeight };
