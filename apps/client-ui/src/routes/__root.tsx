@@ -3,6 +3,7 @@ import { RegistryContext } from "@effect/atom-react";
 import { ClientOnly, HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
 import { Suspense, type ReactNode } from "react";
 import { Toaster, TooltipProvider } from "../components/ui";
+import { UpdateToasts } from "../features/settings/update-toasts";
 import { InviteLinkListener } from "../features/setup/invite-links";
 import { appRegistry } from "../lib/state/registry";
 import { THEME_BOOT_SCRIPT, ThemeController } from "../lib/theme/theme";
@@ -47,6 +48,7 @@ function RootComponent() {
           <ThemeController />
           <InviteLinkListener />
           <Toaster />
+          <UpdateToasts />
           <Suspense fallback={null}>
             <Outlet />
           </Suspense>

@@ -208,6 +208,12 @@ export const SETTINGS_SEARCH: readonly {
     section: "about",
     terms: ["about", "version", "api", "platform"],
   },
+  {
+    id: "updates",
+    title: "Updates",
+    section: "about",
+    terms: ["update", "upgrade", "new version", "check for updates", "restart", "download"],
+  },
 ];
 
 const normalize = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").trim();

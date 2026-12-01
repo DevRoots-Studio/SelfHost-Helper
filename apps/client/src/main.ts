@@ -5,6 +5,8 @@ import { app, BrowserWindow, nativeTheme, shell } from "electron";
 import { createAppBroker } from "./broker/setup.js";
 import { serveBrokerPorts } from "./ipc/broker-port.js";
 import { serveFolderPicker } from "./ipc/folder-picker.js";
+import { serveUpdates } from "./ipc/updates.js";
+import { createUpdater } from "./updates/updates.js";
 import { TITLEBAR_HEIGHT, serveTheme, titleBarOverlay } from "./ipc/theme.js";
 import { installAppMenu } from "./window/app-menu.js";
 import { APP_ORIGIN, registerAppScheme, serveClientUi } from "./window/app-protocol.js";
@@ -77,6 +79,8 @@ async function start(): Promise<void> {
     sender === mainWindow?.webContents && origin === allowedOrigin;
   serveBrokerPorts(handler, isOurWindow);
   serveFolderPicker(isOurWindow);
+  const updater = createUpdater();
+  serveUpdates(updater, isOurWindow, () => mainWindow?.webContents);
   serveTheme(isOurWindow);
   serveInviteLinks(invites, isOurWindow);
   invites.onOffer(() => mainWindow?.webContents.send(IPC.inviteLink));
@@ -120,6 +124,7 @@ async function start(): Promise<void> {
   mainWindow.on("closed", () => (mainWindow = undefined));
 
   await mainWindow.loadURL(devUrl ?? `${APP_ORIGIN}/`);
+  updater.start();
 }
 
 /**
