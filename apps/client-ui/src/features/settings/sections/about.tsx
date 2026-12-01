@@ -1,8 +1,10 @@
 import { Atom } from "effect/reactivity";
-import { Badge, SettingsRow, SettingsSection } from "../../../components/ui";
+import { Badge, Button, SettingsRow, SettingsSection } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { remote, useRemote } from "../../../lib/state/remote";
+import { useUpdates } from "../../../lib/updates";
 import { SettingsPage } from "../settings-dialog";
+import { updateStatusText } from "../update-status";
 
 const helloAtom = Atom.family((connectionId: string) =>
   remote(async () => (await daemon(connectionId)).system.hello(), {
@@ -10,11 +12,35 @@ const helloAtom = Atom.family((connectionId: string) =>
   }),
 );
 
+function UpdatesRow() {
+  const { state, check, install } = useUpdates();
+  const checking = state.kind === "checking";
+  let button = null;
+  if (state.kind === "ready") button = <Button onClick={install}>Restart to update</Button>;
+  else if (state.kind === "available" && state.mode === "manual")
+    button = <Button onClick={install}>Download</Button>;
+  else if (state.kind === "idle" || state.kind === "error" || checking)
+    button = (
+      <Button variant="outline" disabled={checking} onClick={() => void check()}>
+        {checking ? "Checking…" : "Check for updates"}
+      </Button>
+    );
+  return (
+    <SettingsRow
+      data-setting="updates"
+      title="Updates"
+      description={updateStatusText(state)}
+      control={button}
+    />
+  );
+}
+
 export function AboutSettings({ connectionId }: { connectionId: string }) {
   const hello = useRemote(helloAtom(connectionId));
   return (
     <SettingsPage>
       <SettingsSection>
+        <UpdatesRow />
         <SettingsRow
           title="Engine"
           control={<Badge variant="outline">v{hello.daemonVersion}</Badge>}
