@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Atom } from "effect/reactivity";
+import { searchIndex, type SearchEntry } from "../../lib/settings-search";
 import { appRegistry } from "../../lib/state/registry";
 
 export type SettingsSectionId =
@@ -116,12 +117,7 @@ export const SECTION_BY_ID = new Map(
 );
 
 /** Every setting people can search for; `id` matches a `data-setting` attribute in its section. */
-export const SETTINGS_SEARCH: readonly {
-  id: string;
-  title: string;
-  section: SettingsSectionId;
-  terms: readonly string[];
-}[] = [
+export const SETTINGS_SEARCH: readonly SearchEntry<SettingsSectionId>[] = [
   {
     id: "theme",
     title: "Color scheme",
@@ -216,18 +212,9 @@ export const SETTINGS_SEARCH: readonly {
   },
 ];
 
-const normalize = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").trim();
-
 /** Settings matching a query: every word must appear in the title, section or search terms. */
 export function searchSettings(query: string) {
-  const words = normalize(query).split(/\s+/).filter(Boolean);
-  if (words.length === 0) return [];
-  return SETTINGS_SEARCH.filter((item) => {
-    const haystack = normalize(
-      [item.title, SECTION_BY_ID.get(item.section)?.label ?? "", ...item.terms].join(" "),
-    );
-    return words.every((w) => haystack.includes(w));
-  });
+  return searchIndex(SETTINGS_SEARCH, (id) => SECTION_BY_ID.get(id)?.label ?? "", query);
 }
 
 interface SettingsState {
