@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { CornerDownLeftIcon, SearchIcon, XIcon } from "lucide-react";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { Modal, ModalClose, ModalTitle, Skeleton } from "../../components/ui";
+import { Modal, ModalClose, ModalTitle, Skeleton, SkeletonText } from "../../components/ui";
 import { cn } from "../../lib/cn";
 import { AboutSettings } from "./sections/about";
 import { ActivitySettings } from "./sections/activity";
@@ -77,14 +77,7 @@ export function SettingsDialog({ connectionId }: { connectionId: string }) {
             <ModalClose className="-mt-1 -mr-3" />
           </header>
           <TargetScroller key={section}>
-            <Suspense
-              fallback={
-                <div className="flex flex-col gap-3">
-                  <Skeleton className="h-16" />
-                  <Skeleton className="h-32" />
-                </div>
-              }
-            >
+            <Suspense fallback={<SettingsSkeleton />}>
               <Section id={section} connectionId={connectionId} />
             </Suspense>
           </TargetScroller>
@@ -240,4 +233,22 @@ function SettingsNav({ current }: { current: SettingsSectionId }) {
 /** A settings section's content wrapper (the dialog header shows its title). */
 export function SettingsPage({ children }: { children: ReactNode }) {
   return <>{children}</>;
+}
+
+/** A few setting rows: a label with its hint on the left, a control on the right. */
+function SettingsSkeleton() {
+  return (
+    <div className="flex flex-col gap-6">
+      {Array.from({ length: 3 }, (_, i) => (
+        <div key={i} className="flex items-center justify-between gap-6">
+          <div className="flex flex-1 flex-col gap-1.5">
+            <Skeleton className="h-3.5 w-32" />
+            <Skeleton className="h-3 w-3/5" />
+          </div>
+          <Skeleton className="h-8 w-40 shrink-0" />
+        </div>
+      ))}
+      <SkeletonText lines={2} />
+    </div>
+  );
 }
