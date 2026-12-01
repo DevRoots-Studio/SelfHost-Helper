@@ -16,6 +16,7 @@ export function createBrokerRouter(broker: Broker) {
       status: os.local.status.handler(() => broker.localStatus()),
       start: os.local.start.handler(() => broker.startLocal()),
       claim: os.local.claim.handler(({ input }) => broker.claimLocal(input)),
+      signIn: os.local.signIn.handler(({ input }) => broker.signInLocalOwner(input)),
     },
     events: os.events.handler(({ input, signal }) =>
       broker.events(input.connectionId, signal ?? new AbortController().signal),

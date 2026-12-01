@@ -109,6 +109,11 @@ function ThisComputer() {
     refresh(connectionsAtom, localStatusAtom);
     await navigate({ to: "/w/$connectionId", params: { connectionId: connection.id } });
   });
+  const signIn = useAction(async () => {
+    const connection = await (await connectBroker()).local.signIn({});
+    refresh(connectionsAtom, localStatusAtom);
+    await navigate({ to: "/w/$connectionId", params: { connectionId: connection.id } });
+  });
 
   if (status.connectionId) return null; // already paired: it's in the list above
 
@@ -121,9 +126,20 @@ function ThisComputer() {
   }
 
   if (status.ownerClaimed) {
+    // Only this computer account can reach the engine's local pipe: that's its owner, back
+    // after losing this app's saved sign-in (ADR-0039).
     return (
       <Section title="This computer">
-        <Alert>The engine on this computer already has an owner. Ask them to invite you.</Alert>
+        <div className="flex flex-col items-start gap-3 border-t border-border pt-5">
+          <p className="text-sm text-muted-foreground">
+            The engine here is already set up under your account. This app lost its saved sign-in,
+            so sign in again to get back to your apps.
+          </p>
+          {signIn.error !== null && <Alert tone="error">{signIn.error}</Alert>}
+          <Button disabled={signIn.pending} onClick={() => void signIn.run()}>
+            {signIn.pending ? "Signing in…" : "Sign in to this computer"}
+          </Button>
+        </div>
       </Section>
     );
   }
