@@ -10,7 +10,14 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Suspense, useState } from "react";
-import { Modal, ModalClose, ModalTitle, Skeleton, UnsavedDialog } from "../../../components/ui";
+import {
+  Modal,
+  ModalClose,
+  ModalTitle,
+  Skeleton,
+  SkeletonText,
+  UnsavedDialog,
+} from "../../../components/ui";
 import { cn } from "../../../lib/cn";
 import { useRemote } from "../../../lib/state/remote";
 import { useMe } from "../../workspace/use-me";
@@ -106,7 +113,7 @@ export function AppSettingsDialog({ connectionId }: { connectionId: string }) {
         className="h-[min(40rem,calc(100vh-5rem))] max-w-4xl"
       >
         {projectId !== null && (
-          <Suspense fallback={<Skeleton className="m-6 h-40" />}>
+          <Suspense fallback={<BodySkeleton />}>
             <Body connectionId={connectionId} projectId={projectId} guard={guard} />
           </Suspense>
         )}
@@ -219,7 +226,7 @@ function Body({
           <ModalClose className="-mt-1 -mr-3" />
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-8 pb-10">
-          <Suspense fallback={<Skeleton className="h-32" />}>
+          <Suspense fallback={<SectionSkeleton />}>
             <SectionBody connectionId={connectionId} project={project} section={current.id} />
           </Suspense>
         </div>
@@ -250,4 +257,39 @@ function SectionBody({
         <RemoveSection connectionId={connectionId} projectId={project.id} name={project.name} />
       );
   }
+}
+
+/** The dialog's body before the app loads: a nav column beside a section. */
+function BodySkeleton() {
+  return (
+    <div className="flex h-full min-h-0">
+      <div className="flex w-52 shrink-0 flex-col gap-1 p-3">
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} className="h-7" />
+        ))}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-6 px-8 pt-6">
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-3.5 w-72 max-w-full" />
+        </div>
+        <SectionSkeleton />
+      </div>
+    </div>
+  );
+}
+
+/** A section's first fields: label above a control. */
+function SectionSkeleton() {
+  return (
+    <div className="flex flex-col gap-6">
+      {Array.from({ length: 2 }, (_, i) => (
+        <div key={i} className="flex flex-col gap-2">
+          <Skeleton className="h-3.5 w-28" />
+          <Skeleton className="h-9" />
+        </div>
+      ))}
+      <SkeletonText lines={2} />
+    </div>
+  );
 }
