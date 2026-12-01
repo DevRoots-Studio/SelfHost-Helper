@@ -33,7 +33,7 @@ import type { Caller } from "../../gateway/access.js";
 import { FolderError, checkFolder, detectFolder } from "./detection/detect.js";
 import type { EventBus } from "../../core/events/event-bus.js";
 import type { DeploymentRunner } from "./runtime/deployment-runner.js";
-import { allocatePort } from "./runtime/ports.js";
+import { allocatePort, isPortFree } from "./runtime/ports.js";
 import type { ServiceRemovals } from "./runtime/service-removals.js";
 import type { SecretBox } from "../../core/secrets/secret-box.js";
 
@@ -388,9 +388,22 @@ export class ProjectsService {
       autoStart?: boolean;
       driver?: "native" | "docker";
       limits?: ServiceLimits;
+      plan?: Plan;
+      port?: number;
     },
   ): Promise<Service> {
     const service = await this.#service(caller, input.id);
+    const plan = input.plan ?? service.plan;
+    if (input.plan && commandsOf(input.plan) !== (service.plan && commandsOf(service.plan))) {
+      if (!hasAll(caller.permissions, Permission.SERVICE_EDIT_COMMANDS)) {
+        throw new ORPCError("FORBIDDEN", {
+          message:
+            "Changing how an app is installed, built or started needs the “Edit commands” permission",
+          data: { reason: "SERVICE_EDIT_COMMANDS" },
+        });
+      }
+    }
+    const port = await this.#portFor(service, plan, input.port);
     const driver = input.driver ?? service.driver;
     const switching = driver !== service.driver;
     if (switching) {
@@ -414,6 +427,8 @@ export class ProjectsService {
       ...(input.autoStart !== undefined && { autoStart: input.autoStart }),
       ...(switching && { driver }),
       ...(input.limits !== undefined && { limits }),
+      ...(input.plan !== undefined && { plan: input.plan, kind: kindOf(input.plan) }),
+      ...(port !== service.port && { port }),
     };
     if (switching) await this.runner.stop(service, { driver: service.driver });
     await this.store.tx(async (db) => {
@@ -428,6 +443,37 @@ export class ProjectsService {
       await this.#service(caller, service.id),
       await this.#statuses(caller.workspaceId),
     );
+  }
+
+  /**
+   * The port the service should have after an update: the one asked for (checked), a new one when
+   * a new plan starts serving and it had none, else the one it has.
+   */
+  async #portFor(service: ServiceRow, plan: Plan | null, asked: number | undefined) {
+    const serves = plan !== null && (plan.staticOutput !== undefined || plan.ports.length > 0);
+    if (asked === undefined || asked === service.port) {
+      if (serves && service.port === null) {
+        return allocatePort(await this.store.run((db) => this.#q.allocatedPorts(db)));
+      }
+      return service.port;
+    }
+    if (!serves) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "This app doesn't listen on a port, so it has none to change.",
+      });
+    }
+    const taken = await this.store.run((db) => this.#q.allocatedPorts(db));
+    if (taken.includes(asked)) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: `Another app here already uses port ${asked}. Pick a different one.`,
+      });
+    }
+    if (!(await isPortFree(asked))) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: `Something on this computer is already using port ${asked}. Stop it or pick a different one.`,
+      });
+    }
+    return asked;
   }
 
   async stop(caller: Caller, serviceId: string): Promise<Service> {

@@ -766,6 +766,59 @@ describe("projects (end to end)", () => {
     ).toBe("OK");
   });
 
+  it("changes an app's commands and port, applied on its next start", async () => {
+    const root = folder("editable", {
+      "server.js": SERVER,
+      "other.js": `require("http").createServer((q, r) => r.end("other " + process.env.PORT)).listen(process.env.PORT);`,
+    });
+    const created = await as(owner).projects.create({
+      name: "Editable",
+      path: root,
+      plan: nodePlan(),
+      env: [{ key: "GREETING", value: "x", secret: false }],
+      deploy: false,
+    });
+    const svc = service(created);
+    const plan = nodePlan({ start: { command: "node", args: ["other.js"] } });
+
+    // A developer may change the port (PROJECT_EDIT) but not the commands (they're code).
+    expect(await codeOf(as(developer).services.update({ id: svc.id, plan }))).toBe("FORBIDDEN");
+    // Sending the same commands back isn't a change.
+    expect(await codeOf(as(developer).services.update({ id: svc.id, plan: svc.plan! }))).toBe("OK");
+
+    // Taken by another app, or by something else on this computer: say so, change nothing.
+    const other = await as(owner).projects.create({
+      name: "Neighbour",
+      path: folder("neighbour", { "server.js": SERVER }),
+      plan: nodePlan(),
+      deploy: false,
+    });
+    const taken = service(other).port!;
+    expect(await codeOf(as(owner).services.update({ id: svc.id, port: taken }))).toBe(
+      "BAD_REQUEST",
+    );
+    const net = await import("node:net");
+    const squatter = net.createServer().listen(0, "127.0.0.1");
+    await new Promise((r) => squatter.once("listening", r));
+    const busy = (squatter.address() as { port: number }).port;
+    expect(await codeOf(as(owner).services.update({ id: svc.id, port: busy }))).toBe("BAD_REQUEST");
+    squatter.close();
+
+    // A free port and new commands: the next start uses both.
+    const free = net.createServer().listen(0, "127.0.0.1");
+    await new Promise((r) => free.once("listening", r));
+    const port = (free.address() as { port: number }).port;
+    await new Promise((r) => free.close(r));
+    const updated = await as(owner).services.update({ id: svc.id, plan, port });
+    expect(updated).toMatchObject({ port, url: `http://127.0.0.1:${port}` });
+    expect(updated.plan?.start).toEqual({ command: "node", args: ["other.js"] });
+
+    await as(owner).services.deploy({ id: svc.id });
+    await waitFor(created.id, (p) => service(p).latestDeployment?.state === "running");
+    expect(await (await fetch(`http://127.0.0.1:${port}`)).text()).toBe(`other ${port}`);
+    await as(owner).services.stop({ id: svc.id });
+  });
+
   it("keeps sidebar groups on the engine, the same for every member", async () => {
     const root = folder("grouped", { "index.html": "<h1>hi</h1>" });
     const detected = await as(owner).projects.detect({ path: root });
