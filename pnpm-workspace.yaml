@@ -5,6 +5,8 @@ packages:
 allowBuilds:
   electron: true
   esbuild: false
+  # electron-builder's Squirrel.Windows maker; the NSIS installer doesn't use it.
+  electron-winstaller: false
 minimumReleaseAgeExclude:
   - '@effect/atom-react@4.1.7'
   - effect@4.1.7
