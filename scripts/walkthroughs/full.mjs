@@ -1152,7 +1152,8 @@ try {
     await app.waitFor("Publish", 10000, app.main);
     await sleep(3500); // the tab notices the remote on its next poll
     await app.click("Publish", "main button");
-    const pushed = await app.waitFor("Pushed.", 30000, app.main);
+    // Said as a toast, outside <main>.
+    const pushed = await app.waitFor("Pushed.", 30000, app.text);
     check("branch published to the remote", ok(pushed), pushed);
     const remoteLog = gitHere(bare, "log", "--format=%s", "feature/greeting");
     check(

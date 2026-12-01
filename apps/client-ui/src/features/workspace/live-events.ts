@@ -1,9 +1,12 @@
 import type { LiveEvent } from "@selfhost/client-sdk";
-import type { Atom } from "effect/reactivity";
-import { useEffect } from "react";
+import type { Project } from "@selfhost/contracts";
+import { useNavigate } from "@tanstack/react-router";
+import { AsyncResult, type Atom } from "effect/reactivity";
+import { useEffect, useRef } from "react";
+import { deploymentChanged } from "../projects/deploy-toasts";
 import { connectBroker } from "../../lib/broker/connect";
 import { setLive } from "../../lib/state/live";
-import { refresh } from "../../lib/state/registry";
+import { appRegistry, refresh } from "../../lib/state/registry";
 import { deploymentsAtom, projectsAtom, tunnelAtom } from "../projects/atoms";
 import { categoriesAtom } from "../shell/sidebar-state";
 import { auditAtom, devicesAtom, invitesAtom, meAtom, membersAtom, rolesAtom } from "./atoms";
@@ -57,7 +60,40 @@ export function atomsFor(connectionId: string, event: LiveEvent): Atom.Atom<unkn
  * touch. Events that arrive together cause one reload per atom.
  */
 export function useLiveEvents(connectionId: string): void {
+  const navigate = useNavigate();
+  const nav = useRef(navigate);
+  nav.current = navigate;
   useEffect(() => {
+    /** The app a deployment belongs to, from what's loaded (names and URLs for its toast). */
+    const context = (serviceId: string) => () => {
+      const result = appRegistry.get(projectsAtom(connectionId));
+      if (!AsyncResult.isSuccess(result)) return null;
+      const project = (result.value as readonly Project[]).find((p) =>
+        p.services.some((s) => s.id === serviceId),
+      );
+      if (!project) return null;
+      return {
+        name: project.name,
+        open: project.services[0]?.url
+          ? () => {
+              // Read the address when clicked: it's set once the app is up.
+              const now = appRegistry.get(projectsAtom(connectionId));
+              const url = AsyncResult.isSuccess(now)
+                ? (now.value as readonly Project[])
+                    .find((p) => p.id === project.id)
+                    ?.services.find((s) => s.id === serviceId)?.url
+                : project.services[0]?.url;
+              if (url) window.open(url, "_blank", "noreferrer");
+            }
+          : undefined,
+        showOutput: () =>
+          void nav.current({
+            to: "/w/$connectionId/p/$projectId/console",
+            params: { connectionId, projectId: project.id },
+          }),
+      };
+    };
+
     const controller = new AbortController();
     const pending = new Set<Atom.Atom<unknown>>();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -75,6 +111,9 @@ export function useLiveEvents(connectionId: string): void {
           const stream = await broker.events({ connectionId }, { signal: controller.signal });
           for await (const event of stream) {
             if (event.type === "stream.connected") setLive(connectionId, true);
+            if (event.type === "deployment.state_changed") {
+              deploymentChanged(event, context(event.serviceId));
+            }
             for (const atom of atomsFor(connectionId, event)) pending.add(atom);
             timer ??= setTimeout(flush, 100);
           }
