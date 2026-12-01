@@ -285,8 +285,9 @@ function TreeSkeleton({ depth }: { depth: number }) {
       className="flex flex-col gap-1.5 py-1.5 pe-3"
       style={{ paddingInlineStart: 28 + depth * 12 }}
     >
-      <Skeleton className="h-3 w-3/4" />
-      <Skeleton className="h-3 w-1/2" />
+      <Skeleton className="h-3.5 w-3/4" />
+      <Skeleton className="h-3.5 w-1/2" />
+      {depth === 0 && <Skeleton className="h-3.5 w-2/3" />}
     </div>
   );
 }
