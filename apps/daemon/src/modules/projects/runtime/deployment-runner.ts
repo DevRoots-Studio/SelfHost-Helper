@@ -28,6 +28,7 @@ import { JobInterruptedError, type JobQueue } from "../../../core/jobs/job-queue
 import { buildServiceEnv } from "../settings/service-env.js";
 import type { SecretBox } from "../../../core/secrets/secret-box.js";
 import { waitUntilReady } from "./health.js";
+import { isPortFree } from "./ports.js";
 
 /** Deployments that are still in progress. */
 export const IN_PROGRESS: readonly DeploymentState[] = [
@@ -503,10 +504,17 @@ export class DeploymentRunner {
 
       // Swap: stop the previous app only now that the new build succeeded.
       await this.#retirePrevious(service, deployment, ctx, driver);
+      const servesPort = plan.staticOutput !== undefined || plan.ports.length > 0;
+      // Something else on the port would answer for the app: it would look started while the
+      // app itself fails to listen.
+      if (servesPort && service.port !== null && !(await this.#portFreed(service.port, signal))) {
+        throw new DeployError(
+          `Port ${service.port} is in use by another program on this computer. Stop that program, or give this app another port in its settings.`,
+        );
+      }
       await this.#setState(deployment, "starting");
       const handle = await driver.start(ctx, artifact, this.#limits(service, driver));
       this.#follow(service, driver, handle, deployment.id);
-      const servesPort = plan.staticOutput !== undefined || plan.ports.length > 0;
       const outcome = await waitUntilReady({
         port: servesPort && service.port !== null ? service.port : undefined,
         isAlive: async () => {
@@ -553,6 +561,15 @@ export class DeploymentRunner {
     } finally {
       log.flush();
     }
+  }
+
+  /** Whether `port` is free, or becomes free within a few seconds (a stopped app letting go). */
+  async #portFreed(port: number, signal: AbortSignal): Promise<boolean> {
+    for (let i = 0; i < 20 && !signal.aborted; i++) {
+      if (await isPortFree(port)) return true;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return false;
   }
 
   async #retirePrevious(

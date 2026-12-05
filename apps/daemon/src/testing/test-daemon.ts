@@ -19,6 +19,13 @@ export interface TestDaemon {
 
 let counter = 0;
 
+/** 20 ports per engine: by vitest worker, then by engine within the worker. */
+function testPortBlock(): { first: number; last: number } {
+  const worker = Number(process.env.VITEST_POOL_ID ?? 0) % 20;
+  const first = 42000 + worker * 400 + (counter % 20) * 20;
+  return { first, last: first + 19 };
+}
+
 export async function startTestDaemon(transport: "pipe" | "tcp"): Promise<TestDaemon> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "selfhost-daemon-test-"));
   const unique = `selfhost-test-${process.pid}-${Date.now()}-${counter++}`;
@@ -39,6 +46,9 @@ export async function startTestDaemon(transport: "pipe" | "tcp"): Promise<TestDa
     secretStore: "file",
     // Probing the real machine's tools would slow every test; tests that need it ask.
     probeToolsAtStart: false,
+    // Test files run in parallel workers, each with engines of their own: give every engine its
+    // own ports, so one's app never answers for another's.
+    appPorts: testPortBlock(),
     // Each test daemon gets its own supervisor, stopped again on close.
     supervisorPipe:
       process.platform === "win32"
