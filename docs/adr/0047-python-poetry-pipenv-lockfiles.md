@@ -26,10 +26,25 @@ adding Poetry or Pipenv to the toolchain.
 ## Decision
 
 - `poetry.lock` (TOML) and `Pipfile.lock` (JSON) are parsed by `@selfhost/detector-python`. Only the
-  main group is installed (`groups` contains `main`, or Poetry 1 `category = "main"`; Pipfile.lock
-  `default`, not `develop`). Optional packages are skipped. Markers are kept
-  (`pkg==1 ; sys_platform == "win32"`), names are normalised, git sources become
+  main set is installed (Pipfile.lock `default`, not `develop`). Optional packages are skipped.
+  Markers are kept (`pkg==1 ; sys_platform == "win32"`), names are normalised, git sources become
   `name @ git+<url>@<resolved commit>`.
+- Two `poetry.lock` formats are handled:
+  - **Poetry 2.1+ (lock-version 2.1)** records `groups` and a `markers` value per package. The
+    packages whose `groups` contain `main` are used, with their markers.
+  - **Poetry 1.5 to 2.0 (lock-version 2.0 and older)** records neither groups nor markers per
+    package (only edge markers inside `[package.dependencies]`), so reading every package as main
+    would install dev tools and unconditional Windows-only wheels (`pywin32`) that fail on Linux.
+    The main set is instead walked from `[tool.poetry.dependencies]` (minus `python`;
+    `dev-dependencies` and group tables are not roots) through each locked package's
+    dependencies. `optional = true` edges are followed only when an extra the parent asked for
+    lists them. Edge markers and `python` constraints combine: a package's marker is the OR over
+    all incoming paths of (parent marker AND edge marker), and none if any path is
+    unconditional. If anything is ambiguous (path or platform root, a dependency missing from the
+    lock, more than 8 distinct marker paths to one package) the lock is not used and the detector
+    warns and falls back.
+  - Both formats produce the same result for the same project; a test compares real files made
+    by Poetry 1.8.5 and 2.1.3.
 - `--no-deps` makes the lockfile the whole truth: uv does not resolve anything, so no version can
   drift. The steps are `uv venv`, one or more `uv pip install --no-deps …` (100 requirements per
   step, up to 12 steps, to stay inside the plan's 20 steps and 200 arguments), and for a Poetry

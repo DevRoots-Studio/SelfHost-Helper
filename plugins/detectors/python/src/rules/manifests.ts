@@ -151,7 +151,10 @@ export function installerFor(
   // Lockfiles uv can't read: install the pinned versions, and nothing else.
   const locked: { file: string; result: LockResult }[] = [];
   if (locks.poetryLock !== undefined) {
-    locked.push({ file: "poetry.lock", result: parsePoetryLock(locks.poetryLock) });
+    locked.push({
+      file: "poetry.lock",
+      result: parsePoetryLock(locks.poetryLock, pyproject?.tool?.poetry?.dependencies),
+    });
   }
   if (locks.pipfileLock !== undefined) {
     locked.push({ file: "Pipfile.lock", result: parsePipfileLock(locks.pipfileLock) });

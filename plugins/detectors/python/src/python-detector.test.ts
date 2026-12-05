@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { memorySnapshot } from "@selfhost/plugin-sdk";
 import { describe, expect, it } from "vitest";
 import { pythonDetector } from "./python-detector.js";
@@ -241,6 +242,98 @@ describe("python detector", () => {
     expect(fitsPlanLimits(poetry?.plan.install)).toBe(true);
   });
 
+  const fixture = (dir: string, file: string) =>
+    readFileSync(new URL(`./fixtures/${dir}/${file}`, import.meta.url), "utf8");
+  const realPoetry = async (dir: string) =>
+    (
+      await detect({
+        "pyproject.toml": fixture(dir, "pyproject.toml"),
+        "poetry.lock": fixture(dir, "poetry.lock"),
+        "app.py": "from flask import Flask\napp = Flask(__name__)\n",
+      })
+    )?.plan.install[1]?.args.slice(3);
+
+  it("reads the main set from real Poetry 1.8.5 and 2.1.3 locks alike", async () => {
+    // Real files from `poetry lock` for the same pyproject (flask, portalocker; pytest in dev).
+    const old = await realPoetry("poetry-1.8.5");
+    const current = await realPoetry("poetry-2.1.3");
+    expect(old).toEqual(current);
+    expect(old).toContain('pywin32==312 ; platform_system == "Windows"');
+    expect(old).toContain("flask==3.0.3");
+    expect(old?.some((s) => s.startsWith("pytest") || s.startsWith("pluggy"))).toBe(false);
+    // colorama is only pytest's (dev) dependency on Windows, so it isn't installed either.
+    expect(old?.some((s) => s.startsWith("colorama"))).toBe(false);
+  });
+
+  const OLD_PYPROJECT = [
+    "[tool.poetry]",
+    'name = "x"',
+    "package-mode = false",
+    "[tool.poetry.dependencies]",
+    'python = "^3.11"',
+    'a = "^1"',
+    'd = {version = "*", markers = "sys_platform == \'linux\'"}',
+    "[tool.poetry.dev-dependencies]",
+    'devtool = "*"',
+  ].join("\n");
+  const pkg = (name: string, deps = "", extras = "") =>
+    `[[package]]\nname = "${name}"\nversion = "1.0"\n${deps ? `[package.dependencies]\n${deps}\n` : ""}${extras ? `[package.extras]\n${extras}\n` : ""}\n`;
+
+  it("walks an older lock: markers combine over paths, optional edges need an extra", async () => {
+    const lock = [
+      pkg(
+        "a",
+        'b = "*"\nc = {version = "*", markers = "os_name == \'nt\'"}\nopt = {version = "*", optional = true}',
+        'fast = ["opt (>=1)"]',
+      ),
+      pkg("b", 'c = {version = "*", markers = "sys_platform == \'darwin\'"}\na = "*"'),
+      pkg("c"),
+      pkg("d", 'c = "*"'),
+      pkg("opt"),
+      pkg("devtool"),
+    ].join("");
+    const out = await detect({
+      "pyproject.toml": OLD_PYPROJECT,
+      "poetry.lock": lock,
+      "app.py": "",
+    });
+    const specs = out?.plan.install[1]?.args.slice(3);
+    expect(specs).toEqual([
+      "a==1.0",
+      "b==1.0",
+      "c==1.0 ; (os_name == 'nt') or (sys_platform == 'darwin') or (sys_platform == 'linux')",
+      "d==1.0 ; sys_platform == 'linux'",
+    ]);
+  });
+
+  it("enables an optional dependency when the parent asked for its extra", async () => {
+    const lock = [
+      pkg("a", 'opt = {version = "*", optional = true}', 'fast = ["opt (>=1)"]'),
+      pkg("opt"),
+    ].join("");
+    const out = await detect({
+      "pyproject.toml": OLD_PYPROJECT.replace(
+        'a = "^1"',
+        'a = {version = "^1", extras = ["fast"]}',
+      ).replace(/d = .*\n/, ""),
+      "poetry.lock": lock,
+      "app.py": "",
+    });
+    expect(out?.plan.install[1]?.args.slice(3)).toEqual(["a==1.0", "opt==1.0"]);
+  });
+
+  it("falls back, with a warning, when an older lock can't be worked out", async () => {
+    // `missing` is a dependency that the lock doesn't contain.
+    const lock = pkg("a", 'missing = "*"');
+    const out = await detect({
+      "pyproject.toml": OLD_PYPROJECT,
+      "poetry.lock": lock,
+      "app.py": "",
+    });
+    expect(out?.warnings[0]).toContain("poetry.lock isn't used: it's from an older Poetry");
+    expect(out?.plan.install.at(-1)?.args).toEqual(["pip", "install", "-r", "pyproject.toml"]);
+  });
+
   it("takes Python from Poetry's range, skips the project in package-mode = false", async () => {
     const detection = await detect({
       "pyproject.toml": POETRY_PYPROJECT.replace('"^3.11"', '"~3.11"').replace(
@@ -304,6 +397,25 @@ describe("python detector", () => {
           "pywin32==306 ; sys_platform == 'win32'",
         ],
       },
+    ]);
+  });
+
+  it("installs the default section of a real Pipfile.lock (Pipenv 2026.11.0)", async () => {
+    const detection = await detect({
+      Pipfile: fixture("pipenv-2026.11.0", "Pipfile"),
+      "Pipfile.lock": fixture("pipenv-2026.11.0", "Pipfile.lock"),
+      "app.py": "from flask import Flask\napp = Flask(__name__)\n",
+    });
+    expect(detection?.plan.runtime?.version).toBe("3.12");
+    expect(detection?.plan.install[1]?.args.slice(3)).toEqual([
+      "blinker==1.9.0 ; python_version >= '3.9'",
+      "click==8.5.1 ; python_version >= '3.10'",
+      "flask==3.0.3 ; python_version >= '3.8'",
+      "itsdangerous==2.2.0 ; python_version >= '3.8'",
+      "jinja2==3.1.6 ; python_version >= '3.7'",
+      "markupsafe==3.0.4 ; python_version >= '3.9'",
+      "portalocker==2.10.1 ; python_version >= '3.8'",
+      "werkzeug==3.1.9 ; python_version >= '3.9'",
     ]);
   });
 
