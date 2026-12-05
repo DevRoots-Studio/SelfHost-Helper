@@ -16,6 +16,7 @@ export * from "./api/routers/toolchain.js";
 
 // Deploy plans produced by detectors (09-detection-pipeline)
 export * from "./deploy/plan.js";
+export * from "./deploy/runtime-choices.js";
 export * from "./deploy/source.js";
 
 // Domain events (ADR-0023)

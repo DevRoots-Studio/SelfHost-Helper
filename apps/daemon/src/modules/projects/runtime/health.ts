@@ -23,6 +23,11 @@ export function canConnect(port: number, timeoutMs = 1000): Promise<boolean> {
 
 export type StartOutcome = "ready" | "exited" | "timeout" | "cancelled";
 
+/** The plan's own time to start (a game server generating its world), else the default. */
+export function startTimeoutOf(plan: { startTimeoutSeconds?: number }, defaultMs: number): number {
+  return plan.startTimeoutSeconds ? plan.startTimeoutSeconds * 1000 : defaultMs;
+}
+
 /**
  * Wait for a freshly started app (02-domain-model: starting → running). With a port it must accept
  * connections; without one (workers) it must simply still be alive after a short settle time.

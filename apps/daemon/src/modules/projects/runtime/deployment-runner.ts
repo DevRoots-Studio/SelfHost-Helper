@@ -27,7 +27,7 @@ import type { EventBus } from "../../../core/events/event-bus.js";
 import { JobInterruptedError, type JobQueue } from "../../../core/jobs/job-queue.js";
 import { buildServiceEnv } from "../settings/service-env.js";
 import type { SecretBox } from "../../../core/secrets/secret-box.js";
-import { waitUntilReady } from "./health.js";
+import { startTimeoutOf, waitUntilReady } from "./health.js";
 import { isPortFree } from "./ports.js";
 
 /** Deployments that are still in progress. */
@@ -521,13 +521,14 @@ export class DeploymentRunner {
       await this.#setState(deployment, "starting");
       const handle = await driver.start(ctx, artifact, this.#limits(service, driver));
       this.#follow(service, driver, handle, deployment.id);
+      const startTimeoutMs = startTimeoutOf(plan, this.#o.startTimeoutMs);
       const outcome = await waitUntilReady({
         port: servesPort && service.port !== null ? service.port : undefined,
         isAlive: async () => {
           const status = await driver.status(ctx, handle);
           return status === "running" || status === "starting";
         },
-        timeoutMs: this.#o.startTimeoutMs,
+        timeoutMs: startTimeoutMs,
         settleMs: this.#o.settleMs,
         signal,
       });
@@ -538,7 +539,7 @@ export class DeploymentRunner {
         throw new DeployError(
           outcome === "exited"
             ? "The app stopped right after starting. The logs show why."
-            : `The app didn't start answering on port ${service.port} within ${Math.round(this.#o.startTimeoutMs / 1000)}s. Make sure it listens on the PORT setting.`,
+            : `The app didn't start answering on port ${service.port} within ${Math.round(startTimeoutMs / 1000)}s. Make sure it listens on the PORT setting (or \${PORT} in its start command). If it just needs longer, raise "Time to start" in its commands.`,
         );
       }
       await this.#setState(deployment, "running");

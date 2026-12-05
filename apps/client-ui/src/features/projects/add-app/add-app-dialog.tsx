@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { DetectionResult, Project } from "@selfhost/contracts";
+import type { DetectionResult, Plan, Project } from "@selfhost/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangleIcon,
@@ -8,6 +8,7 @@ import {
   CheckIcon,
   FolderOpenIcon,
   GitBranchIcon,
+  PencilIcon,
   Loader2Icon,
   RocketIcon,
   TerminalIcon,
@@ -41,6 +42,8 @@ import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
 import { APP_ICONS, AppIcon } from "../app-icon";
 import { isDeploying, projectAtom, projectsAtom } from "../atoms";
+import { planFormOf, planFromForm, type PlanForm, type PlanProblem } from "../plan-form/plan-form";
+import { PlanFormFields } from "../plan-form/plan-form-fields";
 import { deploymentLabel } from "../status";
 import { addAppOpenAtom, closeAddApp } from "./add-app-state";
 import { SettingsFields, initialSettings, toEnvInput, type SettingValues } from "./settings-fields";
@@ -179,7 +182,17 @@ function Wizard({ connectionId }: { connectionId: string }) {
             <ReviewStep
               draft={draft}
               onBack={() => setStep("folder")}
-              onNext={() => setStep("personalize")}
+              onNext={(plan) => {
+                // A plan written or changed here replaces what detection found.
+                if (plan !== draft.result.plan) {
+                  setDraft({
+                    ...draft,
+                    result: { ...draft.result, plan },
+                    settings: initialSettings(plan.env),
+                  });
+                }
+                setStep("personalize");
+              }}
             />
           )}
           {step === "personalize" && draft && (
@@ -448,9 +461,19 @@ function CloneSource({
   );
 }
 
-function ReviewStep({ draft, onBack, onNext }: { draft: Draft; onBack(): void; onNext(): void }) {
+function ReviewStep({
+  draft,
+  onBack,
+  onNext,
+}: {
+  draft: Draft;
+  onBack(): void;
+  onNext(plan: Plan): void;
+}) {
   const { result } = draft;
   const plan = result.plan;
+  // Nothing found: written up by hand straight away. Found: by hand once they choose to.
+  const [editing, setEditing] = useState(!plan);
   const back = (
     <Button variant="ghost" onClick={onBack}>
       <ArrowLeftIcon />
@@ -458,24 +481,26 @@ function ReviewStep({ draft, onBack, onNext }: { draft: Draft; onBack(): void; o
     </Button>
   );
 
-  if (!plan) {
+  if (editing || !plan) {
     return (
-      <StepBody
-        title="We couldn't tell what this is"
-        description={<span className="font-mono text-xs">{draft.path}</span>}
-        footer={back}
-      >
-        <Alert tone="warning">
-          Right now we can run Node.js, Python, Go, Java, .NET, Ruby, PHP and Rust apps, and plain
-          websites (HTML files). More kinds of apps are on the way.
-        </Alert>
-        {result.warnings.map((w) => (
-          <Alert key={w}>{w}</Alert>
-        ))}
-      </StepBody>
+      <WriteUpStep
+        draft={draft}
+        back={
+          plan ? (
+            <Button variant="ghost" onClick={() => setEditing(false)}>
+              <ArrowLeftIcon />
+              What we found
+            </Button>
+          ) : (
+            back
+          )
+        }
+        onNext={onNext}
+      />
     );
   }
 
+  const custom = plan.detector === "custom";
   const steps = [
     ...plan.install.map((s) => ["Install", s] as const),
     ...plan.build.map((s) => ["Build", s] as const),
@@ -483,20 +508,26 @@ function ReviewStep({ draft, onBack, onNext }: { draft: Draft; onBack(): void; o
   ];
   return (
     <StepBody
-      title="Here's what we found"
+      title={custom ? "Here's how it will run" : "Here's what we found"}
       description={<span className="font-mono text-xs">{draft.path}</span>}
       footer={
         <>
           {back}
-          <Button onClick={onNext}>
-            Looks right
-            <ArrowRightIcon />
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setEditing(true)}>
+              <PencilIcon />
+              Change it
+            </Button>
+            <Button onClick={() => onNext(plan)}>
+              Looks right
+              <ArrowRightIcon />
+            </Button>
+          </div>
         </>
       }
     >
       <ul className="flex flex-col gap-2.5">
-        {result.explanation.map((line) => (
+        {(custom ? [] : result.explanation).map((line) => (
           <li key={line} className="flex gap-3 text-sm">
             <CheckIcon className="mt-0.5 size-4 shrink-0 text-success-foreground" />
             {line}
@@ -529,6 +560,74 @@ function ReviewStep({ draft, onBack, onNext }: { draft: Draft; onBack(): void; o
         </dl>
       </div>
     </StepBody>
+  );
+}
+
+/**
+ * How to run an app, written by the person: for anything no detector knows (a game server, a
+ * script, a binary), or to change what was found. They pick what it needs and give its commands.
+ */
+function WriteUpStep({
+  draft,
+  back,
+  onNext,
+}: {
+  draft: Draft;
+  back: ReactNode;
+  onNext(plan: Plan): void;
+}) {
+  const found = draft.result.plan;
+  const [form, setForm] = useState<PlanForm>(() => planFormOf(found));
+  const [problem, setProblem] = useState<PlanProblem | null>(null);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const result = planFromForm(form, found);
+    if ("problem" in result) {
+      setProblem(result.problem);
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLInputElement>("input[data-problem-field]")?.focus(),
+      );
+      return;
+    }
+    onNext(result.plan);
+  };
+
+  return (
+    <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit} noValidate>
+      <StepBody
+        title={found ? "Change how it runs" : "Tell us how to run it"}
+        description={<span className="font-mono text-xs">{draft.path}</span>}
+        footer={
+          <>
+            {back}
+            <Button type="submit">
+              Use these
+              <ArrowRightIcon />
+            </Button>
+          </>
+        }
+      >
+        {!found && (
+          <Alert>
+            We didn&apos;t recognise this app, but it can still run here. Say what it needs and the
+            commands that install, build and start it, as you would in a terminal.
+          </Alert>
+        )}
+        {draft.result.warnings.map((w) => (
+          <Alert key={w} tone="warning">
+            {w}
+          </Alert>
+        ))}
+        <PlanFormFields
+          form={form}
+          problem={problem}
+          onChange={(patch) => {
+            setProblem(null);
+            setForm({ ...form, ...patch });
+          }}
+        />
+      </StepBody>
+    </form>
   );
 }
 
