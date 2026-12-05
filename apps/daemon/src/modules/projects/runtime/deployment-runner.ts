@@ -427,17 +427,23 @@ export class DeploymentRunner {
   #emitState(deployment: DeploymentRow): void {
     const events = this.#o.events;
     if (!events) return;
-    void this.#projectId(deployment.workspaceId, deployment.serviceId).then((projectId) => {
-      if (!projectId) return;
-      events.emit("deployment.state_changed", deployment.workspaceId, {
-        projectId,
-        serviceId: deployment.serviceId,
-        deploymentId: deployment.id,
-        number: deployment.number,
-        state: deployment.state as DeploymentState,
-        error: deployment.error,
-      });
-    });
+    void this.#projectId(deployment.workspaceId, deployment.serviceId).then(
+      (projectId) => {
+        if (!projectId) return;
+        events.emit("deployment.state_changed", deployment.workspaceId, {
+          projectId,
+          serviceId: deployment.serviceId,
+          deploymentId: deployment.id,
+          number: deployment.number,
+          state: deployment.state as DeploymentState,
+          error: deployment.error,
+        });
+      },
+      // The event only tells clients to look again; the deployment itself is already saved. A
+      // failed lookup (the database busy, or closing at shutdown) must not become an unhandled
+      // rejection, which would stop the whole engine.
+      () => undefined,
+    );
   }
 
   #context(
