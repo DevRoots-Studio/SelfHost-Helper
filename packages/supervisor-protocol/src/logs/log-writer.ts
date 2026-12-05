@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { compressRotated, SEGMENT_FILE, COMPRESSED_SUFFIX } from "./segments.js";
 
 export type LogStream = "stdout" | "stderr" | "system";
 
@@ -16,7 +17,6 @@ export const SEGMENT_MAX_BYTES = 8 * 1024 * 1024;
 /** Longer lines are split so one runaway write can't make a giant record. */
 export const MAX_LINE_CHARS = 16 * 1024;
 
-const SEGMENT_NAME = /^(\d{8})-(\d+)\.ndjson$/;
 const dayOf = (ts: number) => new Date(ts).toISOString().slice(0, 10).replaceAll("-", "");
 
 interface Segment {
@@ -43,6 +43,8 @@ export class LogWriter {
     this.#deploymentId = opts.deploymentId;
     this.#now = opts.now ?? Date.now;
     fs.mkdirSync(dir, { recursive: true });
+    // Segments left live by an earlier run (a restart or crash) are compressed now.
+    compressRotated(dir);
   }
 
   /** Raw output from the process; complete lines are written, the rest waits for more. */
@@ -88,11 +90,15 @@ export class LogWriter {
     const bytes = Buffer.byteLength(data);
     const day = dayOf(ts);
     let segment = this.#segment;
+    const before = segment;
     if (!segment || segment.day !== day) segment = this.#latestSegment(day);
     if (segment.bytes > 0 && segment.bytes + bytes > SEGMENT_MAX_BYTES) {
       segment = this.#segmentAt(day, segment.seq + 1);
     }
     fs.appendFileSync(segment.path, data);
+    // Rotated: the segment we moved on from is done, so it's compressed (ADR-0028). After the
+    // append, so the new segment exists and is the one left alone.
+    if (before?.path !== segment.path) compressRotated(this.#dir);
     segment.bytes += bytes;
     this.#segment = segment;
   }
@@ -101,15 +107,21 @@ export class LogWriter {
   #latestSegment(day: string): Segment {
     let seq = 0;
     for (const name of fs.readdirSync(this.#dir)) {
-      const match = SEGMENT_NAME.exec(name);
+      const match = SEGMENT_FILE.exec(name);
       if (match?.[1] === day) seq = Math.max(seq, Number(match[2]));
     }
-    return this.#segmentAt(day, seq);
+    // Only compressed copies of that sequence left: don't reopen it.
+    const packed = path.join(this.#dir, this.#name(day, seq) + COMPRESSED_SUFFIX);
+    return this.#segmentAt(day, fs.existsSync(packed) ? seq + 1 : seq);
   }
 
   #segmentAt(day: string, seq: number): Segment {
-    const file = path.join(this.#dir, `${day}-${String(seq).padStart(4, "0")}.ndjson`);
+    const file = path.join(this.#dir, this.#name(day, seq));
     const bytes = fs.existsSync(file) ? fs.statSync(file).size : 0;
     return { path: file, day, seq, bytes };
+  }
+
+  #name(day: string, seq: number): string {
+    return `${day}-${String(seq).padStart(4, "0")}.ndjson`;
   }
 }
