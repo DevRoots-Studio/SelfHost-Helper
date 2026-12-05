@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import { pythonDetector } from "./python-detector.js";
 
 const detect = (files: Record<string, string>) => pythonDetector.detect(memorySnapshot(files));
+/** The plan schema's limits (packages/contracts deploy/plan.ts): 20 steps, 200 args of 4000. */
+const fitsPlanLimits = (steps: { args: string[] }[] | undefined) =>
+  !!steps && steps.length <= 20 && steps.every((s) => s.args.length <= 200);
 const tcp = { type: "tcp", port: "web", intervalMs: 10_000, timeoutMs: 3000 };
 
 describe("python detector", () => {
@@ -166,31 +169,175 @@ describe("python detector", () => {
     expect(detection?.plan.healthCheck).toBeUndefined();
   });
 
-  it("reads Poetry and Pipfile dependencies, and says what it won't use", async () => {
+  const POETRY_LOCK = [
+    "[[package]]",
+    'name = "Flask"',
+    'version = "3.0.3"',
+    'groups = ["main"]',
+    "",
+    "[[package]]",
+    'name = "colorama"',
+    'version = "0.4.6"',
+    'groups = ["main"]',
+    'markers = "platform_system == \\"Windows\\""',
+    "",
+    "[[package]]",
+    'name = "pytest"',
+    'version = "8.0.0"',
+    'groups = ["dev"]',
+    "",
+    "[[package]]",
+    'name = "extra-only"',
+    'version = "1.0"',
+    'groups = ["main"]',
+    "optional = true",
+    "",
+    "[[package]]",
+    'name = "mylib"',
+    'version = "0.1"',
+    'groups = ["main"]',
+    "[package.source]",
+    'type = "git"',
+    'url = "https://example.org/mylib.git"',
+    'reference = "main"',
+    'resolved_reference = "abc123"',
+  ].join("\n");
+
+  const POETRY_PYPROJECT = [
+    "[tool.poetry]",
+    'name = "shop"',
+    "[tool.poetry.dependencies]",
+    'python = "^3.11"',
+    'flask = "^3"',
+    "[build-system]",
+    'requires = ["poetry-core"]',
+  ].join("\n");
+
+  it("installs the exact versions in poetry.lock, main group only", async () => {
     const poetry = await detect({
-      "pyproject.toml": [
-        "[tool.poetry]",
-        'name = "shop"',
-        "[tool.poetry.dependencies]",
-        'python = "^3.11"',
-        'flask = "^3"',
-        "[build-system]",
-        'requires = ["poetry-core"]',
-      ].join("\n"),
-      "poetry.lock": "",
+      "pyproject.toml": POETRY_PYPROJECT,
+      "poetry.lock": POETRY_LOCK,
       "app.py": "app = Flask(__name__)\n",
     });
     expect(poetry?.suggestedName).toBe("shop");
-    expect(poetry?.plan.install.at(-1)).toEqual({ command: "uv", args: ["pip", "install", "."] });
+    expect(poetry?.plan.install).toEqual([
+      { command: "uv", args: ["venv", "--allow-existing", ".venv"] },
+      {
+        command: "uv",
+        args: [
+          "pip",
+          "install",
+          "--no-deps",
+          "flask==3.0.3",
+          'colorama==0.4.6 ; platform_system == "Windows"',
+          "mylib @ git+https://example.org/mylib.git@abc123",
+        ],
+      },
+      { command: "uv", args: ["pip", "install", "--no-deps", "."] },
+    ]);
+    expect(poetry?.plan.runtime?.version).toBe("3.13"); // ^3.11 allows the newest supported
     expect(poetry?.plan.start?.command).toBe("flask");
-    expect(poetry?.warnings[0]).toContain("poetry.lock isn't used");
+    expect(poetry?.explanation[1]).toContain("exact versions in poetry.lock");
+    expect(fitsPlanLimits(poetry?.plan.install)).toBe(true);
+  });
 
-    const pipenv = await detect({
-      Pipfile: '[packages]\nstreamlit = "*"\n',
+  it("takes Python from Poetry's range, skips the project in package-mode = false", async () => {
+    const detection = await detect({
+      "pyproject.toml": POETRY_PYPROJECT.replace('"^3.11"', '"~3.11"').replace(
+        'name = "shop"',
+        'name = "shop"\npackage-mode = false',
+      ),
+      "poetry.lock": POETRY_LOCK,
+      "app.py": "",
+    });
+    expect(detection?.plan.runtime?.version).toBe("3.11");
+    expect(detection?.plan.install).toHaveLength(2);
+  });
+
+  it("splits a big lockfile into steps the plan schema accepts", async () => {
+    const many = Array.from(
+      { length: 450 },
+      (_, i) => `[[package]]\nname = "pkg${i}"\nversion = "1.${i}"\ngroups = ["main"]\n`,
+    ).join("\n");
+    const detection = await detect({ "pyproject.toml": POETRY_PYPROJECT, "poetry.lock": many });
+    expect(detection?.plan.install.length).toBe(1 + 5 + 1);
+    expect(fitsPlanLimits(detection?.plan.install)).toBe(true);
+  });
+
+  it("falls back to pyproject.toml, and says why, when poetry.lock can't be followed", async () => {
+    const detection = await detect({
+      "pyproject.toml": POETRY_PYPROJECT,
+      "poetry.lock":
+        '[[package]]\nname = "x"\nversion = "1"\ngroups = ["main"]\n[package.source]\ntype = "legacy"\nurl = "https://p.example/simple"\n',
+      "app.py": "",
+    });
+    expect(detection?.plan.install.at(-1)).toEqual({
+      command: "uv",
+      args: ["pip", "install", "."],
+    });
+    expect(detection?.warnings[0]).toBe("poetry.lock isn't used: x comes from a legacy source.");
+  });
+
+  it("installs the exact versions in Pipfile.lock, and reads Python from the Pipfile", async () => {
+    const detection = await detect({
+      Pipfile: '[packages]\nstreamlit = "*"\n\n[requires]\npython_version = "3.11"\n',
+      "Pipfile.lock": JSON.stringify({
+        default: {
+          streamlit: { version: "==1.40.0", hashes: ["sha256:x"], index: "pypi" },
+          pywin32: { version: "==306", markers: "sys_platform == 'win32'" },
+        },
+        develop: { pytest: { version: "==8.0.0" } },
+      }),
       "app.py": "import streamlit\n",
     });
-    expect(pipenv?.plan.start?.command).toBe("streamlit");
-    expect(pipenv?.warnings[0]).toContain("Pipfile isn't supported yet");
+    expect(detection?.plan.start?.command).toBe("streamlit");
+    expect(detection?.plan.runtime?.version).toBe("3.11");
+    expect(detection?.plan.install).toEqual([
+      { command: "uv", args: ["venv", "--allow-existing", ".venv"] },
+      {
+        command: "uv",
+        args: [
+          "pip",
+          "install",
+          "--no-deps",
+          "streamlit==1.40.0",
+          "pywin32==306 ; sys_platform == 'win32'",
+        ],
+      },
+    ]);
+  });
+
+  it("installs a Pipfile without a lock, with a warning", async () => {
+    const detection = await detect({
+      Pipfile: '[packages]\nstreamlit = "*"\nrequests = {version = ">=2.31", extras = ["socks"]}\n',
+      "app.py": "import streamlit\n",
+    });
+    expect(detection?.plan.install.at(-1)).toEqual({
+      command: "uv",
+      args: ["pip", "install", "streamlit", "requests[socks]>=2.31"],
+    });
+    expect(detection?.warnings[0]).toContain("no Pipfile.lock");
+  });
+
+  it("detects Django, FastAPI and Flask through lockfile projects", async () => {
+    const pipfile = (pkg: string) => `[packages]\n${pkg} = "*"\n`;
+    const lock = JSON.stringify({ default: { x: { version: "==1" } } });
+    const django = await detect({
+      Pipfile: pipfile("django"),
+      "Pipfile.lock": lock,
+      "manage.py": "",
+      "mysite/settings.py": "",
+      "mysite/wsgi.py": "",
+    });
+    expect(django?.explanation[0]).toBe("This is a Django app.");
+    const fastapi = await detect({
+      Pipfile: pipfile("fastapi"),
+      "Pipfile.lock": lock,
+      "main.py": "from fastapi import FastAPI\napp = FastAPI()\n",
+    });
+    expect(fastapi?.explanation[0]).toBe("This is a FastAPI app.");
+    const flask = await detect({ "pyproject.toml": POETRY_PYPROJECT, "poetry.lock": POETRY_LOCK });
+    expect(flask?.explanation[0]).toBe("This is a Flask app.");
   });
 
   it("survives a broken pyproject.toml", async () => {

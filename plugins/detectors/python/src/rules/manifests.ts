@@ -1,6 +1,12 @@
 import type { Step } from "@selfhost/domain";
 import type { SourceSnapshot } from "@selfhost/plugin-sdk";
 import { parse } from "smol-toml";
+import {
+  parsePipfileLock,
+  parsePoetryLock,
+  pipfileRequirements,
+  type LockResult,
+} from "./lockfiles.js";
 
 /** A dependency by its normalized name (PEP 503), with the extras it asks for. */
 export interface Dependency {
@@ -11,7 +17,9 @@ export interface Dependency {
 export interface PyProject {
   project?: { name?: unknown; dependencies?: unknown; "requires-python"?: unknown };
   "build-system"?: unknown;
-  tool?: { poetry?: { name?: unknown; dependencies?: unknown } };
+  tool?: {
+    poetry?: { name?: unknown; dependencies?: unknown; "package-mode"?: unknown };
+  };
 }
 
 /** `Flask_SQLAlchemy` and `flask.sqlalchemy` are the same package as `flask-sqlalchemy`. */
@@ -91,22 +99,46 @@ export interface Installer {
   warnings: string[];
 }
 
+export interface LockInputs {
+  poetryLock?: string | undefined;
+  pipfileLock?: string | undefined;
+  pipfile?: { packages?: unknown } | undefined;
+}
+
+/** Pinned requirements per step: a step takes at most 200 arguments, a plan 20 steps. */
+const SPECS_PER_STEP = 100;
+const MAX_LOCK_STEPS = 12;
+
+/** `uv pip install` steps for these requirements, or undefined if there are too many. */
+function pinnedSteps(specs: string[], flags: string[]): Step[] | undefined {
+  const steps: Step[] = [];
+  for (let i = 0; i < specs.length; i += SPECS_PER_STEP) {
+    steps.push({
+      command: "uv",
+      args: ["pip", "install", ...flags, ...specs.slice(i, i + SPECS_PER_STEP)],
+    });
+  }
+  return steps.length > MAX_LOCK_STEPS ? undefined : steps;
+}
+
+/** Poetry apps with `package-mode = false` have nothing to build or install. */
+function installsProject(pyproject: PyProject | undefined): boolean {
+  if (!pyproject?.["build-system"]) return false;
+  return pyproject.tool?.poetry?.["package-mode"] !== false;
+}
+
 /**
- * How to install the app into `.venv` with uv. A uv lockfile is followed exactly; otherwise
- * requirements.txt, then the dependencies in pyproject.toml. Nothing is written into the app's
- * manifests (no lockfile is created for it).
+ * How to install the app into `.venv` with uv. A uv lockfile is followed exactly; then Poetry and
+ * Pipenv lockfiles, whose pins are installed one by one (ADR-0047); otherwise requirements.txt,
+ * then the dependencies in pyproject.toml. Nothing is written into the app's manifests.
  */
 export function installerFor(
   files: ReadonlySet<string>,
   pyproject: PyProject | undefined,
+  locks: LockInputs = {},
 ): Installer {
   const venv: Step = { command: "uv", args: ["venv", "--allow-existing", ".venv"] };
   const warnings: string[] = [];
-  if (files.has("poetry.lock")) {
-    warnings.push(
-      "poetry.lock isn't used: dependencies are installed with uv from pyproject.toml.",
-    );
-  }
   if (files.has("uv.lock") && pyproject) {
     return {
       what: "uv (from uv.lock)",
@@ -115,6 +147,41 @@ export function installerFor(
       warnings,
     };
   }
+
+  // Lockfiles uv can't read: install the pinned versions, and nothing else.
+  const locked: { file: string; result: LockResult }[] = [];
+  if (locks.poetryLock !== undefined) {
+    locked.push({ file: "poetry.lock", result: parsePoetryLock(locks.poetryLock) });
+  }
+  if (locks.pipfileLock !== undefined) {
+    locked.push({ file: "Pipfile.lock", result: parsePipfileLock(locks.pipfileLock) });
+  }
+  for (const { file, result } of locked) {
+    if (!result.ok) {
+      warnings.push(`${file} isn't used: ${result.reason}.`);
+      continue;
+    }
+    const pins = pinnedSteps(result.specs, ["--no-deps"]);
+    if (!pins) {
+      warnings.push(`${file} isn't used: it lists too many packages (${result.specs.length}).`);
+      continue;
+    }
+    const project: Step[] =
+      file === "poetry.lock" && installsProject(pyproject)
+        ? [{ command: "uv", args: ["pip", "install", "--no-deps", "."] }]
+        : [];
+    if (files.has("requirements.txt")) warnings.push(`requirements.txt isn't used; ${file} is.`);
+    return {
+      what: `uv (the exact versions in ${file})`,
+      lockfile: file,
+      steps: [venv, ...pins, ...project],
+      warnings: [
+        ...warnings,
+        "Package hashes in the lockfile aren't checked; the versions are exact.",
+      ],
+    };
+  }
+
   if (files.has("requirements.txt")) {
     return {
       what: "uv (from requirements.txt)",
@@ -139,17 +206,33 @@ export function installerFor(
     };
   }
   if (files.has("Pipfile")) {
+    const specs = pipfileRequirements(locks.pipfile?.packages);
+    const pins = specs?.length ? pinnedSteps(specs, []) : undefined;
+    if (pins) {
+      return {
+        what: "uv (from Pipfile)",
+        steps: [venv, ...pins],
+        warnings: [
+          ...warnings,
+          "There's no Pipfile.lock, so installs may pick newer package versions.",
+        ],
+      };
+    }
     return {
       what: "uv",
       steps: [venv],
       warnings: [
-        "Pipfile isn't supported yet. Export it to requirements.txt (pipenv requirements > requirements.txt).",
+        ...warnings,
+        "The Pipfile couldn't be used. Run `pipenv lock`, or export it (pipenv requirements > requirements.txt).",
       ],
     };
   }
   return {
     what: "uv",
     steps: [venv],
-    warnings: ["There's no requirements.txt or pyproject.toml, so no packages are installed."],
+    warnings: [
+      ...warnings,
+      "There's no requirements.txt or pyproject.toml, so no packages are installed.",
+    ],
   };
 }
