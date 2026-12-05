@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import net from "node:net";
+import path from "node:path";
 import readline from "node:readline";
 import {
   PROTOCOL_VERSION,
@@ -97,12 +98,19 @@ export async function startSupervisorServer(
     });
   });
 
-  if (process.platform !== "win32" && fs.existsSync(pipePath)) fs.rmSync(pipePath);
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(pipePath, () => resolve());
-  });
-  if (process.platform !== "win32") fs.chmodSync(pipePath, 0o600);
+  if (process.platform === "win32") {
+    // Named pipes vanish with their owner; a live one makes listen fail with EADDRINUSE.
+    await listenOn(server, pipePath);
+  } else {
+    if (fs.existsSync(pipePath)) {
+      // Never take over a socket another supervisor still serves; only clear a crashed one's.
+      if (await isListening(pipePath)) {
+        throw new Error(`Another supervisor is already listening on ${pipePath}`);
+      }
+      fs.rmSync(pipePath);
+    }
+    await listenOwnerOnly(server, pipePath);
+  }
 
   return {
     processes,
@@ -112,4 +120,53 @@ export async function startSupervisorServer(
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };
+}
+
+function listenOn(server: net.Server, where: string): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(where, () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+}
+
+function isListening(socketPath: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.connect(socketPath);
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once("error", () => resolve(false));
+  });
+}
+
+/**
+ * Listen on a unix socket only this user can connect to, with no moment where anyone else could:
+ * whoever connects can start processes as this user. Bound inside a fresh owner-only folder next
+ * to its path, made owner-only, then moved into place (as the daemon does; not by narrowing the
+ * process-wide umask).
+ */
+async function listenOwnerOnly(server: net.Server, socketPath: string): Promise<void> {
+  const dir = fs.mkdtempSync(path.join(path.dirname(socketPath), ".sv-")); // created 0700
+  const bound = path.join(dir, "s");
+  try {
+    await listenOn(server, bound);
+    fs.chmodSync(bound, 0o600);
+    fs.renameSync(bound, socketPath);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  // The server only unlinks the path it was bound to; remove the moved socket on close, unless
+  // it has since been replaced.
+  const { ino } = fs.statSync(socketPath);
+  server.once("close", () => {
+    try {
+      if (fs.statSync(socketPath).ino === ino) fs.rmSync(socketPath);
+    } catch {
+      // already gone
+    }
+  });
 }
