@@ -76,8 +76,8 @@ describe("LogWriter", () => {
     // A new writer (the supervisor restarted) must not keep appending to the full segment.
     new LogWriter(dir, { now: () => now }).system("after restart");
     expect(fs.readdirSync(dir).sort()).toEqual([
-      "20261127-0000.ndjson",
-      "20261128-0000.ndjson",
+      "20261127-0000.ndjson.zst",
+      "20261128-0000.ndjson.zst",
       "20261128-0001.ndjson",
     ]);
   });

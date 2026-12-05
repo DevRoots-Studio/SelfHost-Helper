@@ -294,6 +294,23 @@ export const servicesContract = {
       }),
     )
     .output(z.object({ lines: z.array(LogLineSchema), cursor: z.string() })),
+  /**
+   * The app's logs as a file's text, a page at a time (call again with the returned cursor until
+   * `done`), so a download never has to fit in one response. `since` is a time in ms.
+   */
+  exportLogs: base
+    .meta({ access: { kind: "permission", permissions: ["LOGS_VIEW"], scope: "project" } })
+    .route({ method: "GET", path: "/services/{id}/logs/export" })
+    .input(
+      z.object({
+        id: Id,
+        format: z.enum(["text", "ndjson"]).default("text"),
+        since: z.coerce.number().int().min(0).optional(),
+        cursor: z.string().max(100).optional(),
+        limit: z.coerce.number().int().min(1).max(20_000).default(5000),
+      }),
+    )
+    .output(z.object({ text: z.string(), cursor: z.string(), done: z.boolean() })),
   env: base
     .meta({ access: { kind: "permission", permissions: ["ENV_VIEW"], scope: "project" } })
     .route({ method: "GET", path: "/services/{id}/env" })

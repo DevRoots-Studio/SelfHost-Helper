@@ -7,3 +7,4 @@ export * from "./logs/log-reader.js";
 
 // Process-tree signalling shared by the supervisor and the native driver
 export * from "./process/kill-tree.js";
+export * from "./logs/segments.js";
