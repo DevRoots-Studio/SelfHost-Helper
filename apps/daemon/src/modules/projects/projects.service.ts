@@ -509,12 +509,7 @@ export class ProjectsService {
     await this.#service(caller, serviceId);
     const dir = this.runner.logDir(serviceId);
     const page = cursor === undefined ? tailLogs(dir, limit) : readLogsAfter(dir, cursor, limit);
-    // Secret values never show up in logs (12-observability).
-    const secrets = (await this.#settings(caller.workspaceId, serviceId))
-      .filter((s) => s.secret)
-      .map((s) => this.secrets.decrypt(s.value))
-      .filter((v) => v.length >= 4);
-    const mask = (text: string) => secrets.reduce((t, s) => t.split(s).join(MASK), text);
+    const mask = await this.#masker(caller, serviceId);
     return {
       cursor: page.cursor,
       lines: page.lines.map((l) => ({
@@ -524,6 +519,54 @@ export class ProjectsService {
         ...(l.deploymentId && { deploymentId: l.deploymentId }),
       })),
     };
+  }
+
+  /** Secret values never show up in logs (12-observability). */
+  async #masker(caller: Caller, serviceId: string): Promise<(text: string) => string> {
+    const secrets = (await this.#settings(caller.workspaceId, serviceId))
+      .filter((s) => s.secret)
+      .map((s) => this.secrets.decrypt(s.value))
+      .filter((v) => v.length >= 4);
+    return (text) => secrets.reduce((t, s) => t.split(s).join(MASK), text);
+  }
+
+  /** One page of a log download (compressed and live segments, in order), secrets masked. */
+  async exportLogs(
+    caller: Caller,
+    input: {
+      id: string;
+      format: "text" | "ndjson";
+      since?: number;
+      cursor?: string;
+      limit: number;
+    },
+  ): Promise<{ text: string; cursor: string; done: boolean }> {
+    await this.#service(caller, input.id);
+    const page = readLogsAfter(
+      this.runner.logDir(input.id),
+      input.cursor ?? "",
+      input.limit,
+      input.since,
+    );
+    const mask = await this.#masker(caller, input.id);
+    const text = page.lines
+      .map((l) => {
+        const clean = mask(l.text);
+        if (input.format === "ndjson") {
+          return JSON.stringify({
+            ts: l.ts,
+            stream: l.stream,
+            text: clean,
+            ...(l.deploymentId && { deploymentId: l.deploymentId }),
+          });
+        }
+        // eslint-disable-next-line no-control-regex
+        const plain = clean.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "");
+        return `${new Date(l.ts).toISOString()} [${l.stream}] ${plain}`;
+      })
+      .map((l) => `${l}\n`)
+      .join("");
+    return { text, cursor: page.cursor, done: page.lines.length < input.limit };
   }
 
   async env(caller: Caller, serviceId: string): Promise<EnvVar[]> {

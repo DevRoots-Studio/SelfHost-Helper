@@ -43,6 +43,13 @@ export class ServicesController {
     );
   }
 
+  @Implement(contract.services.exportLogs)
+  exportLogs() {
+    return implement(contract.services.exportLogs).handler(({ context, input }) =>
+      this.projects.exportLogs(requireCaller(context), input),
+    );
+  }
+
   @Implement(contract.services.env)
   env() {
     return implement(contract.services.env).handler(({ context, input }) =>

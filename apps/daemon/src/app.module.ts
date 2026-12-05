@@ -10,6 +10,7 @@ import { DatabaseModule } from "./database/database.module.js";
 import { accessGate, type GatewayContext } from "./gateway/access.js";
 import "./gateway/context.js";
 import { EventsModule } from "./modules/events/events.module.js";
+import { LogsModule } from "./modules/logs/logs.module.js";
 import { RemoteAccessModule } from "./modules/remote-access/remote-access.module.js";
 import { ToolchainModule } from "./modules/toolchain/toolchain.module.js";
 import { ProjectsModule } from "./modules/projects/projects.module.js";
@@ -70,6 +71,7 @@ export class AppModule {
         WorkbenchModule,
         EventsModule,
         RemoteAccessModule,
+        LogsModule,
         ToolchainModule,
       ],
     };
