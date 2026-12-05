@@ -22,7 +22,13 @@ import { cn } from "../../../../lib/cn";
 import { count } from "../../../../lib/count";
 import { refresh } from "../../../../lib/state/registry";
 import { useAction } from "../../../../lib/state/use-action";
-import { gitBranchesAtom, gitLogAtom, gitStatusAtom } from "./git-atoms";
+import {
+  gitBranchesAtom,
+  gitLogAtom,
+  gitStashesAtom,
+  gitStatusAtom,
+  gitTagsAtom,
+} from "./git-atoms";
 
 export interface Selection {
   path: string;
@@ -43,7 +49,13 @@ const LETTER: Record<GitChange, { letter: string; tone: string; label: string }>
 /** Refresh everything Git shows after a change. */
 export function refreshGit(connectionId: string, serviceId: string) {
   const key = `${connectionId}:${serviceId}` as const;
-  refresh(gitStatusAtom(key), gitBranchesAtom(key), gitLogAtom(`${key}:50`));
+  refresh(
+    gitStatusAtom(key),
+    gitBranchesAtom(key),
+    gitLogAtom(`${key}:50`),
+    gitStashesAtom(key),
+    gitTagsAtom(key),
+  );
 }
 
 /** The commit box and the changed files: conflicts, staged, and not staged yet. */

@@ -120,6 +120,69 @@ export class GitController {
     );
   }
 
+  @Implement(contract.git.stashes)
+  stashes() {
+    return implement(contract.git.stashes).handler(({ context, input }) =>
+      this.git.stashes(requireCaller(context), input.id),
+    );
+  }
+
+  @Implement(contract.git.stashDiff)
+  stashDiff() {
+    return implement(contract.git.stashDiff).handler(({ context, input }) =>
+      this.git.stashDiff(requireCaller(context), input.id, input.hash),
+    );
+  }
+
+  @Implement(contract.git.tags)
+  tags() {
+    return implement(contract.git.tags).handler(({ context, input }) =>
+      this.git.tags(requireCaller(context), input.id),
+    );
+  }
+
+  @Implement(contract.git.stash)
+  stash() {
+    return implement(contract.git.stash).handler(({ context, input }) =>
+      this.git.stash(requireCaller(context), input.id, input.message, input.includeUntracked),
+    );
+  }
+
+  @Implement(contract.git.stashApply)
+  stashApply() {
+    return implement(contract.git.stashApply).handler(({ context, input }) =>
+      this.git.stashApply(requireCaller(context), input.id, input.hash, input.pop),
+    );
+  }
+
+  @Implement(contract.git.stashDrop)
+  stashDrop() {
+    return implement(contract.git.stashDrop).handler(({ context, input }) =>
+      this.git.stashDrop(requireCaller(context), input.id, input.hash),
+    );
+  }
+
+  @Implement(contract.git.createTag)
+  createTag() {
+    return implement(contract.git.createTag).handler(({ context, input }) =>
+      this.git.createTag(requireCaller(context), input.id, input.name, input.commit, input.message),
+    );
+  }
+
+  @Implement(contract.git.deleteTag)
+  deleteTag() {
+    return implement(contract.git.deleteTag).handler(({ context, input }) =>
+      this.git.deleteTag(requireCaller(context), input.id, input.name),
+    );
+  }
+
+  @Implement(contract.git.pushTags)
+  pushTags() {
+    return implement(contract.git.pushTags).handler(({ context, input }) =>
+      this.git.pushTags(requireCaller(context), input.id, input.name, input.remote),
+    );
+  }
+
   @Implement(contract.git.addRemote)
   addRemote() {
     return implement(contract.git.addRemote).handler(({ context, input }) =>

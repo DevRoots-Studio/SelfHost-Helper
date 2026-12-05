@@ -115,6 +115,36 @@ export const GitBranchesSchema = z.object({
 });
 export type GitBranches = z.infer<typeof GitBranchesSchema>;
 
+export const GitStashSchema = z.object({
+  /** The stash commit; names a stash for apply, pop and drop even if the list changes. */
+  hash: z.string(),
+  /** Position in the stash list, newest first (`stash@{0}`). */
+  index: z.number().int(),
+  /** The message given, or Git's "WIP on main: abc1234 subject". */
+  message: z.string(),
+  /** The branch it was made on; null when HEAD was detached. */
+  branch: z.string().nullable(),
+  /** When it was made, ms since the epoch. */
+  at: z.number().int(),
+});
+export type GitStash = z.infer<typeof GitStashSchema>;
+
+export const GitTagSchema = z.object({
+  name: z.string(),
+  /** The commit it points to. */
+  hash: z.string(),
+  short: z.string(),
+  /** The commit's first line. */
+  subject: z.string(),
+  /** Annotated tags carry a message and who made them; lightweight ones are just a name. */
+  annotated: z.boolean(),
+  message: z.string().nullable(),
+  tagger: z.string().nullable(),
+  /** When the tag was made (annotated) or its commit was (lightweight), ms. */
+  at: z.number().int(),
+});
+export type GitTag = z.infer<typeof GitTagSchema>;
+
 /** What a fetch, pull or push printed, for the user to read. */
 const SyncResult = z.object({ output: z.string() });
 
@@ -126,6 +156,25 @@ const BranchName = z
   .refine((n) => !n.startsWith("-") && !/[\s~^:?*[\\]|\.\.|@\{|\/\/|\/$|\.lock$|^\//.test(n), {
     message: "Not a valid branch name",
   });
+
+const TagName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(250)
+  .refine(
+    (n) => !n.startsWith("-") && !/[\s~^:?*[\\]|\.\.|@\{|\/\/|\/$|\.$|\.lock$|^\/|^@$/.test(n),
+    {
+      message: "Not a valid tag name",
+    },
+  );
+
+const RemoteName = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9][\w.-]{0,99}$/, "Not a valid remote name");
+
+const StashHash = z.string().regex(/^[0-9a-f]{40,64}$/);
 
 const read = {
   access: { kind: "permission", permissions: ["GIT_READ"], scope: "project" },
@@ -162,6 +211,23 @@ export const gitContract = {
     .route({ method: "GET", path: "/services/{id}/git/branches" })
     .input(z.object({ id: Id }))
     .output(GitBranchesSchema),
+  /** Saved stashes, newest first. */
+  stashes: base
+    .meta(read)
+    .route({ method: "GET", path: "/services/{id}/git/stashes" })
+    .input(z.object({ id: Id }))
+    .output(z.object({ stashes: z.array(GitStashSchema) })),
+  /** What one stash holds, as one unified diff (new files included). */
+  stashDiff: base
+    .meta(read)
+    .route({ method: "GET", path: "/services/{id}/git/stashes/diff" })
+    .input(z.object({ id: Id, hash: StashHash }))
+    .output(GitDiffSchema),
+  tags: base
+    .meta(read)
+    .route({ method: "GET", path: "/services/{id}/git/tags" })
+    .input(z.object({ id: Id }))
+    .output(z.object({ tags: z.array(GitTagSchema) })),
 
   /** Make the app's folder a repository (on `main`). */
   init: base
@@ -252,6 +318,60 @@ export const gitContract = {
     .route({ method: "POST", path: "/services/{id}/git/abort" })
     .input(z.object({ id: Id }))
     .output(GitStatusSchema),
+  /** Put the changes away, leaving the folder clean. BAD_REQUEST when there's nothing to stash. */
+  stash: base
+    .meta(write)
+    .route({ method: "POST", path: "/services/{id}/git/stashes" })
+    .input(
+      z.object({
+        id: Id,
+        message: z.string().trim().max(1000).optional(),
+        includeUntracked: z.boolean().default(false),
+      }),
+    )
+    .output(GitStatusSchema),
+  /**
+   * Bring a stash's changes back, keeping it (`apply`) or removing it (`pop`). On conflicts,
+   * `conflicted` is set, the conflicted files show in the status and the stash is kept.
+   */
+  stashApply: base
+    .meta(write)
+    .route({ method: "POST", path: "/services/{id}/git/stashes/apply" })
+    .input(z.object({ id: Id, hash: StashHash, pop: z.boolean().default(false) }))
+    .output(z.object({ status: GitStatusSchema, conflicted: z.boolean() })),
+  stashDrop: base
+    .meta(write)
+    .route({ method: "DELETE", path: "/services/{id}/git/stashes" })
+    .input(z.object({ id: Id, hash: StashHash }))
+    .output(z.object({ stashes: z.array(GitStashSchema) })),
+  /** Tag HEAD, or `commit`. A message makes an annotated tag. */
+  createTag: base
+    .meta(write)
+    .route({ method: "POST", path: "/services/{id}/git/tags" })
+    .input(
+      z.object({
+        id: Id,
+        name: TagName,
+        commit: z
+          .string()
+          .regex(/^[0-9a-f]{4,64}$/i)
+          .optional(),
+        message: z.string().trim().max(10_000).optional(),
+      }),
+    )
+    .output(z.object({ tags: z.array(GitTagSchema) })),
+  /** Delete a local tag (a pushed copy stays on the remote). */
+  deleteTag: base
+    .meta(write)
+    .route({ method: "DELETE", path: "/services/{id}/git/tags" })
+    .input(z.object({ id: Id, name: TagName }))
+    .output(z.object({ tags: z.array(GitTagSchema) })),
+  /** Push one tag, or every tag when `name` is left out. */
+  pushTags: base
+    .meta(write)
+    .route({ method: "POST", path: "/services/{id}/git/tags/push" })
+    .input(z.object({ id: Id, name: TagName.optional(), remote: RemoteName.optional() }))
+    .output(SyncResult),
   addRemote: base
     .meta(write)
     .route({ method: "POST", path: "/services/{id}/git/remotes" })

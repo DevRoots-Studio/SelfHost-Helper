@@ -241,6 +241,109 @@ describe("git (end to end)", { timeout: 120_000 }, () => {
     expect(aborted).toMatchObject({ operation: null, files: [], ahead: 1, behind: 1 });
   });
 
+  it("stashes, applies, pops and drops, and shows conflicts from a stash", async () => {
+    expect(await codeOf(as(developer).git.stash({ id }))).toBe("BAD_REQUEST");
+    expect((await as(developer).git.stashes({ id })).stashes).toEqual([]);
+
+    fs.writeFileSync(path.join(root, "server.js"), "console.log('stashed')\n");
+    fs.writeFileSync(path.join(root, "scratch.txt"), "untracked\n");
+    const clean = await as(developer).git.stash({ id, message: "Try it", includeUntracked: true });
+    expect(clean.files).toEqual([]);
+    expect(fs.existsSync(path.join(root, "scratch.txt"))).toBe(false);
+    const [first] = (await as(developer).git.stashes({ id })).stashes;
+    expect(first).toMatchObject({ index: 0, message: "Try it", branch: "main" });
+
+    const diff = await as(developer).git.stashDiff({ id, hash: first!.hash });
+    expect(diff.diff).toContain("+console.log('stashed')");
+    expect(diff.diff).toContain("+untracked");
+
+    // Apply keeps the stash, pop removes it.
+    const applied = await as(developer).git.stashApply({ id, hash: first!.hash });
+    expect(applied.conflicted).toBe(false);
+    expect(applied.status.files.map((f) => f.path)).toEqual(["scratch.txt", "server.js"]);
+    expect((await as(developer).git.stashes({ id })).stashes).toHaveLength(1);
+    await as(developer).git.discard({ id, paths: ["server.js", "scratch.txt"] });
+
+    // A change that clashes with the stash: apply reports conflicts and keeps it.
+    fs.writeFileSync(path.join(root, "server.js"), "console.log('stash two')\n");
+    await as(developer).git.stash({ id });
+    fs.writeFileSync(path.join(root, "server.js"), "console.log('moved on')\n");
+    await as(developer).git.stage({ id, paths: ["server.js"] });
+    await as(developer).git.commit({ id, message: "Move on" });
+    const [newest] = (await as(developer).git.stashes({ id })).stashes;
+    expect(newest!.message).toMatch(/^WIP on main: /);
+    const clash = await as(developer).git.stashApply({ id, hash: newest!.hash, pop: true });
+    expect(clash.conflicted).toBe(true);
+    expect(clash.status.files).toEqual([
+      { path: "server.js", staged: null, unstaged: "modified", conflicted: true },
+    ]);
+    expect((await as(developer).git.stashes({ id })).stashes).toHaveLength(2);
+    git(root, "reset", "-q", "--hard");
+
+    // Dropping goes by commit, so a stale list can't drop the wrong one.
+    const { stashes } = await as(developer).git.stashDrop({ id, hash: newest!.hash });
+    expect(stashes.map((s) => s.message)).toEqual(["Try it"]);
+    expect(await codeOf(as(developer).git.stashDrop({ id, hash: newest!.hash }))).toBe("CONFLICT");
+    // "Try it" changed the line "Move on" changed since: popping it conflicts, and a pop that
+    // conflicts keeps the stash.
+    const popped = await as(developer).git.stashApply({ id, hash: stashes[0]!.hash, pop: true });
+    expect(popped.conflicted).toBe(true);
+    expect((await as(developer).git.stashes({ id })).stashes).toHaveLength(1);
+    git(root, "reset", "-q", "--hard");
+    git(root, "clean", "-qfd");
+    expect((await as(developer).git.stashDrop({ id, hash: stashes[0]!.hash })).stashes).toEqual([]);
+
+    expect(await codeOf(as(viewer).git.stashes({ id }))).toBe("FORBIDDEN");
+    expect(await codeOf(as(viewer).git.stash({ id }))).toBe("FORBIDDEN");
+  });
+
+  it("lists, creates, deletes and pushes tags", async () => {
+    expect((await as(developer).git.tags({ id })).tags).toEqual([]);
+    const earlier = (await as(developer).git.log({ id, limit: 3 })).commits[1]!;
+
+    await as(developer).git.createTag({ id, name: "v1.0" });
+    await as(developer).git.createTag({
+      id,
+      name: "v0.9",
+      commit: earlier.short,
+      message: "Release candidate",
+    });
+    const { tags } = await as(developer).git.tags({ id });
+    expect(tags.map((t) => [t.name, t.annotated, t.message, t.tagger]).sort()).toEqual([
+      ["v0.9", true, "Release candidate", "Dev Person"],
+      ["v1.0", false, null, null],
+    ]);
+    expect(tags.find((t) => t.name === "v0.9")).toMatchObject({
+      hash: earlier.hash,
+      subject: earlier.subject,
+    });
+    const head = (await as(developer).git.log({ id, limit: 1 })).commits[0]!;
+    expect(head.refs).toContain("tag: v1.0");
+
+    expect(await codeOf(as(developer).git.createTag({ id, name: "v1.0" }))).toBe("CONFLICT");
+    expect(await codeOf(as(developer).git.createTag({ id, name: "bad name" }))).toBe("BAD_REQUEST");
+    expect(await codeOf(as(developer).git.createTag({ id, name: "-x" }))).toBe("BAD_REQUEST");
+    expect(
+      await codeOf(as(developer).git.createTag({ id, name: "ghost", commit: "deadbeef" })),
+    ).toBe("BAD_REQUEST");
+
+    // To a local bare repository: one tag, then all of them.
+    const bare = path.join(tmp, "remote.git");
+    await as(developer).git.pushTags({ id, name: "v1.0" });
+    expect(git(bare, "tag", "--list").split("\n").filter(Boolean)).toEqual(["v1.0"]);
+    await as(developer).git.pushTags({ id });
+    expect(git(bare, "tag", "--list").split("\n").filter(Boolean).sort()).toEqual(["v0.9", "v1.0"]);
+    expect(await codeOf(as(developer).git.pushTags({ id, remote: "nowhere" }))).toBe(
+      "PRECONDITION_FAILED",
+    );
+
+    const after = await as(developer).git.deleteTag({ id, name: "v0.9" });
+    expect(after.tags.map((t) => t.name)).toEqual(["v1.0"]);
+    expect(await codeOf(as(developer).git.deleteTag({ id, name: "v0.9" }))).toBe("BAD_REQUEST");
+    expect(await codeOf(as(viewer).git.createTag({ id, name: "x" }))).toBe("FORBIDDEN");
+    expect(await codeOf(as(viewer).git.pushTags({ id }))).toBe("FORBIDDEN");
+  });
+
   it("only clones from network addresses into an empty folder", async () => {
     expect(
       await codeOf(

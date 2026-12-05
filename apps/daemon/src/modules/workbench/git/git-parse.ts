@@ -1,4 +1,11 @@
-import type { GitBranches, GitChange, GitCommit, GitFile } from "@selfhost/contracts";
+import type {
+  GitBranches,
+  GitChange,
+  GitCommit,
+  GitFile,
+  GitStash,
+  GitTag,
+} from "@selfhost/contracts";
 
 const CHANGE: Record<string, GitChange> = {
   A: "added",
@@ -144,6 +151,79 @@ export function parseBranches(local: string, remote: string): GitBranches {
       .map((l) => l.trim())
       .filter((l) => l && !l.endsWith("/HEAD") && l.includes("/")),
   };
+}
+
+/** `git stash list`: hash, reflog selector (`stash@{0}`), commit time, reflog subject. */
+export const STASH_FORMAT = ["%H", "%gd", "%ct", "%gs"].join("%x1f") + "%x1e";
+
+export function parseStashes(out: string): GitStash[] {
+  return out
+    .split("\x1e")
+    .map((r) => r.replace(/^\s+/, ""))
+    .filter(Boolean)
+    .map((record, position) => {
+      const [hash = "", selector = "", at = "0", subject = ""] = record.split("\x1f");
+      // "On main: my message", or "WIP on main: abc1234 subject" when none was given (kept
+      // whole, so it reads as Git's own). A detached HEAD says "(no branch)".
+      const text = subject.trim();
+      const m = /^(WIP on|On) (.*?): ([\s\S]*)$/.exec(text);
+      return {
+        hash,
+        index: Number(/\{(\d+)\}/.exec(selector)?.[1] ?? position),
+        message: !m ? text : m[1] === "WIP on" ? text : m[3]!,
+        branch: m?.[2] && m[2] !== "(no branch)" ? m[2] : null,
+        at: Number(at) * 1000,
+      };
+    });
+}
+
+/**
+ * `git for-each-ref refs/tags`, one record each. The `*` fields are those of the commit an
+ * annotated tag points to, and are empty for a lightweight tag.
+ */
+export const TAG_FORMAT =
+  [
+    "%(refname:short)",
+    "%(objecttype)",
+    "%(objectname)",
+    "%(*objectname)",
+    "%(creatordate:unix)",
+    "%(taggername)",
+    "%(*subject)",
+    "%(subject)",
+    "%(contents)",
+  ].join("%1f") + "%1e";
+
+export function parseTags(out: string): GitTag[] {
+  return out
+    .split("\x1e")
+    .map((r) => r.replace(/^\n+/, ""))
+    .filter(Boolean)
+    .map((record) => {
+      const [
+        name = "",
+        type = "",
+        object = "",
+        peeled = "",
+        at = "0",
+        tagger = "",
+        commitSubject = "",
+        subject = "",
+        contents = "",
+      ] = record.split("\x1f");
+      const annotated = type === "tag";
+      const hash = annotated && peeled ? peeled : object;
+      return {
+        name,
+        hash,
+        short: hash.slice(0, 7),
+        subject: annotated ? commitSubject : subject,
+        annotated,
+        message: annotated ? contents.trim() || null : null,
+        tagger: annotated ? tagger || null : null,
+        at: Number(at) * 1000,
+      };
+    });
 }
 
 /** Only network URLs: https, ssh, git, and scp-like `user@host:path`. */

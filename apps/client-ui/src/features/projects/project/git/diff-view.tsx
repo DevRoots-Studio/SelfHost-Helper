@@ -1,3 +1,4 @@
+import type { GitDiff } from "@selfhost/contracts";
 import { ChevronLeftIcon, FileDiffIcon } from "lucide-react";
 import { Button, Empty } from "../../../../components/ui";
 import { cn } from "../../../../lib/cn";
@@ -59,6 +60,16 @@ export function DiffView({
           <span className="text-destructive-foreground">−{removed}</span>
         </span>
       </div>
+      <DiffBody diff={diff} />
+    </div>
+  );
+}
+
+/** A unified diff as rows: the part of the view below its header. */
+export function DiffBody({ diff }: { diff: GitDiff }) {
+  const rows = parseDiff(diff.diff);
+  return (
+    <>
       {diff.binary ? (
         <Empty icon={<FileDiffIcon />} title="A binary file" className="pt-20">
           Its contents can't be shown as text.
@@ -106,6 +117,6 @@ export function DiffView({
           )}
         </div>
       )}
-    </div>
+    </>
   );
 }

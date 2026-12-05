@@ -1,5 +1,12 @@
 import type { GitStatus, Service } from "@selfhost/contracts";
-import { FolderGitIcon, GitBranchPlusIcon, HistoryIcon, ListTodoIcon } from "lucide-react";
+import {
+  ArchiveIcon,
+  FolderGitIcon,
+  GitBranchPlusIcon,
+  HistoryIcon,
+  ListTodoIcon,
+  TagIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, Empty, SegmentedControl } from "../../../../components/ui";
 import { daemon } from "../../../../lib/broker/atoms";
@@ -14,6 +21,8 @@ import { DiffView } from "./diff-view";
 import { gitStatusAtom } from "./git-atoms";
 import { GitToolbar } from "./git-toolbar";
 import { HistoryPanel } from "./history-panel";
+import { StashesPanel } from "./stashes-panel";
+import { TagsPanel } from "./tags-panel";
 
 /** Git for the app's folder (16-v0-feature-parity "Git", ADR-0042). */
 export function GitTab({ connectionId, projectId }: { connectionId: string; projectId: string }) {
@@ -77,6 +86,8 @@ function Git({ connectionId, service }: { connectionId: string; service: Service
   return <Workspace connectionId={connectionId} service={service} status={status} write={write} />;
 }
 
+type View = "changes" | "history" | "stashes" | "tags";
+
 function Workspace({
   connectionId,
   service,
@@ -88,7 +99,7 @@ function Workspace({
   status: GitStatus;
   write: boolean;
 }) {
-  const [view, setView] = useState<"changes" | "history">("changes");
+  const [view, setView] = useState<View>("changes");
   const [picked, setPicked] = useState<Selection | null>(null);
   // Under 40rem of room the changes and the diff take turns (P1): this says which one shows.
   const [detail, setDetail] = useState(false);
@@ -98,13 +109,15 @@ function Workspace({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <GitToolbar connectionId={connectionId} service={service} status={status} write={write}>
-        <SegmentedControl<"changes" | "history">
+        <SegmentedControl<View>
           aria-label="Git view"
           value={view}
           onValueChange={setView}
           options={[
             { value: "changes", label: "Changes", icon: <ListTodoIcon /> },
             { value: "history", label: "History", icon: <HistoryIcon /> },
+            { value: "stashes", label: "Stashes", icon: <ArchiveIcon /> },
+            { value: "tags", label: "Tags", icon: <TagIcon /> },
           ]}
         />
       </GitToolbar>
@@ -146,8 +159,22 @@ function Workspace({
             )}
           </div>
         </div>
+      ) : view === "history" ? (
+        <HistoryPanel connectionId={connectionId} serviceId={service.id} write={write} />
+      ) : view === "stashes" ? (
+        <StashesPanel
+          connectionId={connectionId}
+          serviceId={service.id}
+          status={status}
+          write={write}
+        />
       ) : (
-        <HistoryPanel connectionId={connectionId} serviceId={service.id} />
+        <TagsPanel
+          connectionId={connectionId}
+          serviceId={service.id}
+          status={status}
+          write={write}
+        />
       )}
     </div>
   );
