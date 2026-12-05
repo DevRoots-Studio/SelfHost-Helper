@@ -22,9 +22,9 @@ const daemonMain = path.join(
 );
 
 const box: SecretBox = {
-  available: true,
-  encrypt: (s) => Buffer.from(s).toString("base64"),
-  decrypt: (s) => Buffer.from(s, "base64").toString(),
+  available: async () => true,
+  encrypt: async (s) => Buffer.from(s).toString("base64"),
+  decrypt: async (s) => ({ plain: Buffer.from(s, "base64").toString(), reseal: false }),
 };
 
 let counter = 0;
@@ -35,7 +35,7 @@ describe("broker with a real local daemon", () => {
   let daemon: ChildProcess | undefined;
 
   /** A client device: `name` gives it its own saved connections. */
-  const makeBroker = (name = "client", secrets: SecretBox = box) => {
+  const makeBroker = async (name = "client", secrets: SecretBox = box) => {
     const broker = new Broker({
       vault: new ConnectionVault(path.join(dir, name, "connections.json"), secrets),
       localEndpoint: endpoint,
@@ -47,7 +47,7 @@ describe("broker with a real local daemon", () => {
       },
       deviceInfo: { name: "Test PC", platform: process.platform },
     });
-    broker.init();
+    await broker.init();
     return broker;
   };
 
@@ -100,7 +100,7 @@ describe("broker with a real local daemon", () => {
   });
 
   it("claims the local daemon and calls it through the broker", async () => {
-    const broker = makeBroker();
+    const broker = await makeBroker();
     expect(await broker.localStatus()).toMatchObject({ running: true, ownerClaimed: false });
 
     const connection = await broker.claimLocal({ displayName: "Ada" });
@@ -118,7 +118,7 @@ describe("broker with a real local daemon", () => {
   });
 
   it("keeps the event stream open across a daemon restart, until the window lets go", async () => {
-    const broker = makeBroker();
+    const broker = await makeBroker();
     const { id } = await broker.claimLocal({ displayName: "Ada" });
     const window = new AbortController();
     const stream = broker.events(id, window.signal);
@@ -136,20 +136,20 @@ describe("broker with a real local daemon", () => {
   }, 40_000);
 
   it("survives a client restart and a daemon restart", async () => {
-    const first = makeBroker();
+    const first = await makeBroker();
     const { id } = await first.claimLocal({ displayName: "Ada" });
 
     await stopDaemon();
     await startDaemon(); // daemon forgets every access token
 
-    const second = makeBroker(); // client restart: only the saved refresh token remains
+    const second = await makeBroker(); // client restart: only the saved refresh token remains
     const roles = (await second.call(id, ["roles", "list"], undefined)) as { name: string }[];
     expect(roles.map((r) => r.name)).toContain("Admin");
     // Restarts the daemon in the test itself, which takes seconds on slower CI machines.
   }, 30_000);
 
   it("signs in again on its own when the keychain can't open the saved token", async () => {
-    const first = makeBroker();
+    const first = await makeBroker();
     const { id, deviceId } = await first.claimLocal({ displayName: "Ada" });
 
     // A new login session replaced the keychain's key: the saved token can't be read any more.
@@ -159,7 +159,7 @@ describe("broker with a real local daemon", () => {
         throw new Error("Error while decrypting the ciphertext provided to safeStorage");
       },
     };
-    const second = makeBroker("client", resetKeychain);
+    const second = await makeBroker("client", resetKeychain);
     expect(second.list()[0]?.state).toBe("unauthorized");
     const me = (await second.call(id, ["auth", "whoami"], undefined)) as { deviceId: string };
     // The same device, not a new one, and the connection works again.
@@ -171,12 +171,12 @@ describe("broker with a real local daemon", () => {
   });
 
   it("signs the owner back in when this app lost its saved connection", async () => {
-    const first = makeBroker("lost");
+    const first = await makeBroker("lost");
     await first.claimLocal({ displayName: "Ada" });
 
     // The connections file is gone (or was empty): the app knows nothing about the engine.
     fs.rmSync(path.join(dir, "lost", "connections.json"));
-    const second = makeBroker("lost");
+    const second = await makeBroker("lost");
     expect(second.list()).toEqual([]);
     expect((await second.localStatus()).ownerClaimed).toBe(true);
     await expect(second.claimLocal({ displayName: "Ada" })).rejects.toThrow(/already has an owner/);
@@ -188,16 +188,16 @@ describe("broker with a real local daemon", () => {
   });
 
   it("keeps working across restarts without a keychain (tokens only in memory)", async () => {
-    const noKeychain: SecretBox = { ...box, available: false };
-    const first = makeBroker("client", noKeychain);
+    const noKeychain: SecretBox = { ...box, available: async () => false };
+    const first = await makeBroker("client", noKeychain);
     const { id } = await first.claimLocal({ displayName: "Ada" });
-    const second = makeBroker("client", noKeychain);
+    const second = await makeBroker("client", noKeychain);
     const roles = (await second.call(id, ["roles", "list"], undefined)) as { name: string }[];
     expect(roles.map((r) => r.name)).toContain("Admin");
   });
 
   it("reports an unreachable daemon without forgetting the connection", async () => {
-    const broker = makeBroker();
+    const broker = await makeBroker();
     const { id } = await broker.claimLocal({ displayName: "Ada" });
     await stopDaemon();
     await expect(broker.call(id, ["roles", "list"], undefined)).rejects.toMatchObject({
@@ -208,7 +208,7 @@ describe("broker with a real local daemon", () => {
   });
 
   it("rejects procedures that are not in the contract", async () => {
-    const broker = makeBroker();
+    const broker = await makeBroker();
     const { id } = await broker.claimLocal({ displayName: "Ada" });
     await expect(broker.call(id, ["auth", "constructor"], undefined)).rejects.toMatchObject({
       code: "NOT_FOUND",
@@ -216,7 +216,7 @@ describe("broker with a real local daemon", () => {
   });
 
   it("marks the connection unauthorized when this device is revoked", async () => {
-    const broker = makeBroker();
+    const broker = await makeBroker();
     const { id, deviceId } = await broker.claimLocal({ displayName: "Ada" });
     await broker.call(id, ["devices", "revoke"], { id: deviceId });
     await expect(broker.call(id, ["auth", "whoami"], undefined)).rejects.toMatchObject({
@@ -226,7 +226,7 @@ describe("broker with a real local daemon", () => {
   });
 
   it("joins a workspace on another computer with an invite link", async () => {
-    const owner = makeBroker();
+    const owner = await makeBroker();
     const { id } = await owner.claimLocal({ displayName: "Ada" });
     const port = await freePort();
     await owner.call(id, ["remoteAccess", "update"], { enabled: true, host: "127.0.0.1", port });
@@ -235,7 +235,7 @@ describe("broker with a real local daemon", () => {
     };
 
     // Another device: nothing saved, only the link.
-    const laptop = makeBroker("laptop");
+    const laptop = await makeBroker("laptop");
     await expect(laptop.join({ link: "hello", displayName: "Grace" })).rejects.toMatchObject({
       code: "BAD_REQUEST",
     });
@@ -260,7 +260,7 @@ describe("broker with a real local daemon", () => {
     expect(me).toMatchObject({ displayName: "Grace", isOwner: false });
 
     // The laptop restarts: the saved connection still works, pinned as before.
-    const restarted = makeBroker("laptop");
+    const restarted = await makeBroker("laptop");
     expect(restarted.list()).toMatchObject([{ id: joined.id, kind: "remote" }]);
     const again = (await restarted.call(joined.id, ["auth", "whoami"], undefined)) as {
       displayName: string;
@@ -272,16 +272,16 @@ describe("broker with a real local daemon", () => {
     // A connection saved before workspaces had names (labelled with the address) gets the name
     // on its next call.
     const vault = new ConnectionVault(path.join(dir, "laptop", "connections.json"), box);
-    vault.load();
-    vault.update(joined.id, { label: "127.0.0.1" });
-    const older = makeBroker("laptop");
+    await vault.load();
+    await vault.update(joined.id, { label: "127.0.0.1" });
+    const older = await makeBroker("laptop");
     expect(older.list()[0]?.label).toBe("127.0.0.1");
     await older.call(joined.id, ["auth", "whoami"], undefined);
     await vi.waitFor(() => expect(older.list()[0]?.label).toBe(workspaceLabel(os.hostname())));
 
     // Named on this device: that name stays, across restarts and calls.
     expect(older.rename(joined.id, "Sam's server")).toMatchObject({ label: "Sam's server" });
-    const renamed = makeBroker("laptop");
+    const renamed = await makeBroker("laptop");
     await renamed.call(joined.id, ["auth", "whoami"], undefined);
     await new Promise((r) => setTimeout(r, 300));
     expect(renamed.list()[0]?.label).toBe("Sam's server");
@@ -352,7 +352,7 @@ describe("broker starting the local engine (ADR-0014)", () => {
       deviceInfo: { name: "Test PC", platform: process.platform },
       engine,
     });
-    broker.init();
+    await broker.init();
 
     expect(await broker.localStatus()).toMatchObject({
       running: false,
@@ -372,7 +372,7 @@ describe("broker starting the local engine (ADR-0014)", () => {
       createClient: (target) => createLocalDaemonClient(target.endpoint),
       deviceInfo: { name: "Test PC", platform: process.platform },
     });
-    broker.init();
+    await broker.init();
     expect(await broker.localStatus()).toMatchObject({ canStart: false });
     await expect(broker.startLocal()).rejects.toThrow(/can't start the engine/);
   });

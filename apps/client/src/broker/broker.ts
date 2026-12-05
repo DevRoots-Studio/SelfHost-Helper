@@ -105,8 +105,8 @@ export class Broker {
 
   constructor(private readonly deps: BrokerDeps) {}
 
-  init(): void {
-    this.deps.vault.load();
+  async init(): Promise<void> {
+    await this.deps.vault.load();
     for (const connection of this.deps.vault.list()) {
       const token = this.deps.vault.refreshToken(connection.id);
       if (token) this.#sessions.set(connection.id, this.#session(connection, token));
@@ -210,7 +210,7 @@ export class Broker {
       userId: session.userId,
       deviceId: session.deviceId,
     };
-    this.deps.vault.save(connection, session.refreshToken);
+    await this.deps.vault.save(connection, session.refreshToken);
     const daemonSession = this.#session(connection, session.refreshToken);
     daemonSession.seed(session);
     this.#sessions.set(connection.id, daemonSession);
@@ -243,7 +243,7 @@ export class Broker {
       userId: session.userId,
       deviceId: session.deviceId,
     };
-    this.deps.vault.save(connection, session.refreshToken);
+    await this.deps.vault.save(connection, session.refreshToken);
     const daemonSession = this.#session(connection, session.refreshToken);
     daemonSession.seed(session);
     this.#sessions.set(connection.id, daemonSession);
@@ -295,7 +295,7 @@ export class Broker {
       userId: session.userId,
       deviceId: session.deviceId,
     };
-    this.deps.vault.save(connection, session.refreshToken);
+    await this.deps.vault.save(connection, session.refreshToken);
     const daemonSession = this.#session(connection, session.refreshToken);
     daemonSession.seed(session);
     this.#sessions.set(connection.id, daemonSession);
@@ -478,7 +478,7 @@ export class Broker {
       userId: session.userId,
       deviceId: session.deviceId,
     };
-    this.deps.vault.save(connection, session.refreshToken);
+    await this.deps.vault.save(connection, session.refreshToken);
     const daemonSession = this.#session(connection, session.refreshToken);
     daemonSession.seed(session);
     this.#sessions.set(connection.id, daemonSession);
@@ -489,7 +489,13 @@ export class Broker {
   #session(connection: SavedConnection, refreshToken: string): DaemonSession {
     return new DaemonSession(refreshToken, {
       createClient: (token) => this.deps.createClient(connection, token),
-      onRotate: (next) => this.deps.vault.rotate(connection.id, next),
+      // The session keeps the new token either way; a failed write only costs a sign-in later.
+      onRotate: (next) =>
+        void this.deps.vault
+          .rotate(connection.id, next)
+          .catch((error: unknown) =>
+            console.warn(`Couldn't save a rotated token: ${String(error)}`),
+          ),
     });
   }
 }

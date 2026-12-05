@@ -11,19 +11,32 @@ import { app, safeStorage } from "electron";
 import { EngineLauncher, launchPlan } from "../engine/engine-launcher.js";
 import { Broker } from "./broker.js";
 import { createBrokerRouter } from "./router.js";
-import { ConnectionVault, type SecretBox } from "./vault.js";
+import { ConnectionVault, KeychainUnavailable, type SecretBox } from "./vault.js";
 
 /**
- * The OS keychain via Electron safeStorage. Linux's "basic_text" fallback is plain obfuscation,
- * so it counts as unavailable (tokens then stay in memory only).
+ * The OS keychain via Electron's async safeStorage (the sync calls are deprecated in Electron 45
+ * and removed in 46; tokens sealed by them still open). Linux's "basic_text" fallback is plain
+ * obfuscation, so it counts as unavailable (tokens then stay in memory only). Needs the app to be
+ * ready.
  */
 function keychainBox(): SecretBox {
-  const weak =
-    process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text";
   return {
-    available: safeStorage.isEncryptionAvailable() && !weak,
-    encrypt: (plain) => safeStorage.encryptString(plain).toString("base64"),
-    decrypt: (cipher) => safeStorage.decryptString(Buffer.from(cipher, "base64")),
+    available: async () => {
+      const weak =
+        process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text";
+      return !weak && (await safeStorage.isAsyncEncryptionAvailable());
+    },
+    encrypt: async (plain) => (await safeStorage.encryptStringAsync(plain)).toString("base64"),
+    decrypt: async (cipher) => {
+      try {
+        const opened = await safeStorage.decryptStringAsync(Buffer.from(cipher, "base64"));
+        return { plain: opened.result, reseal: opened.shouldReEncrypt };
+      } catch (error) {
+        const text = error instanceof Error ? error.message : String(error);
+        if (/temporarily unavailable/i.test(text)) throw new KeychainUnavailable(text);
+        throw error;
+      }
+    },
   };
 }
 
@@ -58,7 +71,7 @@ function daemonEntry(): string | undefined {
 }
 
 /** Builds the broker and the oRPC handler serving it to renderers. Call after `app.whenReady()`. */
-export function createAppBroker() {
+export async function createAppBroker() {
   const defaultEndpoint = defaultLocalPipePath();
   const localEndpoint = process.env.SELFHOST_LOCAL_PIPE ?? defaultEndpoint;
   // Set below, once the broker exists: the launcher asks it whether the engine answers.
@@ -93,7 +106,7 @@ export function createAppBroker() {
     engine,
   });
   probe = () => broker.localRunning();
-  broker.init();
+  await broker.init();
   const handler = new RPCHandler(createBrokerRouter(broker));
   return { broker, handler, engine };
 }
