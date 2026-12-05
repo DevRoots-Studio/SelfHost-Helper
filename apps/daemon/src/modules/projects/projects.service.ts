@@ -79,11 +79,12 @@ const commandsOf = (plan: Plan) =>
 const kindOf = (plan: Plan): Service["kind"] =>
   plan.staticOutput !== undefined ? "static" : plan.ports.length > 0 ? "web" : "worker";
 
-const toDeployment = (row: DeploymentRow): Deployment => ({
+export const toDeployment = (row: DeploymentRow): Deployment => ({
   id: row.id,
   serviceId: row.serviceId,
   number: row.number,
   trigger: row.trigger as Deployment["trigger"],
+  revision: row.sourceRevision,
   state: row.state as Deployment["state"],
   error: row.error,
   createdAt: row.createdAt,
