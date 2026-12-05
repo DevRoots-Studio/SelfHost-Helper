@@ -169,7 +169,8 @@ not only through the API or CLI.
   allocated automatically (41000–41999). A start whose port another program holds fails and
   names the port, instead of that program answering for the app. A port counts as taken when it
   can't be bound or something answers on it (macOS and Windows allow binding 127.0.0.1 beside a
-  program listening on every address). Apps set to start with the computer come back after a crash or reboot.
+  program listening on every address). The readiness and port checks hang up politely (FIN,
+  reading the app's greeting) so apps that greet each connection aren't crashed by a reset. Apps set to start with the computer come back after a crash or reboot.
   Its socket is owner-only from the moment it exists (bound in a `0700` folder, then moved into
   place, like the daemon's), and a live supervisor's socket is never taken over.
 - **Logs** (ADR-0028): rotated segments are compressed with zstd (`.ndjson.zst`, `node:zlib`) and read
