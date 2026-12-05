@@ -9,7 +9,14 @@ export function canConnect(port: number, timeoutMs = 1000): Promise<boolean> {
       resolve(ok);
     };
     socket.setTimeout(timeoutMs, () => done(false));
-    socket.once("connect", () => done(true));
+    // With nothing listening, TCP can connect a socket to itself when the OS picks the target
+    // port as its own source port (ports are handed out in order on Windows; 41000–41999 is in
+    // Linux's ephemeral range): that is no answer.
+    socket.once("connect", () =>
+      done(
+        !(socket.localPort === socket.remotePort && socket.localAddress === socket.remoteAddress),
+      ),
+    );
     socket.once("error", () => done(false));
   });
 }
