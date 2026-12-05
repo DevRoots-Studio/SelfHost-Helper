@@ -92,7 +92,8 @@ describe.each(TEST_DIALECTS)("project queries (%s)", (_name, open) => {
           workspaceId: ws,
           serviceId: "s1",
           number,
-          trigger: "manual",
+          trigger: id === "d2" ? "git" : "manual",
+          sourceRevision: id === "d2" ? { commit: "abc123", subject: "Fix the header" } : null,
           plan,
           state: "queued",
           error: null,
@@ -110,6 +111,8 @@ describe.each(TEST_DIALECTS)("project queries (%s)", (_name, open) => {
       ["d1", 1, "stopped"],
     ]);
     expect(list[1]?.plan).toEqual(plan);
+    expect(list[0]?.sourceRevision).toEqual({ commit: "abc123", subject: "Fix the header" });
+    expect(list[1]?.sourceRevision).toBeNull();
     const live = await store.run((db) => q.deploymentsInState(db, ws, ["queued", "running"]));
     expect(live.map((d) => d.id)).toEqual(["d2"]);
   });

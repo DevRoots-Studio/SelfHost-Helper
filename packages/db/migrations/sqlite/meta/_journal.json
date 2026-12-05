@@ -43,6 +43,13 @@
       "when": 1795957236758,
       "tag": "0005_same_tigra",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796474088808,
+      "tag": "0006_flimsy_gamma_corps",
+      "breakpoints": true
     }
   ]
 }

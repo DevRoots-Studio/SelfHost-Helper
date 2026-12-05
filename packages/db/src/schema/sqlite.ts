@@ -13,7 +13,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import type { Plan, ServiceLimits, ServiceSource } from "@selfhost/contracts";
+import type { CommitRef, Plan, Schedule, ServiceLimits, ServiceSource } from "@selfhost/contracts";
 
 const ts = (name: string) => integer(name, { mode: "number" });
 
@@ -210,8 +210,10 @@ export const deployments = sqliteTable(
     serviceId: text("service_id").notNull(),
     /** 1, 2, 3 … per service. */
     number: integer("number").notNull(),
-    /** manual | autostart | git | import */
+    /** manual | autostart | git | import | schedule */
     trigger: text("trigger").notNull(),
+    /** The commit it deployed, when a new commit started it (02-domain-model `sourceRevision`). */
+    sourceRevision: text("source_revision", { mode: "json" }).$type<CommitRef>(),
     /** Frozen copy of the plan this deployment ran. */
     plan: text("plan", { mode: "json" }).$type<Plan>().notNull(),
     /** queued | preparing | building | starting | running | failed | stopping | stopped | crashed */
@@ -259,6 +261,37 @@ export const tunnels = sqliteTable(
     updatedAt: ts("updated_at").notNull(),
   },
   (t) => [uniqueIndex("tunnels_service_idx").on(t.serviceId)],
+);
+
+/**
+ * Automatic deployments of a service (ADR-0034, ADR-0047): push-to-deploy from its Git remote and
+ * a schedule that redeploys it. One row per service, created when either is first set.
+ */
+export const serviceAutomation = sqliteTable(
+  "service_automation",
+  {
+    serviceId: text("service_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    /** off | deploy | notify */
+    gitMode: text("git_mode").notNull().default("off"),
+    /** The branch it follows; null = the folder's current upstream. */
+    gitBranch: text("git_branch"),
+    gitIntervalMinutes: integer("git_interval_minutes").notNull().default(5),
+    gitLastCheckedAt: ts("git_last_checked_at"),
+    gitError: text("git_error"),
+    /** Failed checks in a row, for the backoff. */
+    gitFailures: integer("git_failures").notNull().default(0),
+    /** The remote commit last acted on (pulled, or announced), so it's handled once. */
+    gitSeenCommit: text("git_seen_commit"),
+    /** Commits waiting for approval (notify mode). */
+    gitPending: text("git_pending", { mode: "json" }).$type<{ count: number; latest: CommitRef }>(),
+    schedule: text("schedule", { mode: "json" }).$type<Schedule>(),
+    scheduleNextRunAt: ts("schedule_next_run_at"),
+    scheduleLastRunAt: ts("schedule_last_run_at"),
+    scheduleLastResult: text("schedule_last_result"),
+    updatedAt: ts("updated_at").notNull(),
+  },
+  (t) => [index("service_automation_workspace_idx").on(t.workspaceId)],
 );
 
 /**

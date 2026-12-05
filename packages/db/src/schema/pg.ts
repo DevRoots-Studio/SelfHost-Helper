@@ -13,7 +13,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { Plan, ServiceLimits, ServiceSource } from "@selfhost/contracts";
+import type { CommitRef, Plan, Schedule, ServiceLimits, ServiceSource } from "@selfhost/contracts";
 
 const ts = (name: string) => bigint(name, { mode: "number" });
 
@@ -194,6 +194,7 @@ export const deployments = pgTable(
     serviceId: text("service_id").notNull(),
     number: integer("number").notNull(),
     trigger: text("trigger").notNull(),
+    sourceRevision: jsonb("source_revision").$type<CommitRef>(),
     plan: jsonb("plan").$type<Plan>().notNull(),
     state: text("state").notNull(),
     error: text("error"),
@@ -238,6 +239,29 @@ export const tunnels = pgTable(
     updatedAt: ts("updated_at").notNull(),
   },
   (t) => [uniqueIndex("tunnels_service_idx").on(t.serviceId)],
+);
+
+/** See ./sqlite.ts. */
+export const serviceAutomation = pgTable(
+  "service_automation",
+  {
+    serviceId: text("service_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    gitMode: text("git_mode").notNull().default("off"),
+    gitBranch: text("git_branch"),
+    gitIntervalMinutes: integer("git_interval_minutes").notNull().default(5),
+    gitLastCheckedAt: ts("git_last_checked_at"),
+    gitError: text("git_error"),
+    gitFailures: integer("git_failures").notNull().default(0),
+    gitSeenCommit: text("git_seen_commit"),
+    gitPending: jsonb("git_pending").$type<{ count: number; latest: CommitRef }>(),
+    schedule: jsonb("schedule").$type<Schedule>(),
+    scheduleNextRunAt: ts("schedule_next_run_at"),
+    scheduleLastRunAt: ts("schedule_last_run_at"),
+    scheduleLastResult: text("schedule_last_result"),
+    updatedAt: ts("updated_at").notNull(),
+  },
+  (t) => [index("service_automation_workspace_idx").on(t.workspaceId)],
 );
 
 /** See ./sqlite.ts. */
