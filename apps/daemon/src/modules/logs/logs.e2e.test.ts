@@ -96,9 +96,14 @@ describe("logs: download and retention (end to end)", () => {
   }, 120_000);
 
   afterAll(async () => {
+    // Stop the app first: on Windows a running process holds its folder, and the delete fails.
+    await as(owner)
+      .services.stop({ id: serviceId })
+      .catch(() => undefined);
     await daemon.close();
     delete process.env.SELFHOST_NODE_MIRROR;
-    fs.rmSync(tmp, { recursive: true, force: true });
+    // Windows can hold a handle a moment after the process exits.
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }, 180_000);
 
   /** Page through an export the way the Console does. */
