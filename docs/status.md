@@ -95,6 +95,9 @@ scripts drive the real app; on a machine without Docker they use a stand-in `doc
 - **Processes:** tests and scripts only stop processes they started themselves (by PID, never by
   name). Each uses its own pipes and data folders. Tests that start real processes set their own
   timeout; vitest's 5 s default is too short on a busy CI runner.
+- **Background promises:** a promise nobody awaits (`void x.then(…)`) needs a rejection
+  handler. In the engine an unhandled rejection stops the whole process, with every app's
+  deployment in it.
 - **Windows git:** if `git fetch` fails on a broken local ref, use
   `GIT_REF_PARANOIA=0 git fetch origin +refs/heads/v1:refs/remotes/origin/v1`.
 
