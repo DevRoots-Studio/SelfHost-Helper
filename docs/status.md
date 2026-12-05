@@ -1,7 +1,7 @@
 # V1 status and roadmap
 
 Where the V1 rebuild stands, what's left, and what to do next. **Living document:** update it in
-the same PR as the work it describes. Last updated 2026-11-29.
+the same PR as the work it describes. Last updated 2026-12-05.
 
 The design itself is in the [architecture docs](architecture/) and [ADRs](adr/README.md). This
 page only tracks progress against them.
@@ -158,8 +158,9 @@ not only through the API or CLI.
   (quick or named).
 - **Git** (ADR-0042): status, diffs, stage, unstage and discard, commit (with the repository's
   own name and email), branches, history, fetch, pull and push with ahead and behind counts,
-  merge conflicts (shown, then finished or stopped), init, remotes, and cloning an app from a
-  Git address. It runs the computer's own Git and never asks for anything on a terminal.
+  merge conflicts (shown, then finished or stopped), stash (save, apply, pop, drop, view),
+  tags (lightweight and annotated: list, create on HEAD or a commit, delete, push one or all),
+  init, remotes, and cloning an app from a Git address. It runs the computer's own Git and never asks for anything on a terminal.
 - **UI:**
   - guided Add app dialog
   - app pages with Overview (live CPU and memory), Console, Code (CodeMirror, VS Code shortcuts,
@@ -241,7 +242,7 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 1. **Languages, the rest:** Poetry and Pipenv lockfiles for Python. Every language on the list
    has a detector and a managed runtime: Python (ADR-0037), Go (ADR-0038), Java (ADR-0040),
    .NET (ADR-0041), Ruby (ADR-0043), PHP (ADR-0044) and Rust (ADR-0045).
-2. **Git, the rest** (16): rebase, stash, tags, per-line staging. The basics are done
+2. **Git, the rest** (16): rebase and per-line staging. The basics, stash and tags are done
    (ADR-0042).
 3. **Push-to-deploy** (ADR-0034): webhook or polling, then build and deploy.
 4. **Domains and HTTPS for apps** through Caddy (ADR-0025).
