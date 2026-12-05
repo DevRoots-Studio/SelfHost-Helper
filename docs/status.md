@@ -156,6 +156,8 @@ not only through the API or CLI.
 - **Deployments** follow a state machine. The supervisor (ADR-0013) spawns, restarts and stops
   process trees, with crash-loop backoff and rotating NDJSON log segments. Host ports are
   allocated automatically. Apps set to start with the computer come back after a crash or reboot.
+  Its socket is owner-only from the moment it exists (bound in a `0700` folder, then moved into
+  place, like the daemon's), and a live supervisor's socket is never taken over.
 - **Logs** (ADR-0028): rotated segments are compressed with zstd (`.ndjson.zst`, `node:zlib`) and read
   back transparently with the live one. Retention is a workspace default (7 days or 512 MB per
   app, whichever is hit first), set under Settings, Engine, Logs and applied by a background
@@ -323,4 +325,10 @@ Things I noticed along the way that aren't in any doc yet.
 - **Run `pnpm audit --prod` before each release.** On 5 Dec 2026 it still reports `cross-spawn`
   (< 7.1.1) and `minimatch` (11.0.9), both only through eslint in `packages/config` and never
   shipped. Their fixes were too new for the release-age rule; bump them once they're old enough.
+- **Unguessable pipe names on Windows** (needs an ADR). The daemon's and supervisor's named pipes
+  have predictable names (`selfhost-…-<user>`). On a computer shared by several accounts, another
+  account could create one first, and the app (or daemon) would then send its token (or app
+  secrets) to that account. Node can't check a pipe server's owner, so a random suffix kept in a
+  user-only file under `%LOCALAPPDATA%` is the likely fix. Unix sockets aren't affected: they sit
+  in owner-only places or are checked as above.
 - **Keep this page current:** tick items off in the PR that does them.

@@ -131,3 +131,32 @@ describe("supervisor server", () => {
     socket.end();
   });
 });
+
+describe.skipIf(process.platform === "win32")("supervisor socket", () => {
+  it("is owner-only, refuses a second supervisor, and is removed on close", async () => {
+    const socketPath = path.join(os.tmpdir(), `${unique}-owner.sock`);
+    const first = await startSupervisorServer(socketPath, "9.9.9");
+    try {
+      expect(fs.statSync(socketPath).mode & 0o777).toBe(0o600);
+      await expect(startSupervisorServer(socketPath, "9.9.9")).rejects.toThrow(/already listening/);
+      // No temporary bind folders are left next to it.
+      const leftovers = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith(".sv-"));
+      expect(leftovers.filter((n) => fs.existsSync(path.join(os.tmpdir(), n, "s")))).toEqual([]);
+    } finally {
+      await first.close();
+    }
+    expect(fs.existsSync(socketPath)).toBe(false);
+  });
+
+  it("clears the socket a crashed supervisor left behind", async () => {
+    const socketPath = path.join(os.tmpdir(), `${unique}-stale.sock`);
+    const stale = net.createServer();
+    await new Promise<void>((r) => stale.listen(socketPath, r));
+    // Simulate a crash: the server goes away but its socket file stays.
+    stale.removeAllListeners();
+    await new Promise<void>((r) => stale.close(() => r()));
+    if (!fs.existsSync(socketPath)) fs.writeFileSync(socketPath, "");
+    const next = await startSupervisorServer(socketPath, "9.9.9");
+    await next.close();
+  });
+});
