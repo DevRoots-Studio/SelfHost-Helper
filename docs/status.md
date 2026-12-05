@@ -313,4 +313,7 @@ Things I noticed along the way that aren't in any doc yet.
   short-lived and single-use, but an exposed port invites guessing.
 - **Record a decision for limits on native apps:** today they're Docker only (ADR-0030). Job
   Objects on Windows and cgroups on Linux could cover native apps later, but that isn't decided.
+- **Run `pnpm audit --prod` before each release.** On 5 Dec 2026 it still reports `cross-spawn`
+  (< 7.1.1) and `minimatch` (11.0.9), both only through eslint in `packages/config` and never
+  shipped. Their fixes were too new for the release-age rule; bump them once they're old enough.
 - **Keep this page current:** tick items off in the PR that does them.

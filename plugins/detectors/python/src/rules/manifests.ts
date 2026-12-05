@@ -53,7 +53,7 @@ export async function readToml<T>(snapshot: SourceSnapshot, file: string): Promi
   const text = await snapshot.readText(file);
   if (text === undefined) return undefined;
   try {
-    return parse(text) as T;
+    return parse(text, { unsafeKeyBehaviour: "drop" }) as T;
   } catch {
     return undefined;
   }
