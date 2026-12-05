@@ -9,6 +9,7 @@ import { serveUpdates } from "./ipc/updates.js";
 import { createUpdater } from "./updates/updates.js";
 import { TITLEBAR_HEIGHT, serveTheme, titleBarOverlay } from "./ipc/theme.js";
 import { installAppMenu } from "./window/app-menu.js";
+import { lockPermissions } from "./window/permissions.js";
 import { APP_ORIGIN, registerAppScheme, serveClientUi } from "./window/app-protocol.js";
 import { IPC } from "./ipc/channels.js";
 import {
@@ -71,9 +72,10 @@ function clientUiRoot(): string {
 async function start(): Promise<void> {
   if (!devUrl) serveClientUi(clientUiRoot());
   const allowedOrigin = devUrl ? new URL(devUrl).origin : APP_ORIGIN;
+  lockPermissions(allowedOrigin);
 
   // The main process owns every daemon connection; the renderer gets a port to the broker.
-  const { broker, handler, engine } = createAppBroker();
+  const { broker, handler, engine } = await createAppBroker();
   void startEngineIfNeeded(broker, engine);
   const isOurWindow = (sender: Electron.WebContents, origin: string) =>
     sender === mainWindow?.webContents && origin === allowedOrigin;
@@ -133,8 +135,8 @@ async function start(): Promise<void> {
  * `SELFHOST_NO_ENGINE_START=1` turns this off; the start screen still offers a button.
  */
 async function startEngineIfNeeded(
-  broker: ReturnType<typeof createAppBroker>["broker"],
-  engine: ReturnType<typeof createAppBroker>["engine"],
+  broker: Awaited<ReturnType<typeof createAppBroker>>["broker"],
+  engine: Awaited<ReturnType<typeof createAppBroker>>["engine"],
 ): Promise<void> {
   if (process.env.SELFHOST_NO_ENGINE_START === "1" || !engine.canStart) return;
   const connections = broker.list();
