@@ -25,6 +25,7 @@
   },
   "devDependencies": {
     "@selfhost/config": "workspace:*",
-    "@selfhost/supervisor": "workspace:*"
+    "@selfhost/supervisor": "workspace:*",
+    "@types/node": "24.19.4"
   }
 }

@@ -25,6 +25,7 @@
   },
   "devDependencies": {
     "@selfhost/config": "workspace:*",
+    "@types/node": "24.19.4",
     "@types/semver": "7.7.1"
   }
 }

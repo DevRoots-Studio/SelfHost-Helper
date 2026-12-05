@@ -90,8 +90,11 @@ scripts drive the real app; on a machine without Docker they use a stand-in `doc
   attribution lines in commits or PRs.
 - **Code layout:** no flat `src` folders. Group by concern, as in
   [01-repository-layout](architecture/01-repository-layout.md).
-- **Dependencies:** pnpm enforces a minimum release age. Pick an older version rather than adding
-  an exclusion. Don't swap frameworks without discussing it first.
+- **Dependencies:** pnpm enforces a minimum release age (its default, one day). Pick an older
+  version rather than adding an exclusion. Pin exact versions. Every package declares its own
+  `@types/node` (the Node major in `.node-version`), so editors type-check files outside a
+  tsconfig, like `vite.config.ts`, the same as `tsc`. Don't swap frameworks without discussing it
+  first.
 - **Processes:** tests and scripts only stop processes they started themselves (by PID, never by
   name). Each uses its own pipes and data folders.
 - **Windows git:** if `git fetch` fails on a broken local ref, use
