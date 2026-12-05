@@ -4,7 +4,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { LOCK_FILE, acquireDataDirLock, isListening } from "./instance-lock.js";
+import { LOCK_FILE, acquireDataDirLock, ensurePrivateDir, isListening } from "./instance-lock.js";
 
 describe("acquireDataDirLock", () => {
   let dir: string;
@@ -50,5 +50,28 @@ describe("isListening", () => {
     } finally {
       await new Promise((r) => server.close(r));
     }
+  });
+});
+
+describe.skipIf(process.platform === "win32")("ensurePrivateDir", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "selfhost-private-"));
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const mode = (p: string) => fs.statSync(p).mode & 0o777;
+
+  it("creates the data directory for this user only", () => {
+    const data = path.join(dir, "nested", "data");
+    ensurePrivateDir(data);
+    expect(mode(data)).toBe(0o700);
+  });
+
+  it("tightens one that others could read, and the lock does it at startup", () => {
+    const data = path.join(dir, "data");
+    fs.mkdirSync(data, { mode: 0o755 });
+    fs.chmodSync(data, 0o755);
+    acquireDataDirLock(data)();
+    expect(mode(data)).toBe(0o700);
   });
 });

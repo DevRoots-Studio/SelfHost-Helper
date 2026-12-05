@@ -68,7 +68,9 @@ export class EngineLauncher {
     if (await this.deps.probe()) return; // someone else started it meanwhile
 
     fs.mkdirSync(path.dirname(this.deps.logFile), { recursive: true });
-    const log = fs.openSync(this.deps.logFile, "a");
+    // For this user only: the engine prints the owner setup code before anyone claimed it.
+    const log = fs.openSync(this.deps.logFile, "a", 0o600);
+    if (process.platform !== "win32") fs.fchmodSync(log, 0o600);
     fs.writeSync(log, `\n--- starting the engine at ${new Date().toISOString()} ---\n`);
     let exit: { code: number | null; signal: string | null } | undefined;
     let spawnError: Error | undefined;

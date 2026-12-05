@@ -117,7 +117,9 @@ not only through the API or CLI.
   download-artifact 8); bump them when a run prints a deprecation warning.
 - **Daemon** (ADR-0006): NestJS with Fastify and oRPC, and a deny-by-default access gate on every
   procedure (ADR-0009). By default it listens only on a per-user pipe or socket (owner-only from
-  the moment it exists, without changing the process umask).
+  the moment it exists, without changing the process umask). Its data directory is created for
+  its user only (`0700`) and tightened at startup if others could read it; the app's `engine.log`
+  is `0600`, since it can hold the owner setup code.
 - **Wrong setup and invite codes over the network are limited:** 10 per address in 10 minutes,
   then `TOO_MANY_REQUESTS` until the window passes. Only failures count; the address comes from
   the socket, never a header. Token refresh isn't limited: refresh tokens can't be guessed, and

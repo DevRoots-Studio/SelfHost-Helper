@@ -4,6 +4,18 @@ import path from "node:path";
 
 export const LOCK_FILE = "daemon.lock";
 
+/**
+ * Create the data directory readable by this user only, and tighten one that others can read
+ * (it holds the database, app logs and audit trail). Windows: the per-user profile's ACLs
+ * already keep other accounts out.
+ */
+export function ensurePrivateDir(dir: string): void {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (process.platform === "win32") return;
+  const stat = fs.statSync(dir);
+  if ((stat.mode & 0o077) !== 0 && stat.uid === process.getuid?.()) fs.chmodSync(dir, 0o700);
+}
+
 function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -20,7 +32,7 @@ function isAlive(pid: number): boolean {
  */
 export function acquireDataDirLock(dataDir: string): () => void {
   const file = path.join(dataDir, LOCK_FILE);
-  fs.mkdirSync(dataDir, { recursive: true });
+  ensurePrivateDir(dataDir);
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       fs.writeFileSync(file, String(process.pid), { flag: "wx" });
