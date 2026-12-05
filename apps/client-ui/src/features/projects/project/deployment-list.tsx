@@ -104,6 +104,13 @@ function Row({ d, compact }: { d: Deployment; compact: boolean }) {
         {!compact && (
           <span className="truncate text-xs text-muted-foreground">
             {TRIGGER[d.trigger] ?? d.trigger}
+            {d.revision && (
+              <>
+                {" · "}
+                <span className="font-mono">{d.revision.commit.slice(0, 7)}</span>{" "}
+                {d.revision.subject}
+              </>
+            )}
             {d.error && ` · ${d.error}`}
           </span>
         )}
@@ -151,6 +158,15 @@ function DeploymentDetail({
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-sm">
           <dt className="text-muted-foreground">Started</dt>
           <dd className="tabular-nums">{fullDate.format(d.startedAt ?? d.createdAt)}</dd>
+          {d.revision && (
+            <>
+              <dt className="text-muted-foreground">Commit</dt>
+              <dd className="break-all">
+                <span className="font-mono">{d.revision.commit.slice(0, 7)}</span>{" "}
+                {d.revision.subject}
+              </dd>
+            </>
+          )}
           <dt className="text-muted-foreground">Took</dt>
           <dd className="tabular-nums">{took || (d.finishedAt === null ? "Still going" : "—")}</dd>
         </dl>

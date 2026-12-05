@@ -176,6 +176,19 @@ not only through the API or CLI.
   - sidebar groups, kept on the engine so every member and device sees the same ones (folding a
     group is remembered per device; groups made before this move to the engine on the next start)
 
+- **Automatic deployments** (ADR-0034, ADR-0048), in app settings → Automatic deployments:
+  - **from Git:** the engine asks the app's remote for its branch's newest commit with
+    `git ls-remote` (every 5 minutes by default, 1 minute to a day, with jitter and backoff;
+    apps sharing a repository are asked once). It either pulls and deploys new commits by itself,
+    or says how many are waiting with a "Pull and deploy" button. It only fast-forwards: a folder
+    on another branch, with uncommitted changes or with commits of its own is left alone, with
+    the reason shown. "Check now" asks at once.
+  - **on a schedule:** every day or week at a time, or a cron expression, in the engine's time
+    zone. Runs are queued jobs, so they survive restarts; a run missed while the engine was off
+    runs once. A stopped app isn't started by either.
+  - each deployment records what started it (a commit, a schedule)
+  - webhooks (so a push deploys at once) aren't done yet
+
 ### Toolchain (ADR-0015)
 
 - Finds host tools safely: Node, pnpm, npm, Git, gh, Docker, cloudflared, kubectl, ripgrep, …
@@ -250,7 +263,8 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
    .NET (ADR-0041), Ruby (ADR-0043), PHP (ADR-0044) and Rust (ADR-0045).
 2. **Git, the rest** (16): rebase and per-line staging. The basics, stash and tags are done
    (ADR-0042).
-3. **Push-to-deploy** (ADR-0034): webhook or polling, then build and deploy.
+3. **Push-to-deploy, the rest** (ADR-0034): webhooks, for a deploy as soon as a push lands when
+   the engine is reachable. Polling and schedules are done (ADR-0048).
 4. **Domains and HTTPS for apps** through Caddy (ADR-0025).
 5. **One-click databases** (Postgres, MySQL, Redis…), Docker only (ADR-0027).
 6. **Logs, the rest:** search across logs (a streaming scan over a time range, ADR-0028), the
