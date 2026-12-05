@@ -112,7 +112,9 @@ not only through the API or CLI.
     `config`
   - plugins: detectors and drivers
 - **CI** on Windows, macOS and Ubuntu (ADR-0019): lint, format, build, typecheck and tests. The
-  Docker driver also runs a real-Docker test on Ubuntu.
+  Docker driver also runs a real-Docker test on Ubuntu. Workflow actions are on their current
+  major versions (checkout 7, pnpm/action-setup 6, setup-node 7, upload-artifact 7,
+  download-artifact 8); bump them when a run prints a deprecation warning.
 - **Daemon** (ADR-0006): NestJS with Fastify and oRPC, and a deny-by-default access gate on every
   procedure (ADR-0009). By default it listens only on a per-user pipe or socket (owner-only from
   the moment it exists, without changing the process umask).
