@@ -27,7 +27,7 @@ command-line arguments rather than reading `PORT`.
   - else `requirements.txt` → `uv venv` + `uv pip install -r requirements.txt`;
   - else `pyproject.toml` → `uv pip install -r pyproject.toml` (or `uv pip install .` for a Poetry-style project with
     a build system);
-  - `poetry.lock` and `Pipfile` aren't read; the review screen says so.
+  - `poetry.lock` and `Pipfile.lock` are installed as exact pins (ADR-0047).
 
   `uv venv`/`uv sync` get the managed interpreter as `--python`. It is deliberately not a global `UV_PYTHON`, which
   would make `uv pip` install into the managed Python instead of the app's `.venv`. Commands the app installed
@@ -54,7 +54,7 @@ command-line arguments rather than reading `PORT`.
 - Python works the same on Windows, macOS and Linux without the user installing anything. The first deployment
   downloads uv (~15 MB) and a Python (~30 MB); later ones reuse them.
 - The `.venv` lives in the app folder (it is skipped by detection, the generated `.dockerignore` and file search).
-- Pipenv and Poetry lockfiles aren't honoured yet. Apps that need them can export to `requirements.txt` or `uv.lock`.
+- Poetry and Pipenv lockfiles are honoured since ADR-0047.
 - `${HOST}`/`${PORT}` are open to every language. Go, Ruby and PHP servers that take the port as an argument
   will use them too.
 - Tests that download real runtimes run in CI on all three OSes (`SELFHOST_NETWORK_TESTS=1`) and are skipped

@@ -1,7 +1,7 @@
 # V1 status and roadmap
 
 Where the V1 rebuild stands, what's left, and what to do next. **Living document:** update it in
-the same PR as the work it describes. Last updated 2026-11-29.
+the same PR as the work it describes. Last updated 2026-12-05.
 
 The design itself is in the [architecture docs](architecture/) and [ADRs](adr/README.md). This
 page only tracks progress against them.
@@ -238,7 +238,7 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 
 ### Core features still missing
 
-1. **Languages, the rest:** Poetry and Pipenv lockfiles for Python. Every language on the list
+1. **Languages, the rest:** done; Poetry and Pipenv lockfiles install as exact pins (ADR-0047). Every language on the list
    has a detector and a managed runtime: Python (ADR-0037), Go (ADR-0038), Java (ADR-0040),
    .NET (ADR-0041), Ruby (ADR-0043), PHP (ADR-0044) and Rust (ADR-0045).
 2. **Git, the rest** (16): rebase, stash, tags, per-line staging. The basics are done
