@@ -1,7 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ORPCError } from "@orpc/server";
-import type { GitBranches, GitCommit, GitDiff, GitFile, GitStatus } from "@selfhost/contracts";
+import type {
+  GitBranches,
+  GitCommit,
+  GitDiff,
+  GitFile,
+  GitStash,
+  GitStatus,
+  GitTag,
+} from "@selfhost/contracts";
 import type { ServiceRow } from "@selfhost/db";
 import type { Caller } from "../../../gateway/access.js";
 import type { AppContext } from "../app-context.js";
@@ -9,10 +17,14 @@ import { GitError, explain, type GitCli } from "./git-cli.js";
 import {
   BRANCH_FORMAT,
   LOG_FORMAT,
+  STASH_FORMAT,
+  TAG_FORMAT,
   isCloneUrl,
   parseBranches,
   parseLog,
+  parseStashes,
   parseStatus,
+  parseTags,
 } from "./git-parse.js";
 
 /** A diff bigger than this is cut, with `truncated` set. */
@@ -262,6 +274,179 @@ export class GitService {
     });
   }
 
+  // ---- stashes ------------------------------------------------------------------------------
+
+  async stashes(caller: Caller, id: string) {
+    const repo = await this.#repo(await this.ctx.service(caller, id));
+    return { stashes: await this.#stashes(repo) };
+  }
+
+  async stashDiff(caller: Caller, id: string, hash: string): Promise<GitDiff> {
+    const repo = await this.#repo(await this.ctx.service(caller, id));
+    const stash = await this.#stash(repo, hash);
+    // Untracked files live in the stash's third parent: `--include-untracked` shows them too
+    // (Git 2.32 and later), else only the tracked changes.
+    const args = ["stash", "show", "-p", "--no-ext-diff", "--no-textconv"];
+    const ref = `stash@{${stash.index}}`;
+    let result = await this.#run(repo, [...args, "--include-untracked", ref], {
+      allowFailure: true,
+    });
+    if (result.code !== 0) result = await this.#run(repo, [...args, ref]);
+    return cut(ref, result.stdout);
+  }
+
+  async stash(
+    caller: Caller,
+    id: string,
+    message: string | undefined,
+    includeUntracked: boolean,
+  ): Promise<GitStatus> {
+    return this.#write(
+      caller,
+      id,
+      "git.stash",
+      async (repo) => {
+        const result = await this.#run(
+          repo,
+          [
+            "stash",
+            "push",
+            ...(includeUntracked ? ["--include-untracked"] : []),
+            ...(message ? ["-m", message] : []),
+          ],
+          { allowFailure: true, timeoutMs: 120_000 },
+        );
+        const text = `${result.stdout}\n${result.stderr}`;
+        if (result.code === 0 && /No local changes to save/i.test(text)) {
+          throw new ORPCError("BAD_REQUEST", { message: "There are no changes to stash." });
+        }
+        if (result.code !== 0) {
+          if (/Please tell me who you are|empty ident|unable to auto-detect email/i.test(text)) {
+            throw new ORPCError("PRECONDITION_FAILED", {
+              message: "Git needs your name and email for stashes.",
+            });
+          }
+          if (/You do not have the initial commit yet/i.test(text)) {
+            throw new ORPCError("BAD_REQUEST", { message: "Commit once before stashing changes." });
+          }
+          throw new ORPCError("BAD_REQUEST", { message: explainOutput(text) });
+        }
+      },
+      { untracked: includeUntracked },
+    );
+  }
+
+  async stashApply(caller: Caller, id: string, hash: string, pop: boolean) {
+    const service = await this.ctx.service(caller, id);
+    const repo = await this.#repo(service);
+    let conflicted = false;
+    await this.#queued(repo, async () => {
+      const stash = await this.#stash(repo, hash);
+      const result = await this.#run(
+        repo,
+        ["stash", pop ? "pop" : "apply", "--quiet", `stash@{${stash.index}}`],
+        { allowFailure: true, timeoutMs: 120_000 },
+      );
+      if (result.code === 0) return;
+      const text = `${result.stdout}\n${result.stderr}`;
+      // Conflicts are a result, not an error: the files show in the status, and Git keeps the
+      // stash so nothing is lost.
+      if (/CONFLICT|Automatic merge failed|needs merge/i.test(text)) conflicted = true;
+      else throw new ORPCError("BAD_REQUEST", { message: explainOutput(text) });
+    });
+    await this.ctx.audit(caller, pop ? "git.stash_popped" : "git.stash_applied", service.id, {
+      conflicted,
+    });
+    return { status: await this.#status(service), conflicted };
+  }
+
+  async stashDrop(caller: Caller, id: string, hash: string) {
+    const service = await this.ctx.service(caller, id);
+    const repo = await this.#repo(service);
+    await this.#queued(repo, async () => {
+      const stash = await this.#stash(repo, hash);
+      await this.#run(repo, ["stash", "drop", "--quiet", `stash@{${stash.index}}`]);
+    });
+    await this.ctx.audit(caller, "git.stash_dropped", service.id, { stash: hash.slice(0, 7) });
+    return { stashes: await this.#stashes(repo) };
+  }
+
+  // ---- tags ---------------------------------------------------------------------------------
+
+  async tags(caller: Caller, id: string) {
+    return { tags: await this.#tags(await this.#repo(await this.ctx.service(caller, id))) };
+  }
+
+  async createTag(
+    caller: Caller,
+    id: string,
+    name: string,
+    commit: string | undefined,
+    message: string | undefined,
+  ) {
+    const service = await this.ctx.service(caller, id);
+    const repo = await this.#repo(service);
+    await this.#queued(repo, async () => {
+      const target = commit ?? "HEAD";
+      const exists = await this.#run(repo, ["rev-parse", "-q", "--verify", `${target}^{commit}`], {
+        allowFailure: true,
+      });
+      if (exists.code !== 0) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: commit ? "That commit doesn't exist." : "Commit once before adding a tag.",
+        });
+      }
+      const result = await this.#run(
+        repo,
+        ["tag", ...(message ? ["-a", "-m", message] : []), name, exists.stdout.trim()],
+        { allowFailure: true },
+      );
+      if (result.code === 0) return;
+      const text = `${result.stdout}\n${result.stderr}`;
+      if (/already exists/i.test(text)) {
+        throw new ORPCError("CONFLICT", { message: `A tag named ${name} already exists.` });
+      }
+      if (/Please tell me who you are|empty ident|unable to auto-detect email/i.test(text)) {
+        throw new ORPCError("PRECONDITION_FAILED", {
+          message: "Git needs your name and email for tags that have a message.",
+        });
+      }
+      throw new ORPCError("BAD_REQUEST", { message: explainOutput(text) });
+    });
+    await this.ctx.audit(caller, "git.tag_created", service.id, {
+      name,
+      annotated: !!message,
+      commit: commit?.slice(0, 7),
+    });
+    return { tags: await this.#tags(repo) };
+  }
+
+  async deleteTag(caller: Caller, id: string, name: string) {
+    const service = await this.ctx.service(caller, id);
+    const repo = await this.#repo(service);
+    await this.#queued(repo, () => this.#run(repo, ["tag", "-d", name]));
+    await this.ctx.audit(caller, "git.tag_deleted", service.id, { name });
+    return { tags: await this.#tags(repo) };
+  }
+
+  /** Push one tag, or all of them. */
+  async pushTags(caller: Caller, id: string, name: string | undefined, remote: string | undefined) {
+    return this.#sync(
+      caller,
+      id,
+      "git.tag_pushed",
+      (_status, remotes) => {
+        const target = remote ?? (remotes.includes("origin") ? "origin" : remotes[0]);
+        if (!target || !remotes.includes(target)) {
+          throw new ORPCError("PRECONDITION_FAILED", { message: "Add a remote to push to first." });
+        }
+        return name ? ["push", target, `refs/tags/${name}`] : ["push", target, "--tags"];
+      },
+      false,
+      { name: name ?? "all" },
+    );
+  }
+
   async addRemote(caller: Caller, id: string, name: string, url: string): Promise<GitStatus> {
     if (!isCloneUrl(url)) {
       throw new ORPCError("BAD_REQUEST", {
@@ -379,6 +564,30 @@ export class GitService {
     return parseBranches(local.stdout, remote.stdout);
   }
 
+  async #stashes(repo: Repo): Promise<GitStash[]> {
+    const out = await this.#run(repo, ["stash", "list", `--format=${STASH_FORMAT}`]);
+    return parseStashes(out.stdout);
+  }
+
+  /** A stash by its commit, because its position changes whenever another is saved or dropped. */
+  async #stash(repo: Repo, hash: string): Promise<GitStash> {
+    const stash = (await this.#stashes(repo)).find((s) => s.hash === hash);
+    if (!stash) {
+      throw new ORPCError("CONFLICT", { message: "That stash is gone. Refresh the list." });
+    }
+    return stash;
+  }
+
+  async #tags(repo: Repo): Promise<GitTag[]> {
+    const out = await this.#run(repo, [
+      "for-each-ref",
+      "--sort=-creatordate",
+      `--format=${TAG_FORMAT}`,
+      "refs/tags",
+    ]);
+    return parseTags(out.stdout);
+  }
+
   async #hasHead(repo: Repo): Promise<boolean> {
     const r = await this.#run(repo, ["rev-parse", "-q", "--verify", "HEAD"], {
       allowFailure: true,
@@ -431,6 +640,7 @@ export class GitService {
     action: string,
     args: (status: GitStatus, remotes: string[]) => string[],
     conflictsAreOk = false,
+    metadata: Record<string, unknown> = {},
   ): Promise<{ output: string }> {
     const service = await this.ctx.service(caller, id);
     const repo = await this.#repo(service);
@@ -446,7 +656,7 @@ export class GitService {
       }),
     );
     const output = `${result.stdout}${result.stderr}`.trim();
-    await this.ctx.audit(caller, action, service.id, { ok: result.code === 0 });
+    await this.ctx.audit(caller, action, service.id, { ...metadata, ok: result.code === 0 });
     if (result.code !== 0) {
       // A pull that stopped on conflicts did its job: the conflicts show in the status.
       if (conflictsAreOk && /CONFLICT|Automatic merge failed/.test(output)) {

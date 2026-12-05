@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { explain } from "./git-cli.js";
-import { isCloneUrl, parseBranches, parseLog, parseStatus } from "./git-parse.js";
+import {
+  isCloneUrl,
+  parseBranches,
+  parseLog,
+  parseStashes,
+  parseStatus,
+  parseTags,
+} from "./git-parse.js";
 import { redactUrl } from "./git.service.js";
 
 describe("git output", () => {
@@ -99,5 +106,59 @@ describe("git output", () => {
     expect(explain("error: pathspec 'x' did not match\nhint: try this")).toBe(
       "pathspec 'x' did not match",
     );
+  });
+
+  it("reads the stash list: given messages, Git's own, and a detached HEAD", () => {
+    const h1 = "a".repeat(40);
+    const h2 = "b".repeat(40);
+    const h3 = "c".repeat(40);
+    const out = [
+      `${h1}\x1fstash@{0}\x1f1700000100\x1fOn main: try: a thing\x1e`,
+      `\n${h2}\x1fstash@{1}\x1f1700000000\x1fWIP on feature/x: 1234567 Add login\x1e`,
+      `\n${h3}\x1fstash@{2}\x1f1699999999\x1fOn (no branch): half done\x1e`,
+    ].join("");
+    expect(parseStashes(out)).toEqual([
+      { hash: h1, index: 0, message: "try: a thing", branch: "main", at: 1700000100000 },
+      {
+        hash: h2,
+        index: 1,
+        message: "WIP on feature/x: 1234567 Add login",
+        branch: "feature/x",
+        at: 1700000000000,
+      },
+      { hash: h3, index: 2, message: "half done", branch: null, at: 1699999999000 },
+    ]);
+    expect(parseStashes("")).toEqual([]);
+  });
+
+  it("reads tags: lightweight ones point at the commit, annotated ones carry a message", () => {
+    const commit = "1".repeat(40);
+    const tagObject = "2".repeat(40);
+    const out = [
+      `v1\x1fcommit\x1f${commit}\x1f\x1f1700000000\x1f\x1f\x1fFirst release\x1fFirst release\n\x1e`,
+      `\nv2\x1ftag\x1f${tagObject}\x1f${commit}\x1f1700000500\x1fDev Person\x1fFirst release\x1fv2\x1fRelease 2\n\nNotes here\n\x1e`,
+    ].join("");
+    expect(parseTags(out)).toEqual([
+      {
+        name: "v1",
+        hash: commit,
+        short: "1111111",
+        subject: "First release",
+        annotated: false,
+        message: null,
+        tagger: null,
+        at: 1700000000000,
+      },
+      {
+        name: "v2",
+        hash: commit,
+        short: "1111111",
+        subject: "First release",
+        annotated: true,
+        message: "Release 2\n\nNotes here",
+        tagger: "Dev Person",
+        at: 1700000500000,
+      },
+    ]);
   });
 });
