@@ -150,6 +150,12 @@ not only through the API or CLI.
 - **Deployments** follow a state machine. The supervisor (ADR-0013) spawns, restarts and stops
   process trees, with crash-loop backoff and rotating NDJSON log segments. Host ports are
   allocated automatically. Apps set to start with the computer come back after a crash or reboot.
+- **Logs** (ADR-0028): rotated segments are compressed with zstd (`.ndjson.zst`, `node:zlib`) and read
+  back transparently with the live one. Retention is a workspace default (7 days or 512 MB per
+  app, whichever is hit first), set under Settings, Engine, Logs and applied by a background
+  sweep in the engine. The Console downloads an app's logs (last hour, last 24 hours or
+  everything kept) as text or NDJSON; the engine sends them a page at a time with secrets
+  masked, and it needs the See logs permission.
 - **Native and Docker drivers** (ADR-0012): each app can run on the computer or in a container.
   The Docker driver builds images from driver-agnostic plans, and handles statuses, log following
   and container stats. It works with Docker and with Podman's `docker` command. **CPU and memory limits** (ADR-0030) work in Docker only.
@@ -246,7 +252,9 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 3. **Push-to-deploy** (ADR-0034): webhook or polling, then build and deploy.
 4. **Domains and HTTPS for apps** through Caddy (ADR-0025).
 5. **One-click databases** (Postgres, MySQL, Redis…), Docker only (ADR-0027).
-6. **Logs:** compressed segments and retention (ADR-0028), search, and download.
+6. **Logs, the rest:** search across logs (a streaming scan over a time range, ADR-0028), the
+   per-segment index for seeking by time, and per-app retention overrides. Compression,
+   retention and download are done.
 7. **Metrics history** (12-observability): charts over time, not just the live numbers. Health
    checks and alerts. Notifications in the app and on external channels.
 8. **Backups and restore** (16): workspace config, app data, and a v0 importer.
