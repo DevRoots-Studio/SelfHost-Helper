@@ -328,10 +328,7 @@ describe("git (end to end)", { timeout: 120_000 }, () => {
     await as(developer).git.pushTags({ id, name: "v1.0" });
     expect(git(bare, "tag", "--list").split("\n").filter(Boolean)).toEqual(["v1.0"]);
     await as(developer).git.pushTags({ id });
-    expect(git(bare, "tag", "--list").split("\n").filter(Boolean).sort()).toEqual([
-      "v0.9",
-      "v1.0",
-    ]);
+    expect(git(bare, "tag", "--list").split("\n").filter(Boolean).sort()).toEqual(["v0.9", "v1.0"]);
     expect(await codeOf(as(developer).git.pushTags({ id, remote: "nowhere" }))).toBe(
       "PRECONDITION_FAILED",
     );

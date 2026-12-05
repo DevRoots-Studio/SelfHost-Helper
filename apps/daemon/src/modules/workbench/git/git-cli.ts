@@ -36,7 +36,7 @@ export class GitCli {
   run(
     cwd: string,
     args: readonly string[],
-    opts: { timeoutMs?: number; allowFailure?: boolean } = {},
+    opts: { timeoutMs?: number; allowFailure?: boolean; magicPaths?: boolean } = {},
   ): Promise<GitResult> {
     const git = this.git();
     if (!git) return Promise.reject(new Error("Git isn't installed on this computer"));
@@ -47,7 +47,8 @@ export class GitCli {
       GIT_ASKPASS: "",
       SSH_ASKPASS: "",
       GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes",
-      GIT_LITERAL_PATHSPECS: "1",
+      // `stash --include-untracked` runs `git clean` with a `:/` pathspec, which literal mode breaks.
+      GIT_LITERAL_PATHSPECS: opts.magicPaths ? "0" : "1",
       GIT_OPTIONAL_LOCKS: "0",
       LC_ALL: "C",
     };

@@ -162,9 +162,12 @@ const TagName = z
   .trim()
   .min(1)
   .max(250)
-  .refine((n) => !n.startsWith("-") && !/[\s~^:?*[\\]|\.\.|@\{|\/\/|\/$|\.$|\.lock$|^\/|^@$/.test(n), {
-    message: "Not a valid tag name",
-  });
+  .refine(
+    (n) => !n.startsWith("-") && !/[\s~^:?*[\\]|\.\.|@\{|\/\/|\/$|\.$|\.lock$|^\/|^@$/.test(n),
+    {
+      message: "Not a valid tag name",
+    },
+  );
 
 const RemoteName = z
   .string()

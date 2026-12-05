@@ -22,7 +22,13 @@ import { cn } from "../../../../lib/cn";
 import { count } from "../../../../lib/count";
 import { refresh } from "../../../../lib/state/registry";
 import { useAction } from "../../../../lib/state/use-action";
-import { gitBranchesAtom, gitLogAtom, gitStashesAtom, gitStatusAtom, gitTagsAtom } from "./git-atoms";
+import {
+  gitBranchesAtom,
+  gitLogAtom,
+  gitStashesAtom,
+  gitStatusAtom,
+  gitTagsAtom,
+} from "./git-atoms";
 
 export interface Selection {
   path: string;

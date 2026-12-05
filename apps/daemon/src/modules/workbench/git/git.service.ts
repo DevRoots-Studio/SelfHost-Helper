@@ -314,7 +314,7 @@ export class GitService {
             ...(includeUntracked ? ["--include-untracked"] : []),
             ...(message ? ["-m", message] : []),
           ],
-          { allowFailure: true, timeoutMs: 120_000 },
+          { allowFailure: true, timeoutMs: 120_000, magicPaths: includeUntracked },
         );
         const text = `${result.stdout}\n${result.stderr}`;
         if (result.code === 0 && /No local changes to save/i.test(text)) {
@@ -605,7 +605,11 @@ export class GitService {
     return absolute;
   }
 
-  #run(repo: Repo, args: readonly string[], opts?: { allowFailure?: boolean; timeoutMs?: number }) {
+  #run(
+    repo: Repo,
+    args: readonly string[],
+    opts?: { allowFailure?: boolean; timeoutMs?: number; magicPaths?: boolean },
+  ) {
     return this.git.run(repo.top, args, opts).catch(fail);
   }
 
