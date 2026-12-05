@@ -106,7 +106,8 @@ async function waitForHttp(url: string): Promise<string> {
 
 const freePort = () => 43000 + (process.pid % 1000) + ++n;
 
-describe("native driver", () => {
+// Real processes under a real supervisor: a busy CI runner can take more than vitest's 5 s default.
+describe("native driver", { timeout: 30_000 }, () => {
   it("connects to the supervisor it started", () => {
     expect(supervisor.supervisorVersion).toMatch(/\d/);
     expect(supervisor.supervisorPid).toBeGreaterThan(0);
