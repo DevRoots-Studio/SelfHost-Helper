@@ -7,7 +7,7 @@ import { deploymentChanged } from "../projects/deploy-toasts";
 import { connectBroker } from "../../lib/broker/connect";
 import { setLive } from "../../lib/state/live";
 import { appRegistry, refresh } from "../../lib/state/registry";
-import { deploymentsAtom, projectsAtom, tunnelAtom } from "../projects/atoms";
+import { automationAtom, deploymentsAtom, projectsAtom, tunnelAtom } from "../projects/atoms";
 import { categoriesAtom } from "../shell/sidebar-state";
 import { auditAtom, devicesAtom, invitesAtom, meAtom, membersAtom, rolesAtom } from "./atoms";
 
@@ -38,6 +38,11 @@ export function atomsFor(connectionId: string, event: LiveEvent): Atom.Atom<unkn
       return [];
     case "tunnel.changed":
       return [tunnelAtom(`${connectionId}:${event.serviceId}`)];
+    case "automation.changed":
+      return [
+        automationAtom(`${connectionId}:${event.serviceId}`),
+        deploymentsAtom(`${connectionId}:${event.serviceId}`),
+      ];
     case "team.changed": {
       const audit = auditAtom(connectionId);
       switch (event.change) {

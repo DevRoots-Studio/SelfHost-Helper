@@ -1,4 +1,4 @@
-import type { Plan, ServiceLimits, ServiceSource } from "@selfhost/contracts";
+import type { CommitRef, Plan, ServiceLimits, ServiceSource } from "@selfhost/contracts";
 import { and, asc, desc, eq, inArray, isNotNull, max } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Db, Tables } from "../core/store.js";
@@ -51,6 +51,8 @@ export interface DeploymentRow {
   serviceId: string;
   number: number;
   trigger: string;
+  /** The commit it deployed, when a new commit started it. */
+  sourceRevision: CommitRef | null;
   plan: Plan;
   state: string;
   error: string | null;
@@ -212,6 +214,14 @@ export function projectQueries(t: Tables) {
         await db
           .delete(t.tunnels)
           .where(and(inWs(t.tunnels, workspaceId), inArray(t.tunnels.serviceId, serviceIds)));
+        await db
+          .delete(t.serviceAutomation)
+          .where(
+            and(
+              inWs(t.serviceAutomation, workspaceId),
+              inArray(t.serviceAutomation.serviceId, serviceIds),
+            ),
+          );
         await db
           .delete(t.services)
           .where(and(inWs(t.services, workspaceId), inArray(t.services.id, serviceIds)));

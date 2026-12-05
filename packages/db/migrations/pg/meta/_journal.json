@@ -43,6 +43,13 @@
       "when": 1795957237144,
       "tag": "0005_tranquil_blacklash",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796474091733,
+      "tag": "0006_aspiring_may_parker",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { DeploymentState, RuntimeStatus } from "@selfhost/contracts";
+import type {
+  CommitRef,
+  DeploymentState,
+  DeploymentTrigger,
+  RuntimeStatus,
+} from "@selfhost/contracts";
 import {
   projectQueries,
   uuidv7,
@@ -203,7 +208,12 @@ export class DeploymentRunner {
   /** Create a deployment and queue it. */
   async deploy(
     service: ServiceRow,
-    opts: { trigger: DeploymentRow["trigger"]; userId: string | null },
+    opts: {
+      trigger: DeploymentTrigger;
+      userId: string | null;
+      /** The commit it deploys, when a new commit started it. */
+      revision?: CommitRef | null;
+    },
   ): Promise<DeploymentRow> {
     if (!service.plan) throw new Error("This service has no plan to deploy yet");
     await this.#cancel(service.id);
@@ -216,6 +226,7 @@ export class DeploymentRunner {
         serviceId: service.id,
         number: await this.#q.nextDeploymentNumber(db, service.workspaceId, service.id),
         trigger: opts.trigger,
+        sourceRevision: opts.revision ?? null,
         plan: service.plan as NonNullable<ServiceRow["plan"]>,
         state: "queued",
         error: null,

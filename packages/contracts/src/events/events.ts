@@ -32,6 +32,11 @@ export interface DomainEvents {
    * changed, or a device was revoked. Says only what changed; clients reload what they show.
    */
   "team.changed": { change: "members" | "roles" | "invites" | "devices" };
+  /**
+   * A service's automatic deployments changed: their settings, or what the last check of the
+   * remote or the last scheduled run found. Clients reload `automation.get`.
+   */
+  "automation.changed": { projectId: string; serviceId: string };
   /** An app's Cloudflare tunnel changed state (installing, online, failed, off…). */
   "tunnel.changed": { projectId: string; serviceId: string; state: TunnelStatus["state"] };
 }
@@ -56,4 +61,5 @@ export const EVENT_PERMISSIONS: Record<DomainEventType, PermissionName> = {
   "job.updated": "PROJECT_VIEW",
   "team.changed": "VIEW_WORKSPACE",
   "tunnel.changed": "PROJECT_VIEW",
+  "automation.changed": "PROJECT_VIEW",
 };

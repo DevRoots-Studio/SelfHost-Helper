@@ -31,11 +31,26 @@ export const DeploymentStateSchema = z.enum([
 ]);
 export type DeploymentState = z.infer<typeof DeploymentStateSchema>;
 
+/** A commit as shown next to a deployment or a pending update. */
+export const CommitRefSchema = z.object({
+  /** Full hash. */
+  commit: z.string(),
+  /** First line of its message. */
+  subject: z.string(),
+});
+export type CommitRef = z.infer<typeof CommitRefSchema>;
+
+/** What started a deployment: a person, the engine starting, a new commit, or a schedule. */
+export const DeploymentTriggerSchema = z.enum(["manual", "autostart", "git", "import", "schedule"]);
+export type DeploymentTrigger = z.infer<typeof DeploymentTriggerSchema>;
+
 export const DeploymentSchema = z.object({
   id: z.string(),
   serviceId: z.string(),
   number: z.number().int(),
-  trigger: z.enum(["manual", "autostart", "git", "import"]),
+  trigger: DeploymentTriggerSchema,
+  /** The commit it deployed, when a new commit started it (trigger "git"). */
+  revision: CommitRefSchema.nullable(),
   state: DeploymentStateSchema,
   /** Plain-language reason when it failed. */
   error: z.string().nullable(),

@@ -190,6 +190,7 @@ describe("DeploymentRunner on the job queue", () => {
       serviceId,
       number,
       trigger: "manual",
+      sourceRevision: null,
       plan,
       state,
       error: null,

@@ -6,6 +6,7 @@ export * from "./api/routers/system.js";
 export * from "./api/routers/auth.js";
 export * from "./api/routers/team.js";
 export * from "./api/routers/projects.js";
+export * from "./api/routers/automation.js";
 export * from "./api/routers/workbench.js";
 export * from "./api/routers/git.js";
 export * from "./api/routers/events.js";

@@ -31,6 +31,7 @@ import {
 import { appSettingsIndex, searchAppSettings } from "./app-settings-search";
 import { APP_SECTION_BY_ID, APP_SETTINGS_SECTIONS } from "./app-settings-sections";
 import { CommandsSection } from "./commands-section";
+import { AutomationSection } from "./automation-section";
 import { EnvSection, GeneralSection, RemoveSection, RunningSection } from "./sections";
 
 /** One app's settings as a pop-up (opened from the sidebar menu or the app page). */
@@ -212,6 +213,8 @@ function SectionBody({
       return service ? <RunningSection connectionId={connectionId} service={service} /> : null;
     case "commands":
       return service ? <CommandsSection connectionId={connectionId} service={service} /> : null;
+    case "automation":
+      return service ? <AutomationSection connectionId={connectionId} service={service} /> : null;
     case "environment":
       return service ? <EnvSection connectionId={connectionId} service={service} /> : null;
     case "danger":
