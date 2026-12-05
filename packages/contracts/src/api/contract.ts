@@ -1,6 +1,7 @@
 import { authContract } from "./routers/auth.js";
 import { eventsContract } from "./routers/events.js";
 import { gitContract } from "./routers/git.js";
+import { logsContract } from "./routers/logs.js";
 import { remoteAccessContract } from "./routers/remote-access.js";
 import { categoriesContract, projectsContract, servicesContract } from "./routers/projects.js";
 import {
@@ -38,6 +39,7 @@ export const contract = {
   git: gitContract,
   events: eventsContract,
   remoteAccess: remoteAccessContract,
+  logs: logsContract,
   toolchain: toolchainContract,
 };
 
