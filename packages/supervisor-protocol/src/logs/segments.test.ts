@@ -42,7 +42,10 @@ describe("compressed segments", () => {
     const w = new LogWriter(dir, { now: () => T });
     const big = "x".repeat(10_000);
     for (let i = 0; i < Math.ceil(SEGMENT_MAX_BYTES / 10_000) + 5; i++) w.system(big);
-    expect(fs.readdirSync(dir).sort()).toEqual(["20261127-0000.ndjson.zst", "20261127-0001.ndjson"]);
+    expect(fs.readdirSync(dir).sort()).toEqual([
+      "20261127-0000.ndjson.zst",
+      "20261127-0001.ndjson",
+    ]);
     const all = readLogsAfter(dir, "", 100_000);
     expect(all.lines.length).toBe(Math.ceil(SEGMENT_MAX_BYTES / 10_000) + 5);
   });
@@ -67,7 +70,10 @@ describe("compressed segments", () => {
     now += DAY;
     first.system("b");
     fs.rmSync(path.join(dir, "20261127-0000.ndjson.zst"));
-    fs.writeFileSync(path.join(dir, "20261127-0000.ndjson"), '{"ts":1,"stream":"system","text":"old"}\n');
+    fs.writeFileSync(
+      path.join(dir, "20261127-0000.ndjson"),
+      '{"ts":1,"stream":"system","text":"old"}\n',
+    );
 
     const second = new LogWriter(dir, { now: () => now });
     second.system("c");
@@ -78,17 +84,26 @@ describe("compressed segments", () => {
 
   it("starts a new segment when only a compressed one is left for the day", () => {
     const dir = tempDir();
-    fs.writeFileSync(path.join(dir, "20261127-0003.ndjson"), '{"ts":1,"stream":"system","text":"x"}\n');
+    fs.writeFileSync(
+      path.join(dir, "20261127-0003.ndjson"),
+      '{"ts":1,"stream":"system","text":"x"}\n',
+    );
     compressSegment(dir, "20261127-0003.ndjson");
     const w = new LogWriter(dir, { now: () => T });
     w.system("y");
-    expect(fs.readdirSync(dir).sort()).toEqual(["20261127-0003.ndjson.zst", "20261127-0004.ndjson"]);
+    expect(fs.readdirSync(dir).sort()).toEqual([
+      "20261127-0003.ndjson.zst",
+      "20261127-0004.ndjson",
+    ]);
   });
 
   it("skips a corrupt compressed segment instead of failing", () => {
     const dir = tempDir();
     fs.writeFileSync(path.join(dir, "20261126-0000.ndjson.zst"), "not zstd");
-    fs.writeFileSync(path.join(dir, "20261127-0000.ndjson"), '{"ts":1,"stream":"system","text":"ok"}\n');
+    fs.writeFileSync(
+      path.join(dir, "20261127-0000.ndjson"),
+      '{"ts":1,"stream":"system","text":"ok"}\n',
+    );
     expect(texts(readLogsAfter(dir, "", 10))).toEqual(["ok"]);
   });
 
@@ -122,7 +137,10 @@ describe("retention", () => {
     seed(dir, "20261121-0000.ndjson", 10, 40 * DAY, now);
     const removed = pruneLogs(dir, { maxAgeMs: 7 * DAY, maxBytes: 1e9 }, now);
     expect(removed).toBe(1);
-    expect(fs.readdirSync(dir).sort()).toEqual(["20261120-0000.ndjson.zst", "20261121-0000.ndjson"]);
+    expect(fs.readdirSync(dir).sort()).toEqual([
+      "20261120-0000.ndjson.zst",
+      "20261121-0000.ndjson",
+    ]);
   });
 
   it("removes the oldest until it fits the size limit", () => {
@@ -133,10 +151,15 @@ describe("retention", () => {
     seed(dir, "20261103-0000.ndjson.zst", 100, 1 * DAY, now);
     seed(dir, "20261104-0000.ndjson", 100, 0, now);
     expect(pruneLogs(dir, { maxAgeMs: 30 * DAY, maxBytes: 250 }, now)).toBe(2);
-    expect(fs.readdirSync(dir).sort()).toEqual(["20261103-0000.ndjson.zst", "20261104-0000.ndjson"]);
+    expect(fs.readdirSync(dir).sort()).toEqual([
+      "20261103-0000.ndjson.zst",
+      "20261104-0000.ndjson",
+    ]);
   });
 
   it("does nothing for a missing folder", () => {
-    expect(pruneLogs(path.join(os.tmpdir(), "selfhost-none"), { maxAgeMs: 1, maxBytes: 1 })).toBe(0);
+    expect(pruneLogs(path.join(os.tmpdir(), "selfhost-none"), { maxAgeMs: 1, maxBytes: 1 })).toBe(
+      0,
+    );
   });
 });

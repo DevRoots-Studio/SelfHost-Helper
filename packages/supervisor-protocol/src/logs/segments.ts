@@ -16,7 +16,9 @@ export function listSegments(dir: string): string[] {
     const names = new Set<string>();
     for (const file of fs.readdirSync(dir)) {
       if (SEGMENT_FILE.test(file)) {
-        names.add(file.endsWith(COMPRESSED_SUFFIX) ? file.slice(0, -COMPRESSED_SUFFIX.length) : file);
+        names.add(
+          file.endsWith(COMPRESSED_SUFFIX) ? file.slice(0, -COMPRESSED_SUFFIX.length) : file,
+        );
       }
     }
     return [...names].sort();
