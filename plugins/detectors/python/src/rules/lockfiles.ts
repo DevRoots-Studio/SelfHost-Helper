@@ -186,7 +186,7 @@ function mainSetOf(
 export function parsePoetryLock(text: string, roots?: unknown): LockResult {
   let doc: unknown;
   try {
-    doc = parse(text);
+    doc = parse(text, { unsafeKeyBehaviour: "drop" });
   } catch {
     return fail("poetry.lock couldn't be read");
   }
