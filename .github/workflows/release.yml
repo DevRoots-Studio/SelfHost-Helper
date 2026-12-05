@@ -39,9 +39,9 @@ jobs:
           - { name: macOS x64, os: macos-15-intel, args: --mac --x64 }
           - { name: Linux x64, os: ubuntu-latest, args: --linux --x64 }
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -67,7 +67,7 @@ jobs:
         env:
           # Unsigned (ADR-0018): don't look for certificates in the keychain.
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ runner.os }}-${{ strategy.job-index }}
           if-no-files-found: error
@@ -89,7 +89,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: out
           merge-multiple: true
