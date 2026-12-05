@@ -33,7 +33,7 @@ import type { Caller } from "../../gateway/access.js";
 import { FolderError, checkFolder, detectFolder } from "./detection/detect.js";
 import type { EventBus } from "../../core/events/event-bus.js";
 import type { DeploymentRunner } from "./runtime/deployment-runner.js";
-import { allocatePort, isPortFree } from "./runtime/ports.js";
+import { PORT_RANGE, allocatePort, isPortFree } from "./runtime/ports.js";
 import type { ServiceRemovals } from "./runtime/service-removals.js";
 import type { SecretBox } from "../../core/secrets/secret-box.js";
 
@@ -107,6 +107,7 @@ export class ProjectsService {
     private readonly removals?: ServiceRemovals,
     private readonly events?: EventBus,
     private readonly now: () => number = Date.now,
+    private readonly portRange: { first: number; last: number } = PORT_RANGE,
   ) {
     this.#q = projectQueries(store.t);
     this.#id = identityQueries(store.t);
@@ -252,7 +253,11 @@ export class ProjectsService {
     const at = this.now();
     const needsPort = input.plan.staticOutput !== undefined || input.plan.ports.length > 0;
     const port = needsPort
-      ? await allocatePort(await this.store.run((db) => this.#q.allocatedPorts(db)))
+      ? await allocatePort(
+          await this.store.run((db) => this.#q.allocatedPorts(db)),
+          isPortFree,
+          this.portRange,
+        )
       : null;
     const project: ProjectRow = {
       id: uuidv7(),
@@ -463,7 +468,11 @@ export class ProjectsService {
     const serves = plan !== null && (plan.staticOutput !== undefined || plan.ports.length > 0);
     if (asked === undefined || asked === service.port) {
       if (serves && service.port === null) {
-        return allocatePort(await this.store.run((db) => this.#q.allocatedPorts(db)));
+        return allocatePort(
+          await this.store.run((db) => this.#q.allocatedPorts(db)),
+          isPortFree,
+          this.portRange,
+        );
       }
       return service.port;
     }

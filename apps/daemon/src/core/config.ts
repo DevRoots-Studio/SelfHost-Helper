@@ -17,6 +17,8 @@ export interface DaemonConfig {
   secretStore?: "auto" | "file";
   /** Check host tools in the background at startup (default true; tests turn it off). */
   probeToolsAtStart?: boolean;
+  /** Host ports handed to apps (default 41000–41999); tests give each engine its own block. */
+  appPorts?: { first: number; last: number };
 }
 
 /** Nest injection token for the resolved {@link DaemonConfig}. */

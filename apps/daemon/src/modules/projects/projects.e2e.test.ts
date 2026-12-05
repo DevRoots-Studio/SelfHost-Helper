@@ -838,7 +838,21 @@ describe("projects (end to end)", () => {
     await waitFor(created.id, (p) => service(p).latestDeployment?.state === "running");
     expect(await (await fetch(`http://127.0.0.1:${port}`)).text()).toBe(`other ${port}`);
     await as(owner).services.stop({ id: svc.id });
-  });
+
+    // Something else took the port while the app was stopped: the start fails and says so,
+    // instead of that program answering for the app.
+    const thief = net.createServer().listen(port, "127.0.0.1");
+    await new Promise((r) => thief.once("listening", r));
+    await as(owner).services.deploy({ id: svc.id });
+    const blocked = await waitFor(
+      created.id,
+      (p) => service(p).latestDeployment?.state === "failed",
+    );
+    expect(service(blocked).latestDeployment?.error).toMatch(
+      new RegExp(`Port ${port} is in use by another program`),
+    );
+    await new Promise((r) => thief.close(r));
+  }, 60_000);
 
   it("keeps sidebar groups on the engine, the same for every member", async () => {
     const root = folder("grouped", { "index.html": "<h1>hi</h1>" });
@@ -859,12 +873,18 @@ describe("projects (end to end)", () => {
       .invites.redeem({ code: viewerInvite.code, displayName: "Vi", device });
 
     const stream = await as(viewer).events.stream();
-    const next = stream.next();
+    // Apps from earlier tests may still report their status: wait for the group's event.
+    const groupEvent = (async () => {
+      for (;;) {
+        const { value, done } = await stream.next();
+        if (done || (value as { type?: string }).type === "category.changed") return value;
+      }
+    })();
     await new Promise((r) => setTimeout(r, 200)); // let the subscription reach the daemon
 
     // A developer makes a group and puts the app in it; everyone sees it.
     const sites = await as(developer).categories.create({ name: "Sites", color: "indigo" });
-    expect((await next).value).toMatchObject({
+    expect(await groupEvent).toMatchObject({
       type: "category.changed",
       categoryId: sites.id,
       change: "created",
