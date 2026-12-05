@@ -59,3 +59,4 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0044](0044-php-apps.md) | PHP apps run on a managed PHP and Composer | Accepted |
 | [0045](0045-rust-apps.md) | Rust apps are built with a managed rustup toolchain | Accepted |
 | [0046](0046-motion.md) | Motion is short, purposeful and comes from shared curves | Accepted |
+| [0047](0047-python-poetry-pipenv-lockfiles.md) | Poetry and Pipenv lockfiles install as exact pins through uv | Accepted |

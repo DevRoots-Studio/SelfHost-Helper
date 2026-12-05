@@ -20,11 +20,20 @@ import {
   type Dependency,
   type PyProject,
 } from "./rules/manifests.js";
+import { pipfilePythonRange, poetryPythonRange } from "./rules/lockfiles.js";
 import { resolvePythonVersion } from "./rules/python-version.js";
 
 /** Settings the daemon provides itself; never ask the user for them. */
 const MANAGED_ENV = new Set(["PORT", "HOST", "PYTHONUNBUFFERED"]);
-const MANIFESTS = ["pyproject.toml", "requirements.txt", "Pipfile", "uv.lock", "setup.py"];
+const MANIFESTS = [
+  "pyproject.toml",
+  "requirements.txt",
+  "Pipfile",
+  "Pipfile.lock",
+  "poetry.lock",
+  "uv.lock",
+  "setup.py",
+];
 const ENTRY_SCRIPTS = ["main.py", "app.py", "manage.py"];
 
 /**
@@ -48,7 +57,13 @@ export const pythonDetector: Detector = {
       ? await snapshot.readText("requirements.txt")
       : undefined;
     const pipfile = files.has("Pipfile")
-      ? await readToml<{ packages?: unknown }>(snapshot, "Pipfile")
+      ? await readToml<{ packages?: unknown; requires?: unknown }>(snapshot, "Pipfile")
+      : undefined;
+    const poetryLock = files.has("poetry.lock")
+      ? await snapshot.readText("poetry.lock")
+      : undefined;
+    const pipfileLock = files.has("Pipfile.lock")
+      ? await snapshot.readText("Pipfile.lock")
       : undefined;
     const deps = new Map<string, Dependency>();
     for (const dep of dependenciesOf({
@@ -82,9 +97,14 @@ export const pythonDetector: Detector = {
 
     const python = resolvePythonVersion({
       pythonVersionFile: await snapshot.readText(".python-version"),
-      requiresPython: pyproject?.project?.["requires-python"],
+      requiresPython:
+        pyproject?.project?.["requires-python"] ??
+        poetryPythonRange(
+          (pyproject?.tool?.poetry?.dependencies as { python?: unknown } | undefined)?.python,
+        ) ??
+        pipfilePythonRange(pipfile?.requires),
     });
-    const installer = installerFor(files, pyproject);
+    const installer = installerFor(files, pyproject, { poetryLock, pipfileLock, pipfile });
     const install: Step[] = [
       ...installer.steps,
       ...(fw.extraPackages?.length
