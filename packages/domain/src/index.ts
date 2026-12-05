@@ -6,3 +6,7 @@ export * from "./team/hierarchy.js";
 
 // Deploy plans produced by detectors (09-detection-pipeline)
 export * from "./deploy/plan.js";
+
+// Automatic deployments: schedule math and push-to-deploy timing (ADR-0034, ADR-0047)
+export * from "./automation/schedule.js";
+export * from "./automation/git-watch.js";
