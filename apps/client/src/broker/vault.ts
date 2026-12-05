@@ -32,7 +32,9 @@ interface VaultFile {
 /**
  * The client's saved daemon connections (04-client). Refresh tokens are stored only encrypted by
  * the OS keychain; without one they live in memory and the device must pair again after a restart.
- * Writes are atomic (temp file + rename) so a crash never leaves a half-written file.
+ * Writes are atomic (temp file flushed to disk, then renamed) so a crash or a full disk never
+ * leaves a half-written file. A file that can't be read anyway is set aside, never deleted, and
+ * the client starts without saved connections instead of not starting at all.
  */
 export class ConnectionVault {
   readonly #memoryTokens = new Map<string, string>();
@@ -43,13 +45,27 @@ export class ConnectionVault {
     private readonly box: SecretBox,
   ) {}
 
+  /** Where an unreadable file was moved on the last `load`, if one was. */
+  setAside: string | null = null;
+
   load(): void {
     if (!fs.existsSync(this.filePath)) return;
-    const parsed = JSON.parse(fs.readFileSync(this.filePath, "utf8")) as VaultFile;
-    if (parsed.version !== 1 || !Array.isArray(parsed.connections)) {
-      throw new Error(`Unsupported connections file: ${this.filePath}`);
+    let parsed: VaultFile | null = null;
+    try {
+      const value = JSON.parse(fs.readFileSync(this.filePath, "utf8")) as Partial<VaultFile>;
+      if (value?.version === 1 && Array.isArray(value.connections)) parsed = value as VaultFile;
+    } catch {
+      // Empty or cut short (a full disk), or not JSON: set aside below.
     }
-    this.#file = parsed;
+    if (parsed) {
+      this.#file = parsed;
+      return;
+    }
+    // Kept for a look (or a newer client's format): the person pairs again, nothing is lost.
+    const aside = `${this.filePath}.unreadable-${Date.now()}`;
+    fs.renameSync(this.filePath, aside);
+    this.setAside = aside;
+    console.warn(`Couldn't read ${this.filePath}; moved it to ${aside} and started without it.`);
   }
 
   list(): SavedConnection[] {
@@ -108,7 +124,14 @@ export class ConnectionVault {
   #write(): void {
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
     const tmp = `${this.filePath}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.#file, null, 2), { mode: 0o600 });
+    const fd = fs.openSync(tmp, "w", 0o600);
+    try {
+      fs.writeFileSync(fd, JSON.stringify(this.#file, null, 2));
+      // On disk before the rename: otherwise a crash can leave the new name on an empty file.
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
     fs.renameSync(tmp, this.filePath);
   }
 }
