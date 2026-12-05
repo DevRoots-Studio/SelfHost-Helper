@@ -132,6 +132,15 @@ export const tunnelAtom = Atom.family((key: `${string}:${string}`) => {
   });
 });
 
+/** A service's automatic deployments: push-to-deploy and its schedule (ADR-0034, ADR-0048). */
+export const automationAtom = Atom.family((key: `${string}:${string}`) => {
+  const [connectionId, serviceId] = key.split(":") as [string, string];
+  return remote(async () => (await daemon(connectionId)).automation.get({ id: serviceId }), {
+    label: `automation:${key}`,
+    refreshMs: () => idlePoll(connectionId, 30_000),
+  });
+});
+
 const MAX_TERMINAL_LINES = 5000;
 
 export interface TerminalFeed {

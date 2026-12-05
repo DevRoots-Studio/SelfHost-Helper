@@ -35,6 +35,10 @@ describe("app settings search", () => {
     expect(found("boot")).toEqual(["autostart"]);
     expect(found("working directory")).toEqual(["workdir"]);
     expect(found("rename")).toEqual(["name"]);
+    expect(found("push to deploy")).toEqual(["git-deploy"]);
+    expect(found("branch")).toEqual(["git-deploy"]);
+    expect(found("cron")).toEqual(["schedule"]);
+    expect(found("nightly")).toEqual(["schedule"]);
   });
 
   it("returns nothing for an empty or unknown query", () => {
@@ -55,6 +59,8 @@ describe("app settings search", () => {
     expect(ids({ canViewEnv: false })).not.toContain("env");
     expect(ids({ canRemove: false })).not.toContain("remove");
     expect(found("port", { ...everything, hasPort: false })).toEqual([]);
+    expect(ids({ hasService: false })).not.toContain("git-deploy");
+    expect(ids({ hasService: false })).not.toContain("schedule");
   });
 
   it("points every item at a real section, with unique ids", () => {

@@ -14,6 +14,7 @@ const TRIGGER: Record<Deployment["trigger"], string> = {
   manual: "Started by hand",
   autostart: "Started automatically",
   git: "Started by a Git change",
+  schedule: "Started on its schedule",
   import: "Started when the app was added",
 };
 

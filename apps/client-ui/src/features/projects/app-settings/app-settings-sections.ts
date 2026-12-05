@@ -1,4 +1,5 @@
 import {
+  CalendarSyncIcon,
   KeyRoundIcon,
   PlayCircleIcon,
   SlidersHorizontalIcon,
@@ -39,6 +40,14 @@ export const APP_SETTINGS_SECTIONS: readonly AppSettingsSectionMeta[] = [
     icon: TerminalSquareIcon,
     terms:
       "commands install build start run script npm working folder workdir static files output steps",
+  },
+  {
+    id: "automation",
+    label: "Automatic deployments",
+    description: "Deploy new commits from Git by themselves, or redeploy the app on a schedule.",
+    icon: CalendarSyncIcon,
+    terms:
+      "automatic deploy git push pull branch commits webhook schedule cron daily weekly nightly redeploy",
   },
   {
     id: "environment",

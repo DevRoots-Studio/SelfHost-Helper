@@ -82,6 +82,31 @@ export const APP_SETTINGS_SEARCH: readonly Entry[] = [
     terms: ["workdir", "working directory", "cwd", "subfolder", "monorepo", "directory"],
   },
   {
+    id: "git-deploy",
+    title: "New commits on Git",
+    section: "automation",
+    // Its branch and interval rows show only once it's on, so this row stands for them too.
+    terms: [
+      "push to deploy",
+      "auto deploy",
+      "git",
+      "pull",
+      "commits",
+      "remote",
+      "github",
+      "branch",
+      "upstream",
+      "poll",
+      "how often",
+    ],
+  },
+  {
+    id: "schedule",
+    title: "Redeploy on a schedule",
+    section: "automation",
+    terms: ["schedule", "cron", "daily", "weekly", "nightly", "redeploy", "restart", "timer"],
+  },
+  {
     id: "env",
     title: "Environment variables",
     section: "environment",
@@ -133,6 +158,9 @@ export function appSettingsIndex(ctx: AppSearchContext): readonly Entry[] {
         return ctx.hasService && ctx.plan === "start";
       case "static-output":
         return ctx.hasService && ctx.plan === "static";
+      case "git-deploy":
+      case "schedule":
+        return ctx.hasService;
       case "env":
         return ctx.hasService && ctx.canViewEnv;
       case "remove":
