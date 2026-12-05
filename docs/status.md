@@ -324,9 +324,11 @@ Things I noticed along the way that aren't in any doc yet.
   For people helping friends, it's the easiest way past NAT without a relay.
 - **Record a decision for limits on native apps:** today they're Docker only (ADR-0030). Job
   Objects on Windows and cgroups on Linux could cover native apps later, but that isn't decided.
-- **Run `pnpm audit --prod` before each release.** On 5 Dec 2026 it still reports `cross-spawn`
-  (< 7.1.1) and `minimatch` (11.0.9), both only through eslint in `packages/config` and never
-  shipped. Their fixes were too new for the release-age rule; bump them once they're old enough.
+- **Run `pnpm audit` before each release.** `--prod` is clean. On 5 Dec 2026 the full audit
+  still lists build tools only, with no upstream fix yet: `tar` 7 (symlink escapes and DoS while
+  unpacking) through electron-builder 26.18, which hasn't moved to tar 8, and an old `esbuild`
+  through drizzle-kit's `@esbuild-kit` loader (its dev-server bug; we never serve). Bump them when
+  electron-builder and drizzle-kit do.
 - **Unguessable pipe names on Windows** (needs an ADR). The daemon's and supervisor's named pipes
   have predictable names (`selfhost-…-<user>`). On a computer shared by several accounts, another
   account could create one first, and the app (or daemon) would then send its token (or app
