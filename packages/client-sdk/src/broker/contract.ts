@@ -90,6 +90,14 @@ export const brokerContract = {
         }),
       )
       .output(ConnectionSchema),
+    /**
+     * Sign the owner back in to the engine on this computer when this app lost its saved
+     * connection (a damaged or deleted connections file). Reaching the engine's local pipe proves
+     * it's the same computer account that set it up (ADR-0039).
+     */
+    signIn: oc
+      .input(z.object({ label: z.string().trim().min(1).max(60).optional() }))
+      .output(ConnectionSchema),
   },
   /**
    * Live events of one connection (ADR-0023). The broker keeps the daemon stream open, reconnects

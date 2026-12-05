@@ -219,6 +219,39 @@ export class Broker {
   }
 
   /**
+   * Sign the owner back in to the local daemon when this app has no saved connection to it (its
+   * connections file was lost): a new owner device, over the local pipe only (ADR-0039).
+   */
+  async signInLocalOwner(input: { label?: string }): Promise<Connection> {
+    const target = { kind: "local" as const, endpoint: this.deps.localEndpoint };
+    const client = this.deps.createClient(target);
+    let session: Awaited<ReturnType<DaemonClient["auth"]["signInLocally"]>>;
+    try {
+      session = await client.auth.signInLocally({ device: this.deps.deviceInfo });
+    } catch (error) {
+      if (isNetworkError(error)) throw error;
+      throw new ORPCError("CONFLICT", {
+        message: "The engine on this computer didn't let you sign in. Its owner can invite you.",
+      });
+    }
+    for (const old of this.deps.vault.list().filter((c) => c.kind === "local")) this.remove(old.id);
+    const connection: SavedConnection = {
+      id: randomUUID(),
+      label: input.label ?? "This computer",
+      ...target,
+      workspaceId: session.workspaceId,
+      userId: session.userId,
+      deviceId: session.deviceId,
+    };
+    this.deps.vault.save(connection, session.refreshToken);
+    const daemonSession = this.#session(connection, session.refreshToken);
+    daemonSession.seed(session);
+    this.#sessions.set(connection.id, daemonSession);
+    this.#states.set(connection.id, "connected");
+    return this.list().find((c) => c.id === connection.id)!;
+  }
+
+  /**
    * Join a workspace on another computer with an invite link (ADR-0008, ADR-0010). The very first
    * connection is already pinned to the key in the link, so the invite code and the new tokens
    * only ever reach that daemon.

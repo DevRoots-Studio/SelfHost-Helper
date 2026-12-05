@@ -36,6 +36,9 @@ const router = os.router({
     claim: os.local.claim.handler(() => {
       throw new ORPCError("NOT_IMPLEMENTED");
     }),
+    signIn: os.local.signIn.handler(() => {
+      throw new ORPCError("NOT_IMPLEMENTED");
+    }),
   },
   events: os.events.handler(async function* () {}),
   call: os.call.handler(({ input }) => {

@@ -170,6 +170,23 @@ describe("broker with a real local daemon", () => {
     await stream.return(undefined);
   });
 
+  it("signs the owner back in when this app lost its saved connection", async () => {
+    const first = makeBroker("lost");
+    await first.claimLocal({ displayName: "Ada" });
+
+    // The connections file is gone (or was empty): the app knows nothing about the engine.
+    fs.rmSync(path.join(dir, "lost", "connections.json"));
+    const second = makeBroker("lost");
+    expect(second.list()).toEqual([]);
+    expect((await second.localStatus()).ownerClaimed).toBe(true);
+    await expect(second.claimLocal({ displayName: "Ada" })).rejects.toThrow(/already has an owner/);
+
+    const back = await second.signInLocalOwner({});
+    const me = (await second.call(back.id, ["auth", "whoami"], undefined)) as { isOwner: boolean };
+    expect(me.isOwner).toBe(true);
+    expect(second.list()).toEqual([expect.objectContaining({ id: back.id, state: "connected" })]);
+  });
+
   it("keeps working across restarts without a keychain (tokens only in memory)", async () => {
     const noKeychain: SecretBox = { ...box, available: false };
     const first = makeBroker("client", noKeychain);
