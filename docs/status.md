@@ -220,8 +220,11 @@ not only through the API or CLI.
 - Electron shell with a single-instance lock, a frameless window and a strict CSP (hashed inline
   scripts, fonts as files).
 - The main-process **connection broker** owns every connection and token. Tokens are encrypted
-  with the OS keychain and refreshed single-flight. The renderer talks to the broker over a
-  MessagePort.
+  with the OS keychain (Electron's async `safeStorage`; re-sealed when the OS rotates its key, and
+  kept while the keychain is only locked) and refreshed single-flight. The renderer talks to the
+  broker over a MessagePort.
+- Browser permissions are denied except clipboard writes from the app's own origin, and device
+  pickers are never offered.
 - Several workspaces with a switcher.
 - **Starts the local engine** (ADR-0014) when the app opens, unless the device only uses remote
   workspaces. The start screen, and a local workspace whose engine is stopped, have a "Start the
