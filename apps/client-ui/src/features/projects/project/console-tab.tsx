@@ -5,6 +5,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronUpIcon,
+  DownloadIcon,
   EraserIcon,
   LockIcon,
   SearchIcon,
@@ -19,7 +20,18 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Button, Input, SegmentedControl, Tooltip } from "../../../components/ui";
+import {
+  Button,
+  Input,
+  Menu,
+  MenuItem,
+  MenuLabel,
+  MenuPopup,
+  MenuSeparator,
+  MenuTrigger,
+  SegmentedControl,
+  Tooltip,
+} from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { ansiCss, hasAnsi, parseAnsi } from "../../../lib/ansi";
 import { cn } from "../../../lib/cn";
@@ -37,6 +49,14 @@ import {
   type Entry,
   type Filter,
 } from "./console/stream";
+import {
+  collectLogs,
+  logFileName,
+  rangeStart,
+  saveBlob,
+  type LogFormat,
+  type LogRange,
+} from "./console/download";
 
 const time = new Intl.DateTimeFormat(undefined, {
   hour: "2-digit",
@@ -75,6 +95,7 @@ export function ConsoleTab({
       <ConsoleBody
         connectionId={connectionId}
         serviceId={service.id}
+        serviceName={service.name}
         filter={filter}
         onFilter={setFilter}
       />
@@ -85,11 +106,13 @@ export function ConsoleTab({
 function ConsoleBody({
   connectionId,
   serviceId,
+  serviceName,
   filter,
   onFilter,
 }: {
   connectionId: string;
   serviceId: string;
+  serviceName: string;
   filter: Filter;
   onFilter(filter: Filter): void;
 }) {
@@ -122,6 +145,29 @@ function ConsoleBody({
   const active = running.at(-1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+
+  const download = async (range: LogRange, format: LogFormat) => {
+    setError(null);
+    setDownloading(true);
+    try {
+      const client = await daemon(connectionId);
+      const since = rangeStart(range, Date.now());
+      const blob = await collectLogs((cursor) =>
+        client.services.exportLogs({
+          id: serviceId,
+          format,
+          ...(since !== undefined && { since }),
+          ...(cursor !== undefined && { cursor }),
+        }),
+      );
+      saveBlob(blob, logFileName(serviceName, format, new Date()));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   const run = async (command: string) => {
     setError(null);
@@ -202,6 +248,7 @@ function ConsoleBody({
               </Button>
             </Tooltip>
           )}
+          {can("LOGS_VIEW") && <DownloadMenu busy={downloading} onDownload={download} />}
           <FindBox
             inputRef={find}
             query={query}
@@ -495,6 +542,55 @@ function Stream({
         })}
       </FollowBox>
     </div>
+  );
+}
+
+const RANGES: { range: LogRange; label: string }[] = [
+  { range: "hour", label: "Last hour" },
+  { range: "day", label: "Last 24 hours" },
+  { range: "all", label: "Everything kept" },
+];
+
+/** Download the app's logs (what's kept on disk, not just what's on screen) as a file. */
+function DownloadMenu({
+  busy,
+  onDownload,
+}: {
+  busy: boolean;
+  onDownload(range: LogRange, format: LogFormat): void;
+}) {
+  return (
+    <Menu>
+      <Tooltip content="Download logs">
+        <MenuTrigger
+          render={
+            <Button
+              variant="ghost-muted"
+              size="icon-sm"
+              aria-label="Download logs"
+              disabled={busy}
+            />
+          }
+        >
+          <DownloadIcon />
+        </MenuTrigger>
+      </Tooltip>
+      <MenuPopup align="end">
+        <MenuLabel>Download as text</MenuLabel>
+        {RANGES.map(({ range, label }) => (
+          <MenuItem key={range} onClick={() => onDownload(range, "text")}>
+            {label}
+          </MenuItem>
+        ))}
+        <MenuSeparator />
+        <MenuLabel>Download as NDJSON</MenuLabel>
+        {RANGES.map(({ range, label }) => (
+          <MenuItem key={range} onClick={() => onDownload(range, "ndjson")}>
+            {label}
+          </MenuItem>
+        ))}
+      </MenuPopup>
+    </Menu>
   );
 }
 

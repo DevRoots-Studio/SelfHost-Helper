@@ -5,6 +5,7 @@ import {
   KeyboardIcon,
   MonitorSmartphoneIcon,
   PaletteIcon,
+  ScrollTextIcon,
   ShieldIcon,
   UsersIcon,
   WrenchIcon,
@@ -23,6 +24,7 @@ export type SettingsSectionId =
   | "activity"
   | "tools"
   | "remote-access"
+  | "logs"
   | "about";
 
 export interface SettingsSectionMeta {
@@ -96,6 +98,12 @@ export const SETTINGS_GROUPS: readonly {
         label: "Remote access",
         description: "Let people on other computers use this workspace.",
         icon: GlobeIcon,
+      },
+      {
+        id: "logs",
+        label: "Logs",
+        description: "How long apps' logs are kept.",
+        icon: ScrollTextIcon,
       },
     ],
   },
@@ -197,6 +205,29 @@ export const SETTINGS_SEARCH: readonly SearchEntry<SettingsSectionId>[] = [
     title: "Remote access",
     section: "remote-access",
     terms: ["https", "port", "network", "lan", "other computer", "fingerprint", "server"],
+  },
+  {
+    id: "log-retention",
+    title: "Log retention",
+    section: "logs",
+    terms: [
+      "logs",
+      "keep",
+      "days",
+      "size",
+      "disk",
+      "delete",
+      "old",
+      "compress",
+      "storage",
+      "limit",
+    ],
+  },
+  {
+    id: "log-download",
+    title: "Download logs",
+    section: "logs",
+    terms: ["export", "save", "console", "ndjson", "text", "file"],
   },
   {
     id: "version",
