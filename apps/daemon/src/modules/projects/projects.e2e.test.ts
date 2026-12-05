@@ -714,7 +714,14 @@ describe("projects (end to end)", () => {
       'const net = require("node:net");',
       "const port = Number(process.argv[2]);",
       "setTimeout(() => {",
-      '  net.createServer((s) => s.end("welcome to the world\\n")).listen(port, "127.0.0.1");',
+      "  net",
+      "    .createServer((s) => {",
+      // The readiness check hangs up at once: a reset on macOS and Windows, which must not
+      // crash the server (it would, as an unhandled socket error).
+      '      s.on("error", () => {});',
+      '      s.end("welcome to the world\\n");',
+      "    })",
+      '    .listen(port, "127.0.0.1");',
       "}, 1500);",
     ].join("\n");
     const root = folder("game-server", { "game.js": game, "eula.txt": "eula=false\n" });
