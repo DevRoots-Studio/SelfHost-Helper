@@ -99,5 +99,10 @@ export const PlanSchema = z.object({
   staticOutput: RelativePathSchema.optional(),
   /** Plain-language explanation lines shown to the user. */
   notes: z.array(z.string().max(1000)).max(50),
+  /**
+   * How long the app may take to start answering on its port before the deployment counts as
+   * failed; 60 when unset. Game servers that generate a world on first start need more.
+   */
+  startTimeoutSeconds: z.number().int().min(10).max(1800).optional(),
 });
 export type Plan = z.infer<typeof PlanSchema>;

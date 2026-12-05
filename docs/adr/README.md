@@ -61,3 +61,4 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0046](0046-motion.md) | Motion is short, purposeful and comes from shared curves | Accepted |
 | [0047](0047-python-poetry-pipenv-lockfiles.md) | Poetry and Pipenv lockfiles install as exact pins through uv | Accepted |
 | [0048](0048-scheduled-redeploys.md) | Scheduled redeploys are queued jobs, with a small built-in cron reader | Accepted |
+| [0049](0049-apps-set-up-by-hand.md) | Any app can be set up by hand: its runtime, commands, port kind and time to start | Accepted |

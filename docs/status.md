@@ -150,6 +150,11 @@ not only through the API or CLI.
   (Maven and Gradle; Spring Boot, Quarkus), .NET (ASP.NET Core and console apps), Ruby
   (Bundler; Rails, Sinatra and other Rack apps, Jekyll), PHP (Composer; Laravel, Symfony, Slim,
   plain sites), Rust (cargo; Axum, Actix Web, Rocket …) and static sites.
+- **Anything else is set up by hand** (ADR-0049): when nothing is recognised, Add app asks what
+  the app needs (a managed runtime at a version, or none), its install, build and start commands,
+  what it answers on (HTTP, another TCP server such as a game server, or nothing) and how long it
+  may take to start (`plan.startTimeoutSeconds`). A found plan can be changed the same way, and
+  all of it stays editable in app settings → Commands.
 - **Managed runtimes**, downloaded on demand: Node, Python through a managed uv, Go, Java
   (a Temurin JDK with Maven or Gradle), .NET (the SDK), Ruby (a pinned build), PHP (with Composer) and Rust (a rustup toolchain). Each Python app gets its own `.venv` in its folder
   (ADR-0037); Go apps are built into `.selfhost/bin` with modules cached in the engine's data

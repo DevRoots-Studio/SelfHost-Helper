@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { ORPCError } from "@orpc/server";
@@ -705,6 +706,51 @@ describe("projects (end to end)", () => {
     expect(await (await fetch(`${service(running).url}/.env`)).text()).not.toContain("SECRET");
     await as(owner).projects.delete({ id: project.id });
     expect(await codeOf(as(owner).projects.get({ id: project.id }))).toBe("NOT_FOUND");
+  });
+
+  it("runs an app nothing recognised from commands written by hand: a TCP game server", async () => {
+    // A "game server": no web page, a raw TCP port it's given as an argument, slow to start.
+    const game = [
+      'const net = require("node:net");',
+      "const port = Number(process.argv[2]);",
+      "setTimeout(() => {",
+      '  net.createServer((s) => s.end("welcome to the world\\n")).listen(port, "127.0.0.1");',
+      "}, 1500);",
+    ].join("\n");
+    const root = folder("game-server", { "game.js": game, "eula.txt": "eula=false\n" });
+    expect((await as(owner).projects.detect({ path: root })).plan).toBeNull();
+
+    const plan: Plan = {
+      detector: "custom",
+      confidence: 1,
+      // No runtime: the commands use what's on this computer's PATH.
+      install: [
+        { command: "node", args: ["-e", "require('fs').writeFileSync('eula.txt', 'eula=true')"] },
+      ],
+      build: [],
+      start: { command: "node", args: ["game.js", "${PORT}"] },
+      workdir: ".",
+      ports: [{ name: "main", protocol: "tcp" }],
+      env: [],
+      notes: [],
+      startTimeoutSeconds: 120,
+    };
+    const project = await as(owner).projects.create({ name: "Game", path: root, plan });
+    const running = await waitFor(
+      project.id,
+      (p) => service(p).latestDeployment?.state === "running",
+    );
+    expect(service(running).plan).toMatchObject({ detector: "custom", startTimeoutSeconds: 120 });
+    expect(fs.readFileSync(path.join(root, "eula.txt"), "utf8")).toBe("eula=true");
+    const greeting = await new Promise<string>((resolve, reject) => {
+      const socket = net.connect(service(running).port!, "127.0.0.1");
+      let text = "";
+      socket.on("data", (d) => (text += String(d)));
+      socket.on("end", () => resolve(text));
+      socket.on("error", reject);
+    });
+    expect(greeting).toBe("welcome to the world\n");
+    await as(owner).projects.delete({ id: project.id });
   });
 
   it("explains failed deployments in plain language", async () => {

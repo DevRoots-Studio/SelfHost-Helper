@@ -27,6 +27,15 @@ describe("PlanSchema", () => {
     expect(PlanSchema.safeParse({ ...plan, workdir: "apps/web" }).success).toBe(true);
   });
 
+  it("takes a start timeout within reason", () => {
+    expect(PlanSchema.safeParse({ ...plan, startTimeoutSeconds: 600 }).success).toBe(true);
+    for (const bad of [5, 3600, 1.5]) {
+      expect(PlanSchema.safeParse({ ...plan, startTimeoutSeconds: bad }).success, String(bad)).toBe(
+        false,
+      );
+    }
+  });
+
   it("rejects invalid setting names", () => {
     const env = [{ key: "BAD KEY", required: false, secret: false }];
     expect(PlanSchema.safeParse({ ...plan, env }).success).toBe(false);
