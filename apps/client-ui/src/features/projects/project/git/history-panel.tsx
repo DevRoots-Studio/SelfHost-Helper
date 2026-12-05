@@ -1,10 +1,12 @@
-import { GitCommitHorizontalIcon } from "lucide-react";
+import type { GitCommit } from "@selfhost/contracts";
+import { GitCommitHorizontalIcon, TagIcon } from "lucide-react";
 import { useState } from "react";
 import { Button, Empty, Tooltip } from "../../../../components/ui";
 import { cn } from "../../../../lib/cn";
 import { relativeTime } from "../../../../lib/relative-time";
 import { useRemote } from "../../../../lib/state/remote";
 import { gitLogAtom } from "./git-atoms";
+import { TagDialog } from "./tags-panel";
 
 const PAGE = 50;
 
@@ -12,11 +14,14 @@ const PAGE = 50;
 export function HistoryPanel({
   connectionId,
   serviceId,
+  write,
 }: {
   connectionId: string;
   serviceId: string;
+  write: boolean;
 }) {
   const [limit, setLimit] = useState(PAGE);
+  const [tagging, setTagging] = useState<GitCommit | null>(null);
   const log = useRemote(gitLogAtom(`${connectionId}:${serviceId}:${limit}`));
 
   if (log.commits.length === 0) {
@@ -58,7 +63,8 @@ export function HistoryPanel({
                             : "border-border bg-muted text-muted-foreground",
                       )}
                     >
-                      {ref.replace(/^HEAD -> /, "")}
+                      {ref.startsWith("tag:") && <TagIcon className="me-0.5 inline size-2.5" />}
+                      {ref.replace(/^HEAD -> /, "").replace(/^tag: /, "")}
                     </span>
                   ))}
                 </span>
@@ -66,6 +72,18 @@ export function HistoryPanel({
                   {c.author} · {relativeTime(c.at)}
                 </span>
               </div>
+              {write && (
+                <Tooltip content="Tag this commit">
+                  <Button
+                    variant="ghost-muted"
+                    size="icon-xs"
+                    aria-label={`Tag commit ${c.short}`}
+                    onClick={() => setTagging(c)}
+                  >
+                    <TagIcon />
+                  </Button>
+                </Tooltip>
+              )}
               <Tooltip content={c.hash}>
                 <button
                   type="button"
@@ -90,6 +108,13 @@ export function HistoryPanel({
           </Button>
         </div>
       )}
+      <TagDialog
+        open={tagging !== null}
+        onOpenChange={(open) => !open && setTagging(null)}
+        connectionId={connectionId}
+        serviceId={serviceId}
+        target={tagging}
+      />
     </div>
   );
 }

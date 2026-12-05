@@ -41,3 +41,25 @@ export const gitDiffAtom = Atom.family((key: string) => {
     { label: `git-diff:${key}`, refreshMs: 4000 },
   );
 });
+
+export const gitStashesAtom = Atom.family((key: Key) => {
+  const [connectionId, id] = split(key);
+  return remote(async () => (await daemon(connectionId)).git.stashes({ id }), {
+    label: `git-stashes:${key}`,
+  });
+});
+
+/** `${connectionId}:${serviceId}:${stash commit}` */
+export const gitStashDiffAtom = Atom.family((key: `${Key}:${string}`) => {
+  const [connectionId, id, hash] = key.split(":") as [string, string, string];
+  return remote(async () => (await daemon(connectionId)).git.stashDiff({ id, hash }), {
+    label: `git-stash-diff:${key}`,
+  });
+});
+
+export const gitTagsAtom = Atom.family((key: Key) => {
+  const [connectionId, id] = split(key);
+  return remote(async () => (await daemon(connectionId)).git.tags({ id }), {
+    label: `git-tags:${key}`,
+  });
+});

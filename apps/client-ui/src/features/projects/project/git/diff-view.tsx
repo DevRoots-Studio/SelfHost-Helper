@@ -1,3 +1,4 @@
+import type { GitDiff } from "@selfhost/contracts";
 import { ChevronLeftIcon, FileDiffIcon } from "lucide-react";
 import { Button, Empty } from "../../../../components/ui";
 import { cn } from "../../../../lib/cn";
@@ -59,53 +60,63 @@ export function DiffView({
           <span className="text-destructive-foreground">−{removed}</span>
         </span>
       </div>
-      {diff.binary ? (
-        <Empty icon={<FileDiffIcon />} title="A binary file" className="pt-20">
-          Its contents can't be shown as text.
-        </Empty>
-      ) : rows.length === 0 ? (
-        <Empty icon={<FileDiffIcon />} title="No differences to show" className="pt-20">
-          Only the file's mode or name changed.
-        </Empty>
-      ) : (
-        <div className="min-h-0 flex-1 overflow-auto bg-background">
-          <table className="w-full border-collapse font-mono text-xs leading-5">
-            <tbody>
-              {rows.slice(0, MAX_ROWS).map((row, i) => (
-                <tr key={i} className={ROW[row.kind]}>
-                  <td className="w-12 border-r border-border/60 px-2 text-end text-muted-foreground/70 select-none">
-                    {row.old ?? ""}
-                  </td>
-                  <td className="w-12 border-r border-border/60 px-2 text-end text-muted-foreground/70 select-none">
-                    {row.new ?? ""}
-                  </td>
-                  <td
-                    className={cn(
-                      "w-5 text-center select-none",
-                      row.kind === "add" && "text-success-foreground",
-                      row.kind === "del" && "text-destructive-foreground",
-                    )}
-                  >
-                    {row.kind === "add"
-                      ? "+"
-                      : row.kind === "del"
-                        ? "−"
-                        : row.kind === "hunk"
-                          ? "@@"
-                          : ""}
-                  </td>
-                  <td className="pe-4 whitespace-pre">{row.text || " "}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {(rows.length > MAX_ROWS || diff.truncated) && (
-            <p className="px-4 py-3 text-xs text-muted-foreground">
-              This diff is too large to show whole. Run git diff in the console to see all of it.
-            </p>
-          )}
-        </div>
-      )}
+      <DiffBody diff={diff} />
     </div>
+  );
+}
+
+/** A unified diff as rows: the part of the view below its header. */
+export function DiffBody({ diff }: { diff: GitDiff }) {
+  const rows = parseDiff(diff.diff);
+  return (
+    <>
+    {diff.binary ? (
+      <Empty icon={<FileDiffIcon />} title="A binary file" className="pt-20">
+        Its contents can't be shown as text.
+      </Empty>
+    ) : rows.length === 0 ? (
+      <Empty icon={<FileDiffIcon />} title="No differences to show" className="pt-20">
+        Only the file's mode or name changed.
+      </Empty>
+    ) : (
+      <div className="min-h-0 flex-1 overflow-auto bg-background">
+        <table className="w-full border-collapse font-mono text-xs leading-5">
+          <tbody>
+            {rows.slice(0, MAX_ROWS).map((row, i) => (
+              <tr key={i} className={ROW[row.kind]}>
+                <td className="w-12 border-r border-border/60 px-2 text-end text-muted-foreground/70 select-none">
+                  {row.old ?? ""}
+                </td>
+                <td className="w-12 border-r border-border/60 px-2 text-end text-muted-foreground/70 select-none">
+                  {row.new ?? ""}
+                </td>
+                <td
+                  className={cn(
+                    "w-5 text-center select-none",
+                    row.kind === "add" && "text-success-foreground",
+                    row.kind === "del" && "text-destructive-foreground",
+                  )}
+                >
+                  {row.kind === "add"
+                    ? "+"
+                    : row.kind === "del"
+                      ? "−"
+                      : row.kind === "hunk"
+                        ? "@@"
+                        : ""}
+                </td>
+                <td className="pe-4 whitespace-pre">{row.text || " "}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {(rows.length > MAX_ROWS || diff.truncated) && (
+          <p className="px-4 py-3 text-xs text-muted-foreground">
+            This diff is too large to show whole. Run git diff in the console to see all of it.
+          </p>
+        )}
+      </div>
+    )}
+    </>
   );
 }
