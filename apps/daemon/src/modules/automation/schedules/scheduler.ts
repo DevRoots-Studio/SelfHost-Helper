@@ -1,5 +1,5 @@
 import type { Schedule } from "@selfhost/contracts";
-import { nextRun } from "@selfhost/domain";
+import { nextRun, validateSchedule } from "@selfhost/domain";
 import type { Db } from "@selfhost/db";
 import type { JobQueue } from "../../../core/jobs/job-queue.js";
 import type { AutomationStore } from "../automation-store.js";
@@ -42,7 +42,8 @@ export class Scheduler {
    * time; throws a ScheduleError for a schedule that never runs.
    */
   async set(workspaceId: string, serviceId: string, schedule: Schedule | null, db: Db) {
-    const next = schedule ? nextRun(schedule, this.a.now()) : null;
+    // A schedule that never runs (30 February) is refused, not saved silently.
+    const next = schedule ? validateSchedule(schedule, this.a.now()) : null;
     await this.a.save(
       workspaceId,
       serviceId,
