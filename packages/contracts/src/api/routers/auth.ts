@@ -49,7 +49,7 @@ export const authContract = {
 
   /** Redeem the owner setup code: creates the owner and pairs this device. */
   redeemSetup: base
-    .meta({ access: { kind: "public" } })
+    .meta({ access: { kind: "public", guessable: true } })
     .route({ method: "POST", path: "/auth/setup/redeem" })
     .input(
       z.object({

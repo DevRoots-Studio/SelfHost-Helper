@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { hasAll, permissionsOf, type Access, type ProcedureMeta } from "@selfhost/contracts";
 import type { Principal } from "../modules/auth/access-tokens.js";
+import type { AttemptLimiter } from "./attempt-limiter.js";
 
 /** How the request reached the daemon. Only the per-user pipe/socket counts as local (ADR-0010). */
 export type Transport = "local" | "network";
@@ -15,6 +16,8 @@ export interface Caller extends Principal {
 export interface GatewayContext {
   transport: Transport;
   authorization: string | undefined;
+  /** The peer's address for network calls (from the socket, never from a header). */
+  address?: string;
   /** Set by the access gate for `authenticated` and `permission` procedures. */
   caller?: Caller;
 }
@@ -72,8 +75,14 @@ export async function authorize(
   }
 }
 
-/** oRPC interceptor applying `authorize` to every procedure before its handler runs. */
-export function accessGate(auth: Authenticator) {
+/** Failures that mean a wrong or malformed code, as opposed to e.g. a database error. */
+const WRONG_CODE = new Set(["UNAUTHORIZED", "BAD_REQUEST"]);
+
+/**
+ * oRPC interceptor applying `authorize` to every procedure before its handler runs. Network
+ * callers that keep getting a `guessable` procedure wrong are turned away for a while.
+ */
+export function accessGate(auth: Authenticator, limiter?: AttemptLimiter) {
   return async <
     O extends { context: GatewayContext; procedure: { "~orpc": { meta: ProcedureMeta } } },
     R,
@@ -81,7 +90,31 @@ export function accessGate(auth: Authenticator) {
     options: Omit<O, "next"> & { next(options?: O): R },
   ): Promise<Awaited<R>> => {
     const { next, ...rest } = options;
-    const caller = await authorize(rest.procedure["~orpc"].meta.access, rest.context, auth);
-    return await next({ ...rest, context: { ...rest.context, caller } } as unknown as O);
+    const access = rest.procedure["~orpc"].meta.access;
+    const address =
+      limiter &&
+      access?.kind === "public" &&
+      access.guessable &&
+      rest.context.transport === "network"
+        ? rest.context.address
+        : undefined;
+    if (address) {
+      const wait = limiter!.retryAfter(address);
+      if (wait !== undefined) {
+        throw new ORPCError("TOO_MANY_REQUESTS", {
+          message: `Too many wrong codes from this address. Try again in ${Math.ceil(wait / 60)} min.`,
+          data: { retryAfterSeconds: wait },
+        });
+      }
+    }
+    const caller = await authorize(access, rest.context, auth);
+    try {
+      return await next({ ...rest, context: { ...rest.context, caller } } as unknown as O);
+    } catch (error) {
+      if (address && error instanceof ORPCError && WRONG_CODE.has(error.code)) {
+        limiter!.fail(address);
+      }
+      throw error;
+    }
   };
 }

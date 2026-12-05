@@ -150,7 +150,7 @@ export const invitesContract = {
     .output(Removed),
   /** Join the workspace: creates the member's account and pairs their device (ADR-0008). */
   redeem: base
-    .meta({ access: { kind: "public" } })
+    .meta({ access: { kind: "public", guessable: true } })
     .route({ method: "POST", path: "/invites/redeem" })
     .input(
       z.object({

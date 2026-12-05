@@ -120,4 +120,15 @@ describe("auth over TCP (network)", () => {
       ),
     ).toBe("UNAUTHORIZED");
   });
+
+  it("turns an address away after ten wrong codes, whatever it sends next", async () => {
+    const guess = () =>
+      codeOf(
+        daemon.client().auth.redeemSetup({ code: "AAAA-BBBB-CCCC", displayName: "Eve", device }),
+      );
+    for (let i = 0; i < 10; i++) expect(await guess()).toBe("UNAUTHORIZED");
+    expect(await guess()).toBe("TOO_MANY_REQUESTS");
+    // Other calls still work for that address.
+    expect((await daemon.client().system.hello()).apiVersion).toBeTruthy();
+  });
 });

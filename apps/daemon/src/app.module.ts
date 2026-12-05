@@ -18,6 +18,7 @@ import { ProjectsModule } from "./modules/projects/projects.module.js";
 import { SystemModule } from "./modules/system/system.module.js";
 import { TeamModule } from "./modules/team/team.module.js";
 import { WorkbenchModule } from "./modules/workbench/workbench.module.js";
+import { AttemptLimiter } from "./gateway/attempt-limiter.js";
 
 /**
  * oRPC writes responses itself. When a client closes an event stream early, Fastify doesn't count
@@ -43,6 +44,8 @@ export class AppModule {
     };
     // Only the per-user pipe/socket is "local" (ADR-0010); debug TCP and remote TLS are not.
     const transport = config.listen.kind === "pipe" ? "local" : "network";
+    // Wrong setup or invite codes over the network: 10 per address per 10 minutes.
+    const codeAttempts = new AttemptLimiter({ maxFailures: 10, windowMs: 10 * 60_000 });
 
     return {
       module: AppModule,
@@ -61,8 +64,9 @@ export class AppModule {
                 ? "network"
                 : transport,
               authorization: request.headers.authorization,
+              address: request.raw.socket?.remoteAddress,
             } satisfies GatewayContext,
-            interceptors: [accessGate(auth)],
+            interceptors: [accessGate(auth, codeAttempts)],
             sendResponseInterceptors: [markReplySent],
           }),
         }),
