@@ -284,10 +284,14 @@ describe("git (end to end)", { timeout: 120_000 }, () => {
     const { stashes } = await as(developer).git.stashDrop({ id, hash: newest!.hash });
     expect(stashes.map((s) => s.message)).toEqual(["Try it"]);
     expect(await codeOf(as(developer).git.stashDrop({ id, hash: newest!.hash }))).toBe("CONFLICT");
+    // "Try it" changed the line "Move on" changed since: popping it conflicts, and a pop that
+    // conflicts keeps the stash.
     const popped = await as(developer).git.stashApply({ id, hash: stashes[0]!.hash, pop: true });
-    expect(popped.conflicted).toBe(false);
-    expect((await as(developer).git.stashes({ id })).stashes).toEqual([]);
-    await as(developer).git.discard({ id, paths: ["server.js", "scratch.txt"] });
+    expect(popped.conflicted).toBe(true);
+    expect((await as(developer).git.stashes({ id })).stashes).toHaveLength(1);
+    git(root, "reset", "-q", "--hard");
+    git(root, "clean", "-qfd");
+    expect((await as(developer).git.stashDrop({ id, hash: stashes[0]!.hash })).stashes).toEqual([]);
 
     expect(await codeOf(as(viewer).git.stashes({ id }))).toBe("FORBIDDEN");
     expect(await codeOf(as(viewer).git.stash({ id }))).toBe("FORBIDDEN");

@@ -348,11 +348,15 @@ export class GitService {
         { allowFailure: true, timeoutMs: 120_000 },
       );
       if (result.code === 0) return;
-      const text = `${result.stdout}\n${result.stderr}`;
       // Conflicts are a result, not an error: the files show in the status, and Git keeps the
-      // stash so nothing is lost.
-      if (/CONFLICT|Automatic merge failed|needs merge/i.test(text)) conflicted = true;
-      else throw new ORPCError("BAD_REQUEST", { message: explainOutput(text) });
+      // stash so nothing is lost. Read from the index, not the output: `--quiet` hides the
+      // CONFLICT lines in newer Git.
+      const unmerged = await this.#run(repo, ["ls-files", "--unmerged"]);
+      if (unmerged.stdout.trim()) conflicted = true;
+      else {
+        const text = `${result.stdout}\n${result.stderr}`;
+        throw new ORPCError("BAD_REQUEST", { message: explainOutput(text) });
+      }
     });
     await this.ctx.audit(caller, pop ? "git.stash_popped" : "git.stash_applied", service.id, {
       conflicted,
