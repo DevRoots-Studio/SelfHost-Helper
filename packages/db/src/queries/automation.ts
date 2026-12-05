@@ -47,7 +47,7 @@ export const defaultAutomation = (
   updatedAt: at,
 });
 
-/** Automatic deployments per service (ADR-0034, ADR-0047). */
+/** Automatic deployments per service (ADR-0034, ADR-0048). */
 export function automationQueries(t: Tables) {
   const a = t.serviceAutomation;
   const one = (workspaceId: string, serviceId: string) =>

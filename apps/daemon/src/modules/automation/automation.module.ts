@@ -57,7 +57,7 @@ class AutomationLifecycle implements OnModuleInit, OnApplicationBootstrap, OnApp
   }
 }
 
-/** Automatic deployments: push-to-deploy (ADR-0034) and scheduled redeploys (ADR-0047). */
+/** Automatic deployments: push-to-deploy (ADR-0034) and scheduled redeploys (ADR-0048). */
 @Module({
   imports: [ProjectsModule],
   providers: [

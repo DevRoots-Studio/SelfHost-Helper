@@ -15,7 +15,7 @@ const actor = (caller: Caller) => ({ userId: caller.userId, deviceId: caller.dev
 /** The engine computer's time zone, which schedules run in. */
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
-/** Automatic deployments of a service: push-to-deploy (ADR-0034) and schedules (ADR-0047). */
+/** Automatic deployments of a service: push-to-deploy (ADR-0034) and schedules (ADR-0048). */
 export class AutomationService {
   constructor(
     private readonly a: AutomationStore,

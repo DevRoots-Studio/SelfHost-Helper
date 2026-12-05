@@ -19,7 +19,7 @@ export type AutoDeployResult = { deployed: number } | { skipped: string };
 
 /**
  * What push-to-deploy and schedules share: their rows, the event that tells clients to reload,
- * the audit log, and the rule for deploying on their own (ADR-0047).
+ * the audit log, and the rule for deploying on their own (ADR-0048).
  */
 export class AutomationStore {
   readonly q;

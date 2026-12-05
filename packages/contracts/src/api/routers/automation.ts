@@ -29,7 +29,7 @@ export const ScheduleTimeSchema = z
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 03:30");
 
 /**
- * When a scheduled redeploy runs (ADR-0047): every day or every week at a time, or a 5-field cron
+ * When a scheduled redeploy runs (ADR-0048): every day or every week at a time, or a 5-field cron
  * expression for anything else. Times are in the engine computer's time zone.
  */
 export const ScheduleSchema = z.discriminatedUnion("kind", [

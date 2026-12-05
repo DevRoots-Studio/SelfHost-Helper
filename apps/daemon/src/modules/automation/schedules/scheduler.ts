@@ -4,7 +4,7 @@ import type { Db } from "@selfhost/db";
 import type { JobQueue } from "../../../core/jobs/job-queue.js";
 import type { AutomationStore } from "../automation-store.js";
 
-/** The job that runs one scheduled redeploy, due at its time (ADR-0023, ADR-0047). */
+/** The job that runs one scheduled redeploy, due at its time (ADR-0023, ADR-0048). */
 export const SCHEDULE_JOB = "automation.schedule";
 
 interface SchedulePayload {
@@ -16,7 +16,7 @@ interface SchedulePayload {
 const keyOf = (serviceId: string) => `schedule:${serviceId}`;
 
 /**
- * Scheduled redeploys (ADR-0047). The next run of each schedule is a queued job, due at its time,
+ * Scheduled redeploys (ADR-0048). The next run of each schedule is a queued job, due at its time,
  * so it survives restarts like any job. A run missed while the engine was off is simply overdue:
  * it runs once when the engine is back, and the one after is counted from then, so a week away
  * doesn't bring a burst of redeploys.

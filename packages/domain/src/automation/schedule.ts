@@ -1,7 +1,7 @@
 import type { Schedule } from "@selfhost/contracts";
 
 /**
- * Schedule math for scheduled redeploys (ADR-0047). A small 5-field cron reader, enough for
+ * Schedule math for scheduled redeploys (ADR-0048). A small 5-field cron reader, enough for
  * "minute hour day-of-month month day-of-week" with `*`, lists, ranges, steps and English names;
  * the daily and weekly presets are cron expressions underneath. Times are local to the computer
  * the code runs on (the engine's), as with cron itself.

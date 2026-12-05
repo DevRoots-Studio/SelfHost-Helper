@@ -264,7 +264,7 @@ export const tunnels = sqliteTable(
 );
 
 /**
- * Automatic deployments of a service (ADR-0034, ADR-0047): push-to-deploy from its Git remote and
+ * Automatic deployments of a service (ADR-0034, ADR-0048): push-to-deploy from its Git remote and
  * a schedule that redeploys it. One row per service, created when either is first set.
  */
 export const serviceAutomation = sqliteTable(
