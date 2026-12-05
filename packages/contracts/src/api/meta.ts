@@ -3,7 +3,8 @@ import type { PermissionName } from "../permissions/permissions.js";
 
 /**
  * Who may call a procedure (ADR-0009, 05-api-and-transport).
- * - `public`: pre-auth calls only (handshake, pairing). Keep this list tiny.
+ * - `public`: pre-auth calls only (handshake, pairing). Keep this list tiny. `guessable` marks one
+ *   that takes a short code: callers over the network that keep getting it wrong are slowed down.
  * - `local`: no token, but only over the local pipe/socket, which only the daemon's OS user can open
  *   (ADR-0010). Never reachable remotely.
  * - `authenticated`: any paired device of a workspace member.
@@ -12,7 +13,7 @@ import type { PermissionName } from "../permissions/permissions.js";
  *   the daemon's OS user could read from its data folder anyway.
  */
 export type Access =
-  | { kind: "public" }
+  | { kind: "public"; guessable?: boolean }
   | { kind: "local" }
   | { kind: "authenticated" }
   | {

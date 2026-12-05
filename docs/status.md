@@ -116,6 +116,10 @@ not only through the API or CLI.
 - **Daemon** (ADR-0006): NestJS with Fastify and oRPC, and a deny-by-default access gate on every
   procedure (ADR-0009). By default it listens only on a per-user pipe or socket (owner-only from
   the moment it exists, without changing the process umask).
+- **Wrong setup and invite codes over the network are limited:** 10 per address in 10 minutes,
+  then `TOO_MANY_REQUESTS` until the window passes. Only failures count; the address comes from
+  the socket, never a header. Token refresh isn't limited: refresh tokens can't be guessed, and
+  behind a tunnel every device can share one address.
 - **Database** (ADR-0007): SQLite or Postgres through Drizzle, with migrations for both and a
   schema parity test. UUIDv7 ids (ADR-0024).
 - **Event bus and durable job queue** (ADR-0023): leases, retries, and recovery after a restart.
@@ -312,8 +316,6 @@ Things I noticed along the way that aren't in any doc yet.
   `ORPCError` messages in the daemon would make the rest consistent.
 - **Remote access over Tailscale:** detect a Tailscale address and offer it as the invite address.
   For people helping friends, it's the easiest way past NAT without a relay.
-- **Rate limiting on invite redeem and pairing** for engines with remote access on. Codes are
-  short-lived and single-use, but an exposed port invites guessing.
 - **Record a decision for limits on native apps:** today they're Docker only (ADR-0030). Job
   Objects on Windows and cgroups on Linux could cover native apps later, but that isn't decided.
 - **Keep this page current:** tick items off in the PR that does them.
