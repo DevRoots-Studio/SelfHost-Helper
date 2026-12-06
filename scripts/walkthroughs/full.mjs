@@ -5,6 +5,8 @@
 // Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 / SKIP_RUBY=1 / SKIP_PHP=1 / SKIP_RUST=1 / SKIP_MOTION=1 to skip those parts.
 // Besides the screenshots it records GIFs of the flows (needs ImageMagick's `magick`).
 import { spawn, spawnSync } from "node:child_process";
+import http from "node:http";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import { createRequire } from "node:module";
@@ -1168,6 +1170,50 @@ try {
     await sleep(1200);
     await app.shot("06g-git-history");
     await stopGit();
+
+    // Push-to-deploy with a webhook (ADR-0034): turn it on, make a webhook, and call it signed,
+    // as a Git host would, on the engine's own socket.
+    await app.click("", "button[aria-label='App settings']");
+    await app.waitFor("Name, color and icon.");
+    await app.click("Automatic deployments", "nav[aria-label='App settings sections'] button");
+    await app.waitFor("New commits on Git", 10000, app.dialog);
+    await app.click("", "[role=dialog] button[aria-label='New commits on Git']");
+    await sleep(400);
+    await app.click("Pull and deploy them", "[role=option]");
+    await app.waitFor("Make a webhook", 15000, app.dialog);
+    await app.click("Make a webhook", "[role=dialog] button");
+    const made = await app.waitFor(
+      /Payload URL[\s\S]*\/hooks\/[\w-]{20,}[\s\S]*Secret[\s\S]*[0-9a-f]{64}/,
+      15000,
+      app.dialog,
+    );
+    check("a webhook gets an address and a secret, shown once", ok(made), made);
+    const hookPath = /\/hooks\/[\w-]{20,}/.exec(made)?.[0] ?? "";
+    const hookSecret = /[0-9a-f]{64}/.exec(made)?.[0] ?? "";
+    const payload = JSON.stringify({ zen: "Keep it logically awesome." });
+    const status = await new Promise((resolve) => {
+      const req = http.request(
+        {
+          socketPath: pipe,
+          path: hookPath,
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-github-event": "ping",
+            "x-hub-signature-256": `sha256=${crypto.createHmac("sha256", hookSecret).update(payload).digest("hex")}`,
+          },
+        },
+        (res) => resolve(res.statusCode),
+      );
+      req.on("error", (e) => resolve(`error: ${e.message}`));
+      req.end(payload);
+    });
+    check("the engine accepts a signed call to the webhook", status === 200, String(status));
+    const called = await app.waitFor("Last called", 20000, app.dialog);
+    check("the webhook says when it was last called", ok(called), called);
+    await app.shot("06g-git-webhook");
+    await app.closeDialog();
+    await sleep(500);
 
     // Clone a public repository as a new app (real network).
     let opened = await app.click("New app");
