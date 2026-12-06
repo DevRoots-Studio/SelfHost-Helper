@@ -34,6 +34,8 @@ const supPipe = pipeFor(`selfhost-full-${process.pid}-supervisor`);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "selfhost-full-"));
 const dataDir = path.join(tmp, "daemon");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** The shortcut key (CDP modifier bits): Cmd on macOS, Ctrl elsewhere, as the app expects. */
+const MOD = process.platform === "darwin" ? 4 : 2;
 // The engine's Git sees none of this computer's own Git settings (name, hooks, …).
 const emptyGitConfig = path.join(tmp, "empty.gitconfig");
 fs.writeFileSync(emptyGitConfig, "");
@@ -700,6 +702,10 @@ try {
   // It goes to the example's page, then closes.
   await app.waitFor(/\/p\//, 15000, () => app.evaluate("location.pathname"));
   const done = await app.waitFor("A web page", 15000, app.main);
+  // Then the guide closes.
+  await app.waitFor("closed", 10000, async () =>
+    (await app.text()).includes("Your way around") ? "" : "closed",
+  );
   check(
     "the guide ends on the example's page",
     ok(done) && !(await app.text()).includes("Your way around"),
@@ -789,8 +795,8 @@ try {
   check("editor opens a file", ok(editor), editor);
   await app.shot("06-code");
 
-  // Search in files (Ctrl+Shift+F): results by file, and a result opens the file at the match.
-  await app.key("F", "KeyF", 70, 2 /* Ctrl */ | 8 /* Shift */);
+  // Search in files (Ctrl+Shift+F, Cmd on macOS): results by file, a result opens the file at the match.
+  await app.key("F", "KeyF", 70, MOD | 8 /* Shift */);
   await sleep(400);
   const searchFocused = await app.evaluate(
     `document.activeElement?.getAttribute("aria-label") ?? ""`,
@@ -1689,7 +1695,7 @@ try {
 
   // 6m. Motion (plans/animations): what animates and how, then a slow-motion recording.
   if (!process.env.SKIP_MOTION) {
-    const CTRL = 2;
+    const CTRL = MOD;
     const style = (sel, props) =>
       app.evaluate(
         `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return "missing"; const cs = getComputedStyle(el); return ${JSON.stringify(props)}.map((p) => p.startsWith("--") ? cs.getPropertyValue(p).trim() : cs[p]).join(" | "); })()`,
@@ -1721,7 +1727,17 @@ try {
       "transitionProperty",
       "transitionDuration",
     ]);
-    check("the sidebar slides from the button", button === "margin | 0.2s", button);
+    // With the system's Reduce motion on (as on some CI Macs), it doesn't slide at all.
+    const systemReduced = await app.evaluate(
+      `matchMedia("(prefers-reduced-motion: reduce)").matches`,
+    );
+    check(
+      systemReduced
+        ? "the sidebar doesn't slide (Reduce motion is on)"
+        : "the sidebar slides from the button",
+      button === (systemReduced ? "none | 0.2s" : "margin | 0.2s"),
+      button,
+    );
     await sleep(300);
     await app.evaluate(`document.querySelector("[aria-label='Toggle sidebar']").click()`);
     await sleep(400);
