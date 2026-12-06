@@ -46,6 +46,10 @@ export class CodeWorkspace {
   active: string | null = null;
   expanded = new Set<string>([""]);
   treeVisible = true;
+  /** What the sidebar shows: the file tree, or search in files. */
+  sidebar: "files" | "search" = "files";
+  /** Where the cursor goes once that file shows (a search result), then cleared. */
+  jump: Jump | null = null;
   /** Recently closed files, newest last, for reopening (Ctrl/⌘+Shift+T). */
   #closed: string[] = [];
   #version = 0;
@@ -137,6 +141,24 @@ export class CodeWorkspace {
     this.#emit();
   }
 
+  /** Show the sidebar with this view (Ctrl/⌘+Shift+F opens search). */
+  showSidebar(view: "files" | "search") {
+    this.sidebar = view;
+    this.treeVisible = true;
+    this.#emit();
+  }
+
+  /** Put the cursor on a match once its file shows. */
+  goTo(jump: Jump) {
+    this.jump = jump;
+    this.#emit();
+  }
+
+  /** The editor took the jump. */
+  jumped() {
+    this.jump = null;
+  }
+
   toggleTree() {
     this.treeVisible = !this.treeVisible;
     this.#emit();
@@ -195,6 +217,16 @@ export interface CodeWorkspaceSnapshot {
   active: string | null;
   expanded: ReadonlySet<string>;
   treeVisible: boolean;
+  sidebar: "files" | "search";
+  jump: Jump | null;
+}
+
+/** A place in a file: 1-based line, 0-based column, and how many characters to select. */
+export interface Jump {
+  path: string;
+  line: number;
+  column: number;
+  length: number;
 }
 
 /**
@@ -208,5 +240,7 @@ export function useCodeWorkspace(ws: CodeWorkspace): CodeWorkspaceSnapshot {
     active: ws.active,
     expanded: ws.expanded,
     treeVisible: ws.treeVisible,
+    sidebar: ws.sidebar,
+    jump: ws.jump,
   };
 }
