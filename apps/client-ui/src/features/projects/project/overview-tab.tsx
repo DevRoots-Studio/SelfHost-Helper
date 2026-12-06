@@ -1,10 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { Project, Service, ServiceStats } from "@selfhost/contracts";
+import type { HistoryRange, Project, Service, ServiceStats } from "@selfhost/contracts";
 import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { AreaChart, overTheLast } from "../../../components/charts/area-chart";
-import { Alert, Button, Panel, Skeleton } from "../../../components/ui";
+import { Alert, Button, Panel, SegmentedControl, Skeleton } from "../../../components/ui";
 import { ansiCss, hasAnsi, parseAnsi } from "../../../lib/ansi";
 import { daemon } from "../../../lib/broker/atoms";
 import { cn } from "../../../lib/cn";
@@ -15,7 +15,7 @@ import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
 import { useMe } from "../../workspace/use-me";
 import { openAppSettings } from "../app-settings/app-settings-state";
-import { logTailAtom, projectAtom, projectsAtom, statsAtom } from "../atoms";
+import { historyAtom, logTailAtom, projectAtom, projectsAtom, statsAtom } from "../atoms";
 import { DeploymentList } from "./deployment-list";
 import { TabPage } from "./project-layout";
 
@@ -145,10 +145,27 @@ function Usage({ connectionId, service }: { connectionId: string; service: Servi
   // can lag behind it by a few seconds.
   const live = service.status === "running";
   const idle = service.status === "starting" ? "Starting…" : "Not running";
-  const window = capitalize(overTheLast(stats.history.length * stats.intervalMs));
+  const [range, setRange] = useUsageRange(service.id);
+  const window =
+    range === "live"
+      ? capitalize(overTheLast(stats.history.length * stats.intervalMs))
+      : RANGE_TITLE[range];
   const crowded = live && memoryShare !== null && !!capLabel && memoryShare > 0.9;
   return (
     <section aria-label="Usage" className="flex flex-col gap-4">
+      <div className="flex justify-end">
+        <SegmentedControl<UsageRange>
+          aria-label="Time range"
+          value={range}
+          onValueChange={setRange}
+          options={[
+            { value: "live", label: "Live" },
+            { value: "24h", label: "24 hours" },
+            { value: "7d", label: "7 days" },
+            { value: "30d", label: "30 days" },
+          ]}
+        />
+      </div>
       <div className="grid gap-4 @xl:grid-cols-2">
         <MetricCard
           label="CPU"
@@ -164,8 +181,11 @@ function Usage({ connectionId, service }: { connectionId: string; service: Servi
         >
           <UsageChart
             stats={stats}
+            range={range}
+            connectionId={connectionId}
+            serviceId={service.id}
             label="CPU"
-            pick={(s) => s.cpu}
+            kind="cpu"
             format={formatCpu}
             minMax={10}
           />
@@ -188,8 +208,11 @@ function Usage({ connectionId, service }: { connectionId: string; service: Servi
         >
           <UsageChart
             stats={stats}
+            range={range}
+            connectionId={connectionId}
+            serviceId={service.id}
             label="Memory"
-            pick={(s) => s.memory}
+            kind="memory"
             format={(v) => formatBytes(v)}
             minMax={64 * 1024 * 1024}
             bytes
@@ -341,23 +364,114 @@ function Uptime({ since }: { since: number }) {
   return <Measure text={formatDuration(now - since)} />;
 }
 
-function UsageChart({
-  stats,
-  label,
-  pick,
-  format,
-  minMax,
-  bytes,
-}: {
+type UsageRange = "live" | HistoryRange;
+
+const RANGE_TITLE: Record<HistoryRange, string> = {
+  "1h": "Last hour",
+  "24h": "Last 24 hours",
+  "7d": "Last 7 days",
+  "30d": "Last 30 days",
+};
+
+/** The range picked for an app, kept while switching tabs. */
+const ranges = new Map<string, UsageRange>();
+function useUsageRange(serviceId: string) {
+  const [range, setRange] = useState<UsageRange>(() => ranges.get(serviceId) ?? "live");
+  return [
+    range,
+    (next: UsageRange) => {
+      ranges.set(serviceId, next);
+      setRange(next);
+    },
+  ] as const;
+}
+
+const dayTime = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const dateTime = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+});
+
+interface ChartProps {
   stats: ServiceStats;
+  range: UsageRange;
+  connectionId: string;
+  serviceId: string;
   label: string;
-  pick(sample: { cpu: number; memory: number }): number | null;
+  kind: "cpu" | "memory";
   format(value: number): string;
   minMax: number;
   bytes?: boolean;
-}) {
-  const points = stats.history.map((s) => ({ t: s.t, value: pick(s) ?? 0 }));
-  return <AreaChart points={points} label={label} format={format} minMax={minMax} bytes={bytes} />;
+}
+
+/** Live samples, or the recorded history of a range (ADR-0050). */
+function UsageChart(props: ChartProps) {
+  const { stats, range, label, kind, format, minMax, bytes } = props;
+  if (range === "live") {
+    const points = stats.history.map((s) => ({ t: s.t, value: s[kind] }));
+    return (
+      <AreaChart points={points} label={label} format={format} minMax={minMax} bytes={bytes} />
+    );
+  }
+  return (
+    // The same chart, empty, while history loads: nothing below moves when it arrives.
+    <Suspense
+      fallback={
+        <AreaChart
+          points={[]}
+          label={label}
+          format={format}
+          minMax={minMax}
+          bytes={bytes}
+          summary="Loading…"
+        />
+      }
+    >
+      <HistoryChart {...props} range={range} />
+    </Suspense>
+  );
+}
+
+function HistoryChart({
+  connectionId,
+  serviceId,
+  range,
+  label,
+  kind,
+  format,
+  minMax,
+  bytes,
+}: ChartProps & { range: HistoryRange }) {
+  const history = useRemote(historyAtom(`${connectionId}:${serviceId}:${range}`));
+  const points = history.points.map((p) => ({ t: p.t, value: kind === "cpu" ? p.cpu : p.memory }));
+  const peaks = history.points.map((p) => (kind === "cpu" ? p.cpuMax : p.memoryMax));
+  const average = points.reduce((n, p) => n + p.value, 0) / (points.length || 1);
+  const summary =
+    points.length === 0
+      ? "Nothing recorded yet. It's kept while the app runs."
+      : `Average ${format(average)} · Peak ${format(Math.max(...peaks))}`;
+  return (
+    <AreaChart
+      points={points}
+      label={label}
+      format={format}
+      minMax={minMax}
+      bytes={bytes}
+      summary={summary}
+      period={RANGE_TITLE[range].replace(/^Last/, "over the last").toLowerCase()}
+      timeFormat={history.resolution === "hour" ? dateTime : dayTime}
+      waiting={
+        history.resolution === "hour"
+          ? "The line starts once there's a second hour."
+          : "The line starts once there's a second minute."
+      }
+    />
+  );
 }
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

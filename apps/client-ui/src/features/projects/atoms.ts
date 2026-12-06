@@ -1,6 +1,7 @@
 import type {
   Deployment,
   DeploymentState,
+  HistoryRange,
   LogLine,
   Project,
   TerminalLine,
@@ -200,6 +201,15 @@ export const terminalAtom = Atom.family((key: `${string}:${string}`) => {
     void poll();
     return state;
   }).pipe(Atom.withLabel(`terminal:${key}`));
+});
+
+/** A service's recorded CPU and memory over a range (ADR-0050), refreshed every minute. */
+export const historyAtom = Atom.family((key: `${string}:${string}:${HistoryRange}`) => {
+  const [connectionId, serviceId, range] = key.split(":") as [string, string, HistoryRange];
+  return remote(async () => (await daemon(connectionId)).stats.history({ id: serviceId, range }), {
+    label: `history:${key}`,
+    refreshMs: () => 60_000,
+  });
 });
 
 /** CPU and memory of a service's process tree, refreshed at the engine's sampling interval. */

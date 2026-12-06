@@ -54,6 +54,10 @@ export function AreaChart({
   format,
   minMax = 1,
   bytes = false,
+  summary: given,
+  period,
+  timeFormat = time,
+  waiting = "Collecting data…",
 }: {
   points: readonly Point[];
   label: string;
@@ -62,6 +66,14 @@ export function AreaChart({
   minMax?: number;
   /** Round the axis top in binary units. */
   bytes?: boolean;
+  /** Replaces the live "Now · Peak · Average" line (e.g. for recorded history). */
+  summary?: string | null;
+  /** "over the last 7 days", for the chart's name; by default from the points' span. */
+  period?: string;
+  /** How a point's time reads in the tooltip (dates, for history). */
+  timeFormat?: Intl.DateTimeFormat;
+  /** Shown over the chart until it has two points to draw a line between. */
+  waiting?: string;
 }) {
   const gradient = useId();
   const svg = useRef<SVGSVGElement>(null);
@@ -89,11 +101,13 @@ export function AreaChart({
   // D1: the chart's content in words, visible and as its name.
   const values = points.map((p) => p.value);
   const summary =
-    points.length > 1
-      ? `Now ${format(values.at(-1)!)} · Peak ${format(Math.max(...values))} · Average ${format(values.reduce((a, b) => a + b, 0) / values.length)}`
-      : null;
+    given !== undefined
+      ? given
+      : points.length > 1
+        ? `Now ${format(values.at(-1)!)} · Peak ${format(Math.max(...values))} · Average ${format(values.reduce((a, b) => a + b, 0) / values.length)}`
+        : null;
   const name = summary
-    ? `${label}, ${overTheLast(span)}. ${summary}. Use the arrow keys to read each point.`
+    ? `${label}, ${period ?? overTheLast(span)}. ${summary}. Use the arrow keys to read each point.`
     : `${label}. Collecting data.`;
 
   const onKeyDown = (event: KeyboardEvent<SVGSVGElement>) => {
@@ -210,18 +224,20 @@ export function AreaChart({
               style={{ left: `${Math.min(Math.max((x(hovered.t) / W) * 100, 12), 88)}%` }}
             >
               <span className="font-medium tabular-nums">{format(hovered.value)}</span>
-              <span className="text-muted-foreground tabular-nums">{time.format(hovered.t)}</span>
+              <span className="text-muted-foreground tabular-nums">
+                {timeFormat.format(hovered.t)}
+              </span>
             </div>
           </>
         )}
         {points.length < 2 && (
           <p className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">
-            Collecting data…
+            {waiting}
           </p>
         )}
       </div>
       <p role="status" className="sr-only">
-        {keyboard && hovered ? `${time.format(hovered.t)}, ${format(hovered.value)}` : ""}
+        {keyboard && hovered ? `${timeFormat.format(hovered.t)}, ${format(hovered.value)}` : ""}
       </p>
     </div>
   );
