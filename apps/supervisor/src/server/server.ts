@@ -73,6 +73,9 @@ export async function startSupervisorServer(
     socket.on("close", () => sockets.delete(socket));
     socket.on("error", () => socket.destroy());
     const lines = readline.createInterface({ input: socket });
+    // readline re-throws the socket's errors unless it has its own listener, which would crash
+    // the supervisor (and stop every app) when the engine hangs up mid-write.
+    lines.on("error", () => {});
     lines.on("line", (line) => {
       let msg: DaemonMessage;
       try {
