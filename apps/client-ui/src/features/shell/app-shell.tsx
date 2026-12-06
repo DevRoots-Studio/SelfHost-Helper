@@ -16,6 +16,7 @@ import { useMe } from "../workspace/use-me";
 import { SidebarApps } from "./sidebar-apps";
 import { sidebarOpenAtom, toggleSidebar } from "./sidebar-state";
 import { WorkspaceSwitcher } from "./workspace-switcher";
+import { FirstRunGuide } from "../onboarding/first-run-guide";
 
 /** Space the OS window controls take on the right (Windows/Linux overlay). */
 const controlsInset: CSSProperties = {
@@ -176,6 +177,7 @@ export function AppShell({
         <SettingsDialog connectionId={connectionId} />
         <AddAppDialog connectionId={connectionId} />
         <AppSettingsDialog connectionId={connectionId} />
+        <FirstRunGuide connectionId={connectionId} />
       </Suspense>
     </div>
   );

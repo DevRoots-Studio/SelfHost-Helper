@@ -374,6 +374,8 @@ async function openApp(name, extraEnv = {}) {
         // The engine the app starts gets these: never this user's real data, pipe or supervisor.
         SELFHOST_LOCAL_PIPE: pipe,
         SELFHOST_DATA_DIR: dataDir,
+        // The first-run guide's examples go here, not into the real home folder.
+        SELFHOST_EXAMPLES_HOME: tmp,
         SELFHOST_SUPERVISOR_PIPE: supPipe,
         SELFHOST_NODE_MIRROR: "http://127.0.0.1:9",
         ELECTRON_ENABLE_LOGGING: "1",
@@ -657,6 +659,48 @@ try {
   const home = await app.waitFor("Run your first app", 20000);
   check("owner set up, home page shown", ok(home), home);
   await app.shot("02-home");
+
+  // 2b. The first-run guide: host an example (the real examples repo), see it live, learn the tabs.
+  const guide = await app.waitFor("Let's host your first app", 20000);
+  check("the first-run guide opens for the new owner", ok(guide), guide.slice(0, 200));
+  const stopGuide = await app.record("02b-first-run-guide");
+  await app.click("Let's go", "[role=dialog] button");
+  await app.waitFor("Pick an app to host", 10000);
+  await app.click("A web page", "[role=dialog] [role=radio]");
+  await app.shot("02b-guide-pick");
+  await app.click("Host it", "[role=dialog] button");
+  const seeIt = await app.waitFor(/See it/, 180000, () =>
+    app.evaluate(
+      `[...document.querySelectorAll("[role=dialog] button")].filter((b) => !b.disabled).map((b) => b.textContent).join("|")`,
+    ),
+  );
+  check("the example is cloned and starts", ok(seeIt), seeIt);
+  await app.click("See it", "[role=dialog] button");
+  const live = await app.waitFor("It's live", 10000);
+  check("the guide shows the app live", ok(live), live.slice(0, 200));
+  const exampleUrl = await app.evaluate(
+    `document.querySelector("[role=dialog] a[href^='http']")?.href ?? ""`,
+  );
+  const exampleBody = exampleUrl ? await httpGet(exampleUrl) : "no link";
+  check(
+    "the example answers at its address",
+    exampleBody.includes("It works"),
+    exampleBody.slice(0, 200),
+  );
+  await app.shot("02b-guide-live");
+  await app.click("Next", "[role=dialog] button");
+  await app.waitFor("Your way around", 10000);
+  await app.click("Take me to my app", "[role=dialog] button");
+  // It goes to the example's page, then closes.
+  await app.waitFor(/\/p\//, 15000, () => app.evaluate("location.pathname"));
+  const done = await app.waitFor("A web page", 15000, app.main);
+  check(
+    "the guide ends on the example's page",
+    ok(done) && !(await app.text()).includes("Your way around"),
+    done.slice(0, 200),
+  );
+  await sleep(1200);
+  await stopGuide();
 
   // 3. Add the sample app and launch it (recorded as 03-add-app.gif).
   const stopRecording = await app.record("03-add-app");
