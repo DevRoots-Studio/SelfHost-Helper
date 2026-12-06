@@ -11,6 +11,26 @@ describe("node detector", () => {
     expect(await detect({ "package.json": "{ nope" })).toBeNull();
   });
 
+  it("runs a chat bot in the background, with no port; one with a web framework keeps it", async () => {
+    const bot = await detect({
+      "package.json": pkg({
+        scripts: { start: "node bot.js" },
+        dependencies: { "discord.js": "14.0.0" },
+      }),
+      "bot.js": "",
+    });
+    expect(bot!.plan.ports).toEqual([]);
+    expect(bot!.plan.healthCheck).toBeUndefined();
+    expect(bot!.explanation.join(" ")).toMatch(/It's a bot/);
+    const withWeb = await detect({
+      "package.json": pkg({
+        scripts: { start: "node server.js" },
+        dependencies: { express: "5.0.0", telegraf: "4.0.0" },
+      }),
+    });
+    expect(withWeb!.plan.ports).toHaveLength(1);
+  });
+
   it("plans a Next.js app installed with pnpm", async () => {
     const detection = await detect({
       "package.json": pkg({
