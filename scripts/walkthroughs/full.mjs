@@ -691,6 +691,30 @@ try {
   check("editor opens a file", ok(editor), editor);
   await app.shot("06-code");
 
+  // Search in files (Ctrl+Shift+F): results by file, and a result opens the file at the match.
+  await app.key("F", "KeyF", 70, 2 /* Ctrl */ | 8 /* Shift */);
+  await sleep(400);
+  const searchFocused = await app.evaluate(
+    `document.activeElement?.getAttribute("aria-label") ?? ""`,
+  );
+  check("Ctrl+Shift+F opens search in files", searchFocused === "Search in files", searchFocused);
+  await app.typeText("listening");
+  const results = await app.waitFor(/1 result in 1 file/, 20000, app.main);
+  check(
+    "search finds the line in server.js",
+    ok(results) &&
+      (await app.evaluate(`document.querySelectorAll("aside mark").length`)) === 1 &&
+      results.includes("server.js"),
+    results,
+  );
+  await app.shot("06-code-search");
+  await app.click("", "aside button[aria-label^='server.js line']");
+  const selected = await app.waitFor("listening", 10000, () =>
+    app.evaluate(`(() => { const s = getSelection(); return s ? String(s) : ""; })()`),
+  );
+  check("a result opens the file with the match selected", ok(selected), selected);
+  await app.click("Files", "aside button");
+
   // 6. Stop, then start again.
   await app.click("Overview", "nav a");
   await sleep(500);
