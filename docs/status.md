@@ -187,7 +187,10 @@ not only through the API or CLI.
 - **Native and Docker drivers** (ADR-0012): each app can run on the computer or in a container.
   The Docker driver builds images from driver-agnostic plans, and handles statuses, log following
   and container stats. It works with Docker and with Podman's `docker` command. **CPU and memory limits** (ADR-0030) work in Docker only.
-- **Workbench** (ADR-0036): browse and edit files in the app folder, a console that runs commands
+- **Workbench** (ADR-0036): browse and edit files in the app folder, search them (Code tab →
+  Search, Ctrl/⌘+Shift+F: match case, whole word, regex, include and exclude globs; a result
+  opens the file at the match) with a managed ripgrep 15.2.0 checked against digests pinned in
+  the code, else the computer's `rg`, else a built-in search, a console that runs commands
   there (with colors), CPU and memory stats per process tree or container, and Cloudflare tunnels
   (quick or named).
 - **Git** (ADR-0042): status, diffs, stage, unstage and discard, commit (with the repository's
@@ -320,8 +323,8 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 7. **Metrics history** (12-observability): charts over time, not just the live numbers. Health
    checks and alerts. Notifications in the app and on external channels.
 8. **Backups and restore** (16): workspace config, app data, and a v0 importer.
-9. **Search in files** with managed ripgrep (16). **LSP** in the code editor (16): language
-   servers run on the engine's computer.
+9. **LSP** in the code editor (16): language servers run on the engine's computer. Search in
+   files is done.
 10. **Docker extras:** prune old images, build-time environment variables (build args), and a
     registry login.
 11. **Kubernetes driver** (ADR-0012, 08). The capability map already has `kubectl`.
