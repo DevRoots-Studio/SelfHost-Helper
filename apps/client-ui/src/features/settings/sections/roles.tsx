@@ -21,6 +21,7 @@ import {
   Input,
   SettingsRow,
   SettingsSection,
+  SwapLabel,
   Switch,
 } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
@@ -189,7 +190,10 @@ function RoleEditor({
             Cancel
           </Button>
           <Button disabled={!name.trim() || save.pending} onClick={() => void save.run()}>
-            {save.pending ? "Saving…" : role ? "Save" : "Create role"}
+            <SwapLabel
+              show={save.pending ? "Saving…" : role ? "Save" : "Create role"}
+              all={["Create role", "Save", "Saving…"]}
+            />
           </Button>
         </>
       }
@@ -256,7 +260,8 @@ function RoleEditor({
         onOpenChange={setConfirmDelete}
         title={`Delete ${role?.name ?? "role"}?`}
         description="Members keep their other roles. This can't be undone."
-        confirmLabel={remove.pending ? "Deleting…" : "Delete role"}
+        confirmLabel="Delete role"
+        pendingLabel="Deleting…"
         pending={remove.pending}
         error={remove.error}
         onConfirm={() => void remove.run()}

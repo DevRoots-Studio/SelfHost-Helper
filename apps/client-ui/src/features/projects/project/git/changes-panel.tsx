@@ -347,7 +347,9 @@ function CommitBox({
             placeholder={status.head ? "What did you change?" : "First commit"}
             className="min-h-16 w-full resize-y rounded-[var(--control-radius)] border border-input bg-background px-2.5 py-2 text-sm shadow-xs/5 outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/24 aria-invalid:border-destructive dark:bg-input/32"
           />
-          <p id="commit-missing" className="text-xs text-destructive-foreground empty:hidden">
+          {/* Its line is kept even when empty: the message appears as you press Commit, and
+              would otherwise push the button down under the pointer. */}
+          <p id="commit-missing" className="min-h-4 text-xs text-destructive-foreground">
             {missing}
           </p>
           <Button type="submit" disabled={commit.pending} className="w-full">

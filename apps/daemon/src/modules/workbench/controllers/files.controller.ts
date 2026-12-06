@@ -3,10 +3,22 @@ import { Implement, implement } from "@orpc/nest";
 import { contract } from "@selfhost/contracts";
 import { requireCaller } from "../../../gateway/context.js";
 import { AppFilesService } from "../files/app-files.service.js";
+import { SearchService } from "../search/search.service.js";
 
 @Controller()
 export class FilesController {
-  constructor(@Inject(AppFilesService) private readonly files: AppFilesService) {}
+  constructor(
+    @Inject(AppFilesService) private readonly files: AppFilesService,
+    @Inject(SearchService) private readonly searcher: SearchService,
+  ) {}
+
+  @Implement(contract.files.search)
+  search() {
+    return implement(contract.files.search).handler(({ context, input }) => {
+      const { id, ...options } = input;
+      return this.searcher.search(requireCaller(context), id, options);
+    });
+  }
 
   @Implement(contract.files.list)
   list() {

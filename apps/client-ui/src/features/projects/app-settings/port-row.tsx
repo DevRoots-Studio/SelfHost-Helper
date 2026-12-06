@@ -1,6 +1,6 @@
 import type { Service } from "@selfhost/contracts";
 import { useEffect, useRef, useState } from "react";
-import { Button, Input, SettingsRow } from "../../../components/ui";
+import { Button, Input, SettingsRow, SwapLabel } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
@@ -92,7 +92,10 @@ export function PortRow({
               disabled={save.pending}
               onClick={() => void submit()}
             >
-              {save.pending ? "Saving…" : "Save port"}
+              <SwapLabel
+                show={save.pending ? "Saving…" : "Save port"}
+                all={["Save port", "Saving…"]}
+              />
             </Button>
           )}
         </>

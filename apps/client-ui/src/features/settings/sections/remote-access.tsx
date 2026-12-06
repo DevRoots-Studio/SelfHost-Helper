@@ -9,6 +9,7 @@ import {
   Input,
   SettingsRow,
   SettingsSection,
+  SwapLabel,
   Switch,
 } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
@@ -122,7 +123,7 @@ function Body({ connectionId }: { connectionId: string }) {
             variant="outline"
             disabled={locked || !changed || !portValid || !host.trim() || save.pending}
           >
-            {save.pending ? "Saving…" : "Save"}
+            <SwapLabel show={save.pending ? "Saving…" : "Save"} all={["Save", "Saving…"]} />
           </Button>
         </form>
         {!portValid && (
@@ -198,7 +199,7 @@ function CopyButton({ value }: { value: string }) {
       }}
     >
       {copied ? <CheckIcon /> : <CopyIcon />}
-      {copied ? "Copied" : "Copy"}
+      <SwapLabel show={copied ? "Copied" : "Copy"} all={["Copy", "Copied"]} />
     </Button>
   );
 }

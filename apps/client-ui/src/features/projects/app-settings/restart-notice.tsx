@@ -1,6 +1,6 @@
 import type { Service } from "@selfhost/contracts";
 import type { ReactNode } from "react";
-import { Alert, Button } from "../../../components/ui";
+import { Alert, Button, SwapLabel } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useAction } from "../../../lib/state/use-action";
@@ -49,7 +49,10 @@ export function RestartNotice({
             disabled={restart.pending}
             onClick={() => void restart.run()}
           >
-            {restart.pending ? "Restarting…" : "Restart app"}
+            <SwapLabel
+              show={restart.pending ? "Restarting…" : "Restart app"}
+              all={["Restart app", "Restarting…"]}
+            />
           </Button>
         )}
       </div>

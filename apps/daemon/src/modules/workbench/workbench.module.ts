@@ -1,3 +1,4 @@
+import path from "node:path";
 import {
   type BeforeApplicationShutdown,
   Inject,
@@ -29,6 +30,8 @@ import {
 } from "./controllers/index.js";
 import { AppFilesService } from "./files/app-files.service.js";
 import { MetricsHistory } from "./stats/metrics-history.js";
+import { installRipgrep } from "./search/ripgrep-install.js";
+import { SearchService } from "./search/search.service.js";
 import { StatsService } from "./stats/stats.service.js";
 import { TerminalService } from "./terminal/terminal.service.js";
 import { Cloudflared } from "./tunnels/cloudflared.js";
@@ -106,6 +109,33 @@ class WorkbenchLifecycle
             }),
           }),
         }),
+    },
+    {
+      provide: SearchService,
+      inject: [AppContext, DAEMON_CONFIG],
+      useFactory: (ctx: AppContext, config: DaemonConfig) => {
+        const log = new Logger("Search");
+        return new SearchService({
+          ctx,
+          // The managed ripgrep (downloaded once), else the computer's own, else the built-in search.
+          ripgrep: async () => {
+            try {
+              return await installRipgrep({
+                dir: path.join(config.dataDir, "tools", "ripgrep"),
+                ...(process.env.SELFHOST_RIPGREP_MIRROR && {
+                  mirror: process.env.SELFHOST_RIPGREP_MIRROR,
+                }),
+                fetch: globalThis.fetch,
+                signal: AbortSignal.timeout(120_000),
+                log: (line) => log.log(line),
+              });
+            } catch (error) {
+              log.warn(`Couldn't get ripgrep: ${String(error)}`);
+              return findExecutable("rg") ?? null;
+            }
+          },
+        });
+      },
     },
     {
       provide: StatsService,

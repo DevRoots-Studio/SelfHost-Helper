@@ -159,7 +159,8 @@ not only through the API or CLI.
   the app needs (a managed runtime at a version, or none), its install, build and start commands,
   what it answers on (HTTP, another TCP server such as a game server, or nothing) and how long it
   may take to start (`plan.startTimeoutSeconds`). A found plan can be changed the same way, and
-  all of it stays editable in app settings → Commands.
+  all of it stays editable in app settings → Commands. `full.mjs` sets up a TCP game server this
+  way, launches it, reads its greeting and changes it in settings.
 - **Managed runtimes**, downloaded on demand: Node, Python through a managed uv, Go, Java
   (a Temurin JDK with Maven or Gradle), .NET (the SDK), Ruby (a pinned build), PHP (with Composer) and Rust (a rustup toolchain). Each Python app gets its own `.venv` in its folder
   (ADR-0037); Go apps are built into `.selfhost/bin` with modules cached in the engine's data
@@ -191,7 +192,10 @@ not only through the API or CLI.
   background (every 10 s, every 2 s while watched) and kept as minute rollups for 7 days and hour
   rollups for 90, with averages and peaks. The Overview switches between Live, 24 hours, 7 days
   and 30 days.
-- **Workbench** (ADR-0036): browse and edit files in the app folder, a console that runs commands
+- **Workbench** (ADR-0036): browse and edit files in the app folder, search them (Code tab →
+  Search, Ctrl/⌘+Shift+F: match case, whole word, regex, include and exclude globs; a result
+  opens the file at the match) with a managed ripgrep 15.2.0 checked against digests pinned in
+  the code, else the computer's `rg`, else a built-in search, a console that runs commands
   there (with colors), CPU and memory stats per process tree or container, and Cloudflare tunnels
   (quick or named).
 - **Git** (ADR-0042): status, diffs, stage, unstage and discard, commit (with the repository's
@@ -271,6 +275,12 @@ not only through the API or CLI.
   shutdown, so connected apps never block SIGTERM.
 - UI kit on Base UI. Atom state layer that only publishes on change. React Compiler. Theme engine
   (presets, custom themes, contrast, fonts). Searchable settings.
+- **No layout shift** (checked with Emil Kowalski's `fix-layout-shift` skill, measured in the
+  real app at 860 and 1440 px with 4× CPU throttling): slow data, the engine booting and the
+  tool check fill space that's already kept for them; buttons whose label changes
+  (`SwapLabel`, `ConfirmDialog`'s `pendingLabel`) and tabs that turn bold keep their width.
+  Switching App settings sections still moves the content when the section descriptions differ
+  in length; that follows the click.
 - **Motion** (ADR-0046):
   - Curves come from shared tokens.
   - Popups grow from their trigger; exits are quicker than entrances.
@@ -285,19 +295,7 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 
 ### In flight (start here)
 
-- **Layout-shift pass over the desktop UI**, with Emil Kowalski's `fix-layout-shift` skill
-  (`github.com/emilkowalski/skills`, `skills/fix-layout-shift`; install it into
-  `~/.claude/skills/`). Not started. **All its fixes go in one PR.** Measure the real Electron
-  app the way `scripts/walkthroughs/full.mjs` drives it (DevTools protocol), with 4× CPU
-  throttling at the window's narrowest width (860) and 1440. Cover every route in
-  `apps/client-ui/src/routes`, the Add app, App settings and Workspace settings dialogs, and
-  the after-click cases: buttons whose label changes (Save → Saving…), errors pushing buttons,
-  live numbers without `tabular-nums`, hover borders. Report each cause as Mis-tap, Jump or
-  Jitter with the fix's `file:line` and before/after.
-- **See the hand-written app forms in the real app** (ADR-0049, PR #103). They're covered by
-  unit tests and an engine end-to-end test, but nobody has used them in the running app yet:
-  add a folder nothing recognises, fill in "Tell us how to run it", launch it, then change it
-  in App settings → Commands. Add it to `full.mjs`.
+Nothing right now: the next items are below.
 
 ### Next up (small, finishes what's there)
 
@@ -324,8 +322,8 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 7. **Health checks and alerts** (12-observability), and notifications in the app and on external
    channels. Metrics history is done (ADR-0050).
 8. **Backups and restore** (16): workspace config, app data, and a v0 importer.
-9. **Search in files** with managed ripgrep (16). **LSP** in the code editor (16): language
-   servers run on the engine's computer.
+9. **LSP** in the code editor (16): language servers run on the engine's computer. Search in
+   files is done.
 10. **Docker extras:** prune old images, build-time environment variables (build args), and a
     registry login.
 11. **Kubernetes driver** (ADR-0012, 08). The capability map already has `kubectl`.

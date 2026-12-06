@@ -4,7 +4,14 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { AreaChart, overTheLast } from "../../../components/charts/area-chart";
-import { Alert, Button, Panel, SegmentedControl, Skeleton } from "../../../components/ui";
+import {
+  Alert,
+  Button,
+  Panel,
+  SegmentedControl,
+  Skeleton,
+  SwapLabel,
+} from "../../../components/ui";
 import { ansiCss, hasAnsi, parseAnsi } from "../../../lib/ansi";
 import { daemon } from "../../../lib/broker/atoms";
 import { cn } from "../../../lib/cn";
@@ -649,7 +656,10 @@ function Notes({
               Cancel
             </Button>
             <Button type="submit" size="sm" disabled={pending}>
-              {pending ? "Saving…" : "Save notes"}
+              <SwapLabel
+                show={pending ? "Saving…" : "Save notes"}
+                all={["Save notes", "Saving…"]}
+              />
             </Button>
           </div>
         </form>
