@@ -1850,6 +1850,7 @@ try {
     Activity: /owner|claimed|Ada/i,
     Tools: "What works here",
     "Remote access": "Only this computer",
+    Backups: "Passphrase",
     About: /version|Version/,
   };
   for (const [page, needle] of Object.entries(pages)) {
@@ -1862,6 +1863,49 @@ try {
       await app.shot("08-tools");
     }
   }
+  // Backups (ADR-0051): set a passphrase, back up, then restore: the engine restarts on it.
+  if (!process.env.SKIP_BACKUPS) {
+    await app.click("Backups", "nav[aria-label='Settings sections'] button");
+    await app.waitFor("Passphrase", 10000, app.dialog);
+    const typeInto = async (label, text) => {
+      const field = await app.evaluate(
+        `(() => { const l = [...document.querySelectorAll("[role=dialog] label")].find((l) => l.textContent.trim().startsWith(${JSON.stringify(label)})); const i = l?.querySelector("input"); if (!i) return "NO"; i.focus(); return "ok"; })()`,
+      );
+      if (field === "ok") await app.typeText(text);
+      return field;
+    };
+    console.log("passphrase:", await typeInto("Passphrase", "walkthrough passphrase"));
+    console.log("again:", await typeInto("Type it again", "walkthrough passphrase"));
+    await app.click("Save passphrase", "[role=dialog] button");
+    await app.waitFor("Change", 10000, app.dialog);
+    await app.click("Back up now", "[role=dialog] button");
+    const listed = await app.waitFor(/By hand/, 30000, app.dialog);
+    check("a backup is made and listed", ok(listed), listed);
+    await app.shot("09c-backups");
+    const pidBefore = enginePid();
+    await app.click("Restore", "[role=dialog] button");
+    await app.waitFor("The backup's passphrase", 10000, app.dialog);
+    await typeInto("The backup's passphrase", "walkthrough passphrase");
+    await app.click("Restore backup", "[role=dialog] button");
+    // The engine stops, the app starts it again and reloads on the restored workspace.
+    let pidAfter;
+    for (let i = 0; i < 120; i++) {
+      await sleep(500);
+      pidAfter = enginePid();
+      if (pidAfter && pidAfter !== pidBefore) break;
+    }
+    check(
+      "restoring restarts the engine",
+      !!pidAfter && pidAfter !== pidBefore,
+      `${pidBefore} → ${pidAfter}`,
+    );
+    const back = await app.waitFor("hello-app", 60000, app.text);
+    check("the app comes back on the restored workspace", ok(back), back.slice(0, 300));
+    await sleep(1500);
+    await app.click("Settings", "aside button");
+    await app.waitFor("Color scheme", 15000);
+  }
+
   // Appearance: switch the theme and see it applied.
   await app.click("Appearance", "nav[aria-label='Settings sections'] button");
   await sleep(300);
