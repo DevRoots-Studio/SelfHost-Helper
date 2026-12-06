@@ -1,7 +1,14 @@
 import type { CapabilityInfo, FeatureStatus, FixAction, Toolchain } from "@selfhost/contracts";
 import { ExternalLinkIcon, RotateCwIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { Alert, Badge, Button, SettingsRow, SettingsSection } from "../../../components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  SettingsRow,
+  SettingsSection,
+  SwapLabel,
+} from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
@@ -111,7 +118,10 @@ export function ToolsSettings({ connectionId }: { connectionId: string }) {
           disabled={check.pending}
         >
           <RotateCwIcon className={check.pending ? "animate-spin" : undefined} />
-          {check.pending ? "Checking…" : "Check again"}
+          <SwapLabel
+            show={check.pending ? "Checking…" : "Check again"}
+            all={["Check again", "Checking…"]}
+          />
         </Button>
       </div>
       {check.error && <Alert tone="error">{check.error}</Alert>}

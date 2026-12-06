@@ -727,7 +727,8 @@ function FileActionDialog({
             ? "The folder and everything in it are deleted from the disk. This can't be undone."
             : "The file is deleted from the disk. This can't be undone."
         }
-        confirmLabel={run.pending ? "Deleting…" : "Delete"}
+        confirmLabel="Delete"
+        pendingLabel="Deleting…"
         pending={run.pending}
         error={run.error}
         onConfirm={() => void run.run()}

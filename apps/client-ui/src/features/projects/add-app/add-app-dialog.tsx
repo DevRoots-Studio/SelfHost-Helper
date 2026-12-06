@@ -33,6 +33,7 @@ import {
   ModalClose,
   ModalTitle,
   SegmentedControl,
+  SwapLabel,
 } from "../../../components/ui";
 import { daemon, useConnection } from "../../../lib/broker/atoms";
 import { cn } from "../../../lib/cn";
@@ -328,7 +329,10 @@ function FolderStep({
           )}
           <span className="flex flex-col gap-1">
             <span className="text-sm font-medium">
-              {detect.pending ? "Looking at your folder…" : "Choose a folder"}
+              <SwapLabel
+                show={detect.pending ? "Looking at your folder…" : "Choose a folder"}
+                all={["Choose a folder", "Looking at your folder…"]}
+              />
             </span>
             <span className="text-xs text-muted-foreground">
               Node.js, Python, Go, Java, .NET, Ruby, PHP and Rust apps, and plain websites (HTML
@@ -448,7 +452,10 @@ function CloneSource({
         <div>
           <Button type="submit" disabled={!target || clone.pending}>
             {clone.pending ? <Loader2Icon className="animate-spin" /> : <GitBranchIcon />}
-            {clone.pending ? "Cloning…" : "Clone and look"}
+            <SwapLabel
+              show={clone.pending ? "Cloning…" : "Clone and look"}
+              all={["Clone and look", "Cloning…"]}
+            />
           </Button>
         </div>
         {clone.error && <Alert tone="error">{clone.error}</Alert>}
@@ -696,7 +703,10 @@ function PersonalizeStep({
                 disabled={!draft.name.trim() || missing.length > 0 || create.pending}
               >
                 {create.pending ? <Loader2Icon className="animate-spin" /> : <RocketIcon />}
-                {create.pending ? "Launching…" : "Launch"}
+                <SwapLabel
+                  show={create.pending ? "Launching…" : "Launch"}
+                  all={["Launch", "Launching…"]}
+                />
               </Button>
             </div>
           </>
@@ -804,7 +814,10 @@ function LaunchStep({
             See output
           </Button>
           <Button onClick={() => open()} disabled={!running && !failed && isDeploying(deployment)}>
-            {running ? "Open app" : failed ? "Open anyway" : "Working…"}
+            <SwapLabel
+              show={running ? "Open app" : failed ? "Open anyway" : "Working…"}
+              all={["Working…", "Open anyway", "Open app"]}
+            />
             <ArrowRightIcon />
           </Button>
         </>

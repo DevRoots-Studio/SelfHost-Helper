@@ -1,6 +1,13 @@
 import { Atom } from "effect/reactivity";
 import { useState, type FormEvent } from "react";
-import { Alert, Button, Input, SettingsRow, SettingsSection } from "../../../components/ui";
+import {
+  Alert,
+  Button,
+  Input,
+  SettingsRow,
+  SettingsSection,
+  SwapLabel,
+} from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { remote, useRemote } from "../../../lib/state/remote";
@@ -83,7 +90,7 @@ function Body({ connectionId }: { connectionId: string }) {
             />
           </label>
           <Button type="submit" variant="outline" disabled={!valid || !changed || save.pending}>
-            {save.pending ? "Saving…" : "Save"}
+            <SwapLabel show={save.pending ? "Saving…" : "Save"} all={["Save", "Saving…"]} />
           </Button>
         </form>
         {!valid && (
