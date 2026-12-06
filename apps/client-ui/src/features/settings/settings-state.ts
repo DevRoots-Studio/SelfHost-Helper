@@ -6,6 +6,7 @@ import {
   MonitorSmartphoneIcon,
   PaletteIcon,
   ScrollTextIcon,
+  ArchiveIcon,
   ShieldIcon,
   UsersIcon,
   WrenchIcon,
@@ -25,6 +26,7 @@ export type SettingsSectionId =
   | "tools"
   | "remote-access"
   | "logs"
+  | "backups"
   | "about";
 
 export interface SettingsSectionMeta {
@@ -104,6 +106,12 @@ export const SETTINGS_GROUPS: readonly {
         label: "Logs",
         description: "How long apps' logs are kept.",
         icon: ScrollTextIcon,
+      },
+      {
+        id: "backups",
+        label: "Backups",
+        description: "Save the workspace to a file, and restore it.",
+        icon: ArchiveIcon,
       },
     ],
   },
@@ -222,6 +230,24 @@ export const SETTINGS_SEARCH: readonly SearchEntry<SettingsSectionId>[] = [
       "storage",
       "limit",
     ],
+  },
+  {
+    id: "backup-passphrase",
+    title: "Backup passphrase",
+    section: "backups",
+    terms: ["password", "seal", "encrypt", "secret"],
+  },
+  {
+    id: "backup-schedule",
+    title: "Making backups",
+    section: "backups",
+    terms: ["backup", "daily", "schedule", "automatic", "keep", "snapshot", "save"],
+  },
+  {
+    id: "backup-list",
+    title: "Restore a backup",
+    section: "backups",
+    terms: ["restore", "recover", "download", "file", "move", "migrate", "disaster", "postgres"],
   },
   {
     id: "log-download",
