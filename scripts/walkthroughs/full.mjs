@@ -2,7 +2,7 @@
 // set up, add and run an app, console, code, stop/start, every settings page, quit and reopen,
 // the "Start the engine" button, and (when `docker` works here) running the app in Docker.
 // node scripts/walkthroughs/full.mjs <repo> <shots dir>
-// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 / SKIP_RUBY=1 / SKIP_PHP=1 / SKIP_RUST=1 / SKIP_MOTION=1 to skip those parts.
+// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 / SKIP_RUBY=1 / SKIP_PHP=1 / SKIP_RUST=1 / SKIP_CUSTOM=1 / SKIP_MOTION=1 to skip those parts.
 // Besides the screenshots it records GIFs of the flows (needs ImageMagick's `magick`).
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -254,6 +254,29 @@ fs.writeFileSync(
     "    return $response;",
     "});",
     "$app->run();",
+    "",
+  ].join("\n"),
+);
+
+// A "game server" nothing recognises: raw TCP on the port it's given as an argument, slow to
+// start, and it needs its EULA accepted first. Set up by hand in Add app (ADR-0049).
+const gameDir = path.join(tmp, "game-server");
+fs.mkdirSync(gameDir, { recursive: true });
+fs.writeFileSync(path.join(gameDir, "eula.txt"), "eula=false\n");
+fs.writeFileSync(
+  path.join(gameDir, "game.js"),
+  [
+    'const net = require("node:net");',
+    "const port = Number(process.argv[2]);",
+    'console.log("generating the world…");',
+    "setTimeout(() => {",
+    "  net",
+    "    .createServer((s) => {",
+    '      s.on("error", () => {});',
+    '      s.end("welcome to the world\\n");',
+    "    })",
+    '    .listen(port, "127.0.0.1", () => console.log("game server ready on " + port));',
+    "}, 1500);",
     "",
   ].join("\n"),
 );
@@ -1186,7 +1209,8 @@ try {
     await sleep(500);
     await app.shot("06g-git-clone");
     await app.click("Clone and look", "[role=dialog] button");
-    const cloned = await app.waitFor(/couldn't tell what this is|Here's what we found/, 120000);
+    // Hello-World is only a README: nothing is recognised, so Add app asks how to run it.
+    const cloned = await app.waitFor(/Tell us how to run it|Here's what we found/, 120000);
     check(
       "a repository is cloned from its address, then looked at",
       ok(cloned) && fs.existsSync(path.join(tmp, "Hello-World", "README")),
@@ -1602,6 +1626,130 @@ try {
     await sleep(500);
   }
 
+  // 6k. An app nothing recognises, set up by hand (ADR-0049), then changed in its settings.
+  if (!process.env.SKIP_CUSTOM) {
+    const stopCustom = await app.record("06k-custom-app");
+    /** Types into the input with this aria-label (React only sees the native setter). */
+    const setByLabel = (aria, value) =>
+      app.evaluate(
+        `(() => { const i = document.querySelector(${JSON.stringify(`[role=dialog] input[aria-label="${aria}"]`)}); if (!i) return "NO ${aria}"; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(i, ${JSON.stringify(value)}); i.dispatchEvent(new Event("input", { bubbles: true })); return "ok"; })()`,
+      );
+    /** The input inside the Field whose label reads exactly `text`. */
+    const setField = (text, value) =>
+      app.evaluate(
+        `(() => { const l = [...document.querySelectorAll("[role=dialog] label")].find((l) => l.textContent.trim() === ${JSON.stringify(text)}); const i = l && (l.querySelector("input") ?? document.getElementById(l.htmlFor)); if (!i) return "NO ${text}"; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(i, ${JSON.stringify(value)}); i.dispatchEvent(new Event("input", { bubbles: true })); return "ok"; })()`,
+      );
+    const choose = async (aria, option) => {
+      await app.click("", `[role=dialog] button[aria-label="${aria}"]`);
+      await sleep(400);
+      const r = await app.click(option, "[role=option]");
+      await sleep(400);
+      return r;
+    };
+    let opened = await app.click("New app");
+    if (opened !== "ok") {
+      await app.evaluate(
+        `(() => { const t = document.querySelector("aside [aria-label=Add]"); for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) t.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerType: "mouse" })); })()`,
+      );
+      await sleep(300);
+      opened = await app.click("New app", "[role=menuitem]");
+    }
+    await app.waitFor("Where's your app?");
+    await sleep(600);
+    await app.fillLabel("path", gameDir);
+    await sleep(600);
+    await app.click("Look", "button[type=submit]");
+    const form = await app.waitFor("Tell us how to run it", 20000);
+    check(
+      "nothing recognised: Add app asks how to run it",
+      ok(form) && form.includes("didn't recognise") && !form.includes("couldn't tell what kind"),
+      form,
+    );
+    console.log("needs:", await choose("Needs", "None"));
+    console.log("add install:", await app.click("Add a step", "[role=dialog] button"));
+    await sleep(300);
+    console.log(
+      "install:",
+      await setByLabel(
+        "Install step 1",
+        `node -e "require('fs').writeFileSync('eula.txt', 'eula=true')"`,
+      ),
+    );
+    console.log("start:", await setField("Start", "node game.js ${PORT}"));
+    console.log("answers:", await choose("Answers on", "Another kind of server"));
+    await sleep(300);
+    console.log("timeout:", await setField("Time to start", "120"));
+    await sleep(300);
+    await app.shot("06k-custom-form");
+    await app.click("Use these", "[role=dialog] button[type=submit]");
+    const named = await app.waitFor("Make it yours", 10000);
+    check("the hand-written commands are accepted", ok(named), await app.dialog());
+    await sleep(800);
+    await app.click("Launch", "button[type=submit]");
+    const customLaunched = await app.waitFor("It keeps running", 120000);
+    check("app set up by hand launches", ok(customLaunched), customLaunched);
+    await app.click("Open app");
+    const customOverview = await app.waitFor("Up for", 60000, app.main);
+    check("app set up by hand runs", ok(customOverview), customOverview);
+    const gamePort = Number(
+      /Port\s*(\d{4,5})/.exec(customOverview)?.[1] ?? appPort(customOverview),
+    );
+    const greeting = await new Promise((resolve) => {
+      const socket = net.connect(gamePort, "127.0.0.1");
+      let text = "";
+      socket.on("data", (d) => (text += String(d)));
+      socket.on("end", () => resolve(text));
+      socket.on("error", (e) => resolve(`error: ${e.message}`));
+      setTimeout(() => resolve(text || "timeout"), 5000);
+    });
+    check(
+      "it answers over TCP on its port",
+      greeting === "welcome to the world\n",
+      `${gamePort}: ${greeting}`,
+    );
+    check(
+      "its install step ran (EULA accepted)",
+      fs.readFileSync(path.join(gameDir, "eula.txt"), "utf8") === "eula=true",
+    );
+    await app.shot("06k-custom-overview");
+
+    // App settings → Commands: the same form, filled in; a change saves.
+    await app.click("", "button[aria-label='App settings']");
+    await app.waitFor("Name, color and icon.");
+    await app.click("Commands", "nav[aria-label='App settings sections'] button");
+    await sleep(800);
+    const fields = await app.evaluate(
+      `(() => { const field = (t) => { const l = [...document.querySelectorAll("[role=dialog] label")].find((l) => l.textContent.trim() === t); return (l && (l.querySelector("input") ?? document.getElementById(l.htmlFor)))?.value; }; return JSON.stringify({ start: field("Start"), timeout: field("Time to start"), answers: document.querySelector('[role=dialog] button[aria-label="Answers on"]')?.textContent, install: document.querySelector('[role=dialog] input[aria-label="Install step 1"]')?.value }); })()`,
+    );
+    const f = JSON.parse(fields);
+    check(
+      "settings show the hand-written commands",
+      f.start === "node game.js ${PORT}" &&
+        f.timeout === "120" &&
+        /TCP/.test(f.answers ?? "") &&
+        (f.install ?? "").includes("eula=true"),
+      fields,
+    );
+    console.log("timeout edit:", await setField("Time to start", "90"));
+    await sleep(300);
+    await app.click("Save commands", "[role=dialog] button");
+    const savedCmds = await app.waitFor(
+      "Restart the app to use the new commands",
+      10000,
+      app.dialog,
+    );
+    check("a change to them saves", ok(savedCmds), savedCmds);
+    await app.shot("06k-custom-settings");
+    await app.closeDialog();
+    await sleep(500);
+    await stopCustom();
+    await app.click("Stop", "header button, main button");
+    check("app set up by hand stops", ok(await app.waitFor(/Stopped/, 30000, app.text)));
+    await app.click("hello-app", "aside a");
+    await app.waitFor("hello-app", 10000, app.main);
+    await app.waitFor("Up for", 30000, app.main);
+  }
+
   // 7. Every settings page.
   await app.click("Settings", "aside button");
   await app.waitFor("Color scheme");
@@ -1631,7 +1779,12 @@ try {
   await app.click("Appearance", "nav[aria-label='Settings sections'] button");
   await sleep(300);
   const before = await app.evaluate(`getComputedStyle(document.body).backgroundColor`);
-  const dark = await app.click("Dark", "[role=dialog] button, [role=dialog] [role=radio]");
+  // The app follows the OS scheme until one is picked: switch to the one not showing.
+  const wasDark = await app.evaluate(`document.documentElement.classList.contains("dark")`);
+  const dark = await app.click(
+    wasDark ? "Light" : "Dark",
+    "[role=dialog] button, [role=dialog] [role=radio]",
+  );
   await sleep(600);
   const after = await app.evaluate(`getComputedStyle(document.body).backgroundColor`);
   check(
@@ -1640,7 +1793,7 @@ try {
     `${dark} ${before} → ${after}`,
   );
   await app.shot("09-appearance-dark");
-  await app.click("Light", "[role=dialog] button, [role=dialog] [role=radio]");
+  await app.click("System", "[role=dialog] button, [role=dialog] [role=radio]");
   await app.closeDialog();
 
   // 8. Docker (real `docker` here, which may be Podman).
