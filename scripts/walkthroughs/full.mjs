@@ -2,12 +2,13 @@
 // set up, add and run an app, console, code, stop/start, every settings page, quit and reopen,
 // the "Start the engine" button, and (when `docker` works here) running the app in Docker.
 // node scripts/walkthroughs/full.mjs <repo> <shots dir>
-// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 / SKIP_RUBY=1 / SKIP_PHP=1 / SKIP_RUST=1 / SKIP_CUSTOM=1 / SKIP_MOTION=1 to skip those parts.
+// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 / SKIP_RUBY=1 / SKIP_PHP=1 / SKIP_RUST=1 / SKIP_CUSTOM=1 / SKIP_HISTORY=1 / SKIP_BACKUPS=1 / SKIP_DOMAINS=1 / SKIP_MOTION=1 to skip those parts.
 // Besides the screenshots it records GIFs of the flows (needs ImageMagick's `magick`).
 import { spawn, spawnSync } from "node:child_process";
 import http from "node:http";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import https from "node:https";
 import net from "node:net";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -724,7 +725,12 @@ try {
 
   // 5. Code: the file tree and the editor.
   await app.click("Code", "nav a");
-  const code = await app.waitFor("server.js", 15000, app.main);
+  // A window nobody can see (an idle or locked screen) gets no frames, and a tab switch waits for
+  // one to show; screenshots make frames, as a visible window would.
+  const code = await app.waitFor("server.js", 15000, async () => {
+    await app.shot("frame");
+    return app.main();
+  });
   check("code tab lists the app files", ok(code) && code.includes("notes.txt"), code);
   await app.click("notes.txt", "[role=treeitem]");
   const editor = await app.waitFor(/second line/, 15000, () =>
@@ -756,6 +762,62 @@ try {
   );
   check("a result opens the file with the match selected", ok(selected), selected);
   await app.click("Files", "aside button");
+
+  // 5b. A domain with HTTPS (ADR-0025): ports above 1024 (no privileges needed), then
+  // hello.localhost, which Caddy certifies with its own CA; the app answers through it.
+  if (!process.env.SKIP_DOMAINS) {
+    const httpsPort = 18443 + (process.pid % 500);
+    await app.click("Settings", "aside button");
+    await app.waitFor("Color scheme");
+    await app.click("Domains", "nav[aria-label='Settings sections'] button");
+    await app.waitFor("HTTPS port", 10000, app.dialog);
+    await app.fillLabel("HTTP port", String(httpsPort + 1));
+    await app.fillLabel("HTTPS port", String(httpsPort));
+    await app.click("Save", "[role=dialog] button[type=submit]");
+    await sleep(800);
+    await app.closeDialog();
+    await app.click("Tunnel", "nav a");
+    await app.waitFor("Domains", 15000, app.main);
+    await app.evaluate(
+      `(() => { const i = document.querySelector('main input[aria-label="Domain"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(i, "hello.localhost"); i.dispatchEvent(new Event("input", { bubbles: true })); })()`,
+    );
+    await sleep(300);
+    await app.click("Add domain", "main button");
+    const domainShown = await app.waitFor("hello.localhost", 15000, app.main);
+    check("a domain is added to the app", ok(domainShown), domainShown);
+    let through = "";
+    for (let i = 0; i < 120 && !through.includes("hello from the full walkthrough"); i++) {
+      through = await new Promise((resolve) => {
+        const req = https.get(
+          {
+            host: "127.0.0.1",
+            port: httpsPort,
+            servername: "hello.localhost",
+            headers: { host: "hello.localhost" },
+            rejectUnauthorized: false,
+          },
+          (res) => {
+            let text = "";
+            res.on("data", (d) => (text += String(d)));
+            res.on("end", () => resolve(text));
+          },
+        );
+        req.on("error", (e) => resolve(`error: ${e.message}`));
+      });
+      if (!through.includes("hello from the full walkthrough")) await sleep(1000);
+    }
+    check(
+      "the app answers at its domain over HTTPS",
+      through.includes("hello from the full walkthrough"),
+      through,
+    );
+    await sleep(1500);
+    await app.shot("05d-domains");
+    await app.evaluate(
+      `document.querySelector('main button[aria-label="Remove hello.localhost"]')?.click()`,
+    );
+    await sleep(1000);
+  }
 
   // 6. Stop, then start again.
   await app.click("Overview", "nav a");

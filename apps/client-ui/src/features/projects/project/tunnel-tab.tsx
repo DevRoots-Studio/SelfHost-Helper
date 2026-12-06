@@ -32,6 +32,7 @@ import { useAction } from "../../../lib/state/use-action";
 import { useMe } from "../../workspace/use-me";
 import { projectAtom, projectsAtom, tunnelAtom } from "../atoms";
 import { TabPage } from "./project-layout";
+import { DomainsPanel } from "./domains-panel";
 
 type Mode = "quick" | "token";
 
@@ -48,7 +49,10 @@ export function TunnelTab({
   if (!service) return null;
   return (
     <TabPage>
-      <Tunnel connectionId={connectionId} service={service} />
+      <div className="flex flex-col gap-10">
+        <Tunnel connectionId={connectionId} service={service} />
+        <DomainsPanel connectionId={connectionId} service={service} />
+      </div>
     </TabPage>
   );
 }

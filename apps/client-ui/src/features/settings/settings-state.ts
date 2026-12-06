@@ -7,6 +7,7 @@ import {
   PaletteIcon,
   ScrollTextIcon,
   ArchiveIcon,
+  GlobeLockIcon,
   ShieldIcon,
   UsersIcon,
   WrenchIcon,
@@ -27,6 +28,7 @@ export type SettingsSectionId =
   | "remote-access"
   | "logs"
   | "backups"
+  | "domains"
   | "about";
 
 export interface SettingsSectionMeta {
@@ -112,6 +114,12 @@ export const SETTINGS_GROUPS: readonly {
         label: "Backups",
         description: "Save the workspace to a file, and restore it.",
         icon: ArchiveIcon,
+      },
+      {
+        id: "domains",
+        label: "Domains",
+        description: "Ports and certificates for apps' own domains.",
+        icon: GlobeLockIcon,
       },
     ],
   },
@@ -248,6 +256,23 @@ export const SETTINGS_SEARCH: readonly SearchEntry<SettingsSectionId>[] = [
     title: "Restore a backup",
     section: "backups",
     terms: ["restore", "recover", "download", "file", "move", "migrate", "disaster", "postgres"],
+  },
+  {
+    id: "domain-ports",
+    title: "Domains and HTTPS",
+    section: "domains",
+    terms: [
+      "domain",
+      "https",
+      "ssl",
+      "tls",
+      "certificate",
+      "caddy",
+      "port",
+      "80",
+      "443",
+      "lets encrypt",
+    ],
   },
   {
     id: "log-download",

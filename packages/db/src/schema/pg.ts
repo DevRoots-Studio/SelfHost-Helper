@@ -320,3 +320,20 @@ export const serviceMetrics = pgTable(
     index("service_metrics_sweep_idx").on(t.resolution, t.at),
   ],
 );
+
+/** See ./sqlite.ts. */
+export const domains = pgTable(
+  "domains",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    serviceId: text("service_id").notNull(),
+    /** Lower-case, without a port, e.g. "app.example.com". */
+    hostname: text("hostname").notNull(),
+    createdAt: ts("created_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("domains_hostname_idx").on(t.hostname),
+    index("domains_service_idx").on(t.serviceId),
+  ],
+);
