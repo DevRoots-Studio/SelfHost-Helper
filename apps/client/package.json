@@ -27,6 +27,7 @@
     "@selfhost/client-ui": "workspace:*",
     "@selfhost/config": "workspace:*",
     "@selfhost/daemon": "workspace:*",
+    "@types/node": "24.19.4",
     "concurrently": "10.0.7",
     "cross-env": "10.1.0",
     "electron": "45.5.0",

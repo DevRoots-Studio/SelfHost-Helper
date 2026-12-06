@@ -92,8 +92,11 @@ scripts drive the real app; on a machine without Docker they use a stand-in `doc
   [01-repository-layout](architecture/01-repository-layout.md).
 - **Library APIs:** check the current docs (Context7) before using a library API. Nothing
   deprecated: a deprecation warning counts as a bug.
-- **Dependencies:** pnpm enforces a minimum release age. Pick an older version rather than adding
-  an exclusion. Don't swap frameworks without discussing it first.
+- **Dependencies:** pnpm enforces a minimum release age (its default, one day). Pick an older
+  version rather than adding an exclusion. Pin exact versions. Every package declares its own
+  `@types/node` (the Node major in `.node-version`), so editors type-check files outside a
+  tsconfig, like `vite.config.ts`, the same as `tsc`. Don't swap frameworks without discussing it
+  first.
 - **Processes:** tests and scripts only stop processes they started themselves (by PID, never by
   name). Each uses its own pipes and data folders. Tests that start real processes set their own
   timeout; vitest's 5 s default is too short on a busy CI runner.
@@ -284,11 +287,6 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 
 ### In flight (start here)
 
-- **PR #101, `@types/node` everywhere:** every workspace package declares `@types/node`
-  `24.19.4` as an exact devDependency, so editors stop flagging Node globals in loose config
-  files. Open and behind `v1`: rebase it, rerun `pnpm install`, typecheck and tests, wait for
-  green CI on all three systems, merge. It also adds "pin exact versions" to the Dependencies
-  rule below.
 - **See the hand-written app forms in the real app** (ADR-0049, PR #103). They're covered by
   unit tests and an engine end-to-end test, but nobody has used them in the running app yet:
   add a folder nothing recognises, fill in "Tell us how to run it", launch it, then change it
