@@ -612,7 +612,7 @@ const httpGet = async (url) => {
   try {
     return await (await fetch(url)).text();
   } catch (e) {
-    return `ERROR ${e.message}`;
+    return `ERROR ${e.message}${e.cause ? ` (${e.cause.code ?? e.cause.message})` : ""}`;
   }
 };
 const appPort = (s) => Number(/127\.0\.0\.1:(\d+)|localhost:(\d+)/.exec(s)?.slice(1).find(Boolean));
@@ -681,7 +681,13 @@ try {
   const exampleUrl = await app.evaluate(
     `document.querySelector("[role=dialog] a[href^='http']")?.href ?? ""`,
   );
-  const exampleBody = exampleUrl ? await httpGet(exampleUrl) : "no link";
+  let exampleBody = exampleUrl ? await httpGet(exampleUrl) : "no link";
+  // Says how long after "It's live" it answered, if not at once: a person may click right away.
+  for (let i = 1; i <= 30 && exampleUrl && !exampleBody.includes("It works"); i++) {
+    console.log(`example not answering yet (try ${i}): ${exampleBody.slice(0, 200)}`);
+    await sleep(500);
+    exampleBody = await httpGet(exampleUrl);
+  }
   check(
     "the example answers at its address",
     exampleBody.includes("It works"),
