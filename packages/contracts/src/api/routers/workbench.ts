@@ -36,6 +36,34 @@ export const FileContentSchema = z.object({
 });
 export type FileContent = z.infer<typeof FileContentSchema>;
 
+/** One line that matched a search, with where on it the query was found. */
+export const SearchMatchSchema = z.object({
+  /** Relative to the app folder, with forward slashes. */
+  path: z.string(),
+  /** 1-based. */
+  line: z.number().int(),
+  /** The line's text, cut to a window around the match when it's very long. */
+  preview: z.string(),
+  /** [start, end) character offsets of each match in `preview`. */
+  ranges: z.array(z.tuple([z.number().int(), z.number().int()])),
+});
+export type SearchMatch = z.infer<typeof SearchMatchSchema>;
+
+export const SearchResultSchema = z.object({
+  matches: z.array(SearchMatchSchema),
+  /** More matched than `limit`: the list stops there. */
+  truncated: z.boolean(),
+  /** ripgrep when it's available, else a slower built-in search over the same files. */
+  engine: z.enum(["ripgrep", "builtin"]),
+});
+export type SearchResult = z.infer<typeof SearchResultSchema>;
+
+/** Comma-separated globs, e.g. "src/**, *.ts" (no absolute paths or "..": they can't escape). */
+const GlobList = z
+  .string()
+  .max(500)
+  .refine((v) => !/(^|[,\s])(\/|[a-zA-Z]:)|\.\./.test(v), "Globs are relative to the app folder");
+
 const FileStat = z.object({
   path: z.string(),
   size: z.number().int(),
@@ -89,6 +117,26 @@ export const filesContract = {
     .route({ method: "DELETE", path: "/services/{id}/files" })
     .input(z.object({ id: Id, path: FilePathSchema }))
     .output(z.object({ path: z.string() })),
+  /**
+   * Search the app folder's text files (16-v0-feature-parity "Search"). Ignores what Git ignores,
+   * `.git` itself, binary files and files over 2 MB. Plain text unless `regex`.
+   */
+  search: base
+    .meta(read)
+    .route({ method: "POST", path: "/services/{id}/files/search" })
+    .input(
+      z.object({
+        id: Id,
+        query: z.string().min(1).max(500),
+        regex: z.boolean().default(false),
+        caseSensitive: z.boolean().default(false),
+        wholeWord: z.boolean().default(false),
+        include: GlobList.default(""),
+        exclude: GlobList.default(""),
+        limit: z.number().int().min(1).max(5000).default(2000),
+      }),
+    )
+    .output(SearchResultSchema),
 };
 
 // ---- terminal ------------------------------------------------------------------------------
