@@ -139,6 +139,15 @@ describe("workbench: files, console, tunnels (end to end)", () => {
     expect(stats).toMatchObject({ running: false, cpu: null, memory: null, processes: 0 });
     expect(stats.host.cores).toBeGreaterThan(0);
     expect(stats.history.length).toBeGreaterThan(0);
+    // A stopped app has no recorded history yet; each range says its resolution.
+    expect(await as(developer).stats.history({ id: serviceId, range: "24h" })).toEqual({
+      range: "24h",
+      resolution: "minute",
+      points: [],
+    });
+    expect((await as(developer).stats.history({ id: serviceId, range: "30d" })).resolution).toBe(
+      "hour",
+    );
   });
 
   it("lists, reads, writes and manages files inside the app folder only", async () => {

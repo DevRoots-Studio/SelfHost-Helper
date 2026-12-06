@@ -59,6 +59,15 @@ describe.each(TEST_DIALECTS)("metrics queries (%s)", (_name, open) => {
     });
   });
 
+  it("replaces a period with put", async () => {
+    await store.run((db) => q.add(db, [row({ resolution: "hour", at: 0, samples: 60 })]));
+    await store.run((db) =>
+      q.put(db, [row({ resolution: "hour", at: 0, cpuAvg: 7, samples: 30 })]),
+    );
+    const [hour] = await store.run((db) => q.list(db, "ws", "s1", "hour", 0));
+    expect(hour).toMatchObject({ cpuAvg: 7, samples: 30 });
+  });
+
   it("reads a period for rollups, sweeps old rows and forgets a service", async () => {
     await store.run((db) =>
       q.add(db, [
@@ -73,7 +82,7 @@ describe.each(TEST_DIALECTS)("metrics queries (%s)", (_name, open) => {
     expect((await store.run((db) => q.between(db, "minute", 0, 1e12))).map((r) => r.at)).toEqual([
       60_000, 60_000,
     ]);
-    await store.run((db) => q.forget(db, "ws", "s1"));
+    await store.run((db) => q.forget(db, ["s1"]));
     expect(await store.run((db) => q.list(db, "ws", "s1", "hour", 0))).toHaveLength(0);
     expect(await store.run((db) => q.list(db, "ws", "s2", "minute", 0))).toHaveLength(1);
   });

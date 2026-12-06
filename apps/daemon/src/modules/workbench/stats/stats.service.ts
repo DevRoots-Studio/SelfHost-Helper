@@ -1,10 +1,11 @@
 import os from "node:os";
 import { Logger } from "@nestjs/common";
-import type { ServiceStats, StatsSample } from "@selfhost/contracts";
+import type { HistoryRange, ServiceHistory, ServiceStats, StatsSample } from "@selfhost/contracts";
 import type { ContainerSample } from "@selfhost/driver-docker";
 import type { ProcessState } from "@selfhost/supervisor-protocol";
 import type { Caller } from "../../../gateway/access.js";
 import type { AppContext } from "../app-context.js";
+import type { MetricsHistory } from "./metrics-history.js";
 import { processTree, readProcessTable, type ProcessTable } from "./process-table.js";
 
 const HISTORY = 150;
@@ -16,6 +17,8 @@ interface Track {
   /** Where the app runs: native apps are read from the process table, others from their driver. */
   driver: string;
   lastAsked: number;
+  /** Running, so its history is recorded even when nobody looks (ADR-0050). */
+  recording: boolean;
   history: StatsSample[];
   /** CPU time of each process in the tree at the previous sample. */
   previous: Map<number, number>;
@@ -36,6 +39,12 @@ export interface StatsOptions {
   readTable?: () => Promise<ProcessTable>;
   intervalMs?: number;
   now?: () => number;
+  /** Where running apps' samples are kept over time (ADR-0050). */
+  history?: MetricsHistory;
+  /** The apps to record: native ones the supervisor runs, and every Docker app. */
+  running?: () => Promise<{ id: string; workspaceId: string; driver: string }[]>;
+  /** How often apps are sampled for history when nobody is watching. */
+  recordMs?: number;
 }
 
 const live = (status: ContainerSample["status"] | undefined) =>
@@ -43,20 +52,27 @@ const live = (status: ContainerSample["status"] | undefined) =>
 
 /**
  * CPU and memory of each app (ADR-0030: accurate metrics everywhere): a native app's process tree
- * from the machine's process table, a Docker app's container from Docker. Samples on an interval,
- * but only while someone is looking at an app.
+ * from the machine's process table, a Docker app's container from Docker. Running apps are sampled
+ * every `recordMs` for their history; an app someone is looking at, every `intervalMs`.
  */
 export class StatsService {
   readonly #log = new Logger("Stats");
-  readonly #o: Required<Omit<StatsOptions, "ctx" | "processStates" | "containers">> & StatsOptions;
+  readonly #o: Required<
+    Omit<StatsOptions, "ctx" | "processStates" | "containers" | "history" | "running">
+  > &
+    StatsOptions;
   readonly #tracks = new Map<string, Track>();
   #timer: NodeJS.Timeout | undefined;
   #sampling = false;
+  #stopped = false;
+  /** When the recorded set was last refreshed from `running`. */
+  #listedAt = 0;
 
   constructor(options: StatsOptions) {
     this.#o = {
       readTable: () => readProcessTable(),
       intervalMs: process.platform === "win32" ? 3000 : 2000,
+      recordMs: 10_000,
       now: () => Date.now(),
       ...options,
     };
@@ -71,20 +87,12 @@ export class StatsService {
       track = undefined;
     }
     if (!track) {
-      track = {
-        workspaceId: service.workspaceId,
-        driver: service.driver,
-        lastAsked: 0,
-        history: [],
-        previous: new Map(),
-        previousAt: 0,
-        processes: 0,
-        measured: false,
-      };
-      this.#tracks.set(id, track);
+      track = this.#track(id, service.workspaceId, service.driver);
     }
+    const watchedBefore = this.#watched();
     track.lastAsked = this.#o.now();
-    this.#ensureTimer();
+    // Someone started watching: sample at the watching rate from now on, not after a slow tick.
+    if (!watchedBefore) this.#schedule(0);
     if (track.history.length === 0 && !track.container) await this.sample();
 
     const host = { cores: os.cpus().length, memory: os.totalmem(), freeMemory: os.freemem() };
@@ -121,14 +129,66 @@ export class StatsService {
     };
   }
 
-  /** One sample of every watched app. Public for tests. */
+  /** An app's recorded CPU and memory over a range (ADR-0050). */
+  async history(caller: Caller, id: string, range: HistoryRange): Promise<ServiceHistory> {
+    const service = await this.#o.ctx.service(caller, id);
+    if (!this.#o.history) return { range, resolution: "minute", points: [] };
+    return this.#o.history.read(service.workspaceId, id, range);
+  }
+
+  #track(id: string, workspaceId: string, driver: string): Track {
+    const track: Track = {
+      workspaceId,
+      driver,
+      lastAsked: 0,
+      recording: false,
+      history: [],
+      previous: new Map(),
+      previousAt: 0,
+      processes: 0,
+      measured: false,
+    };
+    this.#tracks.set(id, track);
+    return track;
+  }
+
+  #watched(): boolean {
+    const now = this.#o.now();
+    return [...this.#tracks.values()].some((t) => now - t.lastAsked <= IDLE_MS);
+  }
+
+  /** Start recording running apps' history (the engine calls this once it's up). */
+  start(): void {
+    if (this.#o.history) this.#schedule(0);
+  }
+
+  /** Which apps to record, refreshed every minute. */
+  async #refreshRecording(): Promise<void> {
+    if (!this.#o.running || this.#o.now() - this.#listedAt < 60_000) return;
+    this.#listedAt = this.#o.now();
+    try {
+      const running = await this.#o.running();
+      const ids = new Set(running.map((r) => r.id));
+      for (const r of running) {
+        const track = this.#tracks.get(r.id);
+        if (track && track.driver === r.driver) track.recording = true;
+        else this.#track(r.id, r.workspaceId, r.driver).recording = true;
+      }
+      for (const [id, track] of this.#tracks) if (!ids.has(id)) track.recording = false;
+    } catch (error) {
+      this.#log.warn(`Couldn't list running apps: ${String(error)}`);
+    }
+  }
+
+  /** One sample of every watched or recorded app. Public for tests. */
   async sample(): Promise<void> {
     if (this.#sampling) return;
     this.#sampling = true;
     try {
+      await this.#refreshRecording();
       const now = this.#o.now();
       for (const [id, track] of this.#tracks) {
-        if (now - track.lastAsked > IDLE_MS) this.#tracks.delete(id);
+        if (!track.recording && now - track.lastAsked > IDLE_MS) this.#tracks.delete(id);
       }
       if (this.#tracks.size === 0) return;
       const native = [...this.#tracks].filter(([, t]) => t.driver === "native");
@@ -171,7 +231,7 @@ export class StatsService {
         track.previousAt = at;
         track.processes = tree.length;
         track.measured = true;
-        push(track, { t: at, cpu, memory });
+        this.#push(id, track, { t: at, cpu, memory }, pid !== null && track.recording);
       }
     } catch (error) {
       this.#log.warn(`Couldn't read process stats: ${String(error)}`);
@@ -191,14 +251,15 @@ export class StatsService {
           if (!live(sample?.status)) {
             // A stopped app is truly idle: the chart goes on at zero, like for native apps.
             track.measured = true;
-            push(track, { t: at, cpu: 0, memory: 0 });
+            this.#push(id, track, { t: at, cpu: 0, memory: 0 }, false);
           } else if (sample?.cpuPercent !== undefined && sample.memoryBytes !== undefined) {
             track.measured = true;
-            push(track, {
-              t: at,
-              cpu: Math.round(sample.cpuPercent * 10) / 10,
-              memory: sample.memoryBytes,
-            });
+            this.#push(
+              id,
+              track,
+              { t: at, cpu: Math.round(sample.cpuPercent * 10) / 10, memory: sample.memoryBytes },
+              track.recording,
+            );
           } else {
             track.measured = false;
           }
@@ -211,27 +272,47 @@ export class StatsService {
     }
   }
 
-  #ensureTimer() {
-    if (this.#timer) return;
-    this.#timer = setInterval(() => {
-      void this.sample().then(() => {
-        if (this.#tracks.size === 0) this.shutdown();
-      });
-    }, this.#o.intervalMs);
+  #push(id: string, track: Track, sample: StatsSample, record: boolean) {
+    track.history.push(sample);
+    if (track.history.length > HISTORY) track.history.splice(0, track.history.length - HISTORY);
+    // Only a running app's samples are history: a stopped one leaves a gap, not zeros.
+    if (record) this.#o.history?.add(id, track.workspaceId, sample);
+  }
+
+  /**
+   * The next sample: at the watching rate while someone looks at an app, else at the recording
+   * rate while there's history to keep, else none until someone asks.
+   */
+  #schedule(delay?: number) {
+    if (this.#stopped) return;
+    clearTimeout(this.#timer);
+    const next = delay ?? (this.#watched() ? this.#o.intervalMs : this.#o.recordMs);
+    if (delay === undefined && !this.#watched() && !this.#o.history) {
+      this.#timer = undefined;
+      return;
+    }
+    this.#timer = setTimeout(() => {
+      void (async () => {
+        await this.sample();
+        await this.#o.history?.tick();
+      })()
+        .catch((error: unknown) => this.#log.warn(`Stats sampling failed: ${String(error)}`))
+        .finally(() => this.#schedule());
+    }, next);
     this.#timer.unref();
   }
 
+  /** Removed apps: stop tracking them and drop their history. */
   forget(ids: readonly string[]) {
     for (const id of ids) this.#tracks.delete(id);
+    void this.#o.history?.forget(ids);
   }
 
-  shutdown() {
-    clearInterval(this.#timer);
+  /** Stops sampling; the minutes under way are written (awaited by the engine's shutdown). */
+  async shutdown(): Promise<void> {
+    this.#stopped = true;
+    clearTimeout(this.#timer);
     this.#timer = undefined;
+    await this.#o.history?.flush();
   }
-}
-
-function push(track: Track, sample: StatsSample) {
-  track.history.push(sample);
-  if (track.history.length > HISTORY) track.history.splice(0, track.history.length - HISTORY);
 }

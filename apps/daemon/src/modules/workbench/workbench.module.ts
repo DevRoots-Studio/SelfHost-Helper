@@ -5,7 +5,7 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from "@nestjs/common";
-import { identityQueries, type Store } from "@selfhost/db";
+import { identityQueries, projectQueries, type Store } from "@selfhost/db";
 import { DockerDriver } from "@selfhost/driver-docker";
 import { EventBus } from "../../core/events/event-bus.js";
 import { DAEMON_CONFIG, type DaemonConfig } from "../../core/config.js";
@@ -27,6 +27,7 @@ import {
   TunnelsController,
 } from "./controllers/index.js";
 import { AppFilesService } from "./files/app-files.service.js";
+import { MetricsHistory } from "./stats/metrics-history.js";
 import { StatsService } from "./stats/stats.service.js";
 import { TerminalService } from "./terminal/terminal.service.js";
 import { Cloudflared } from "./tunnels/cloudflared.js";
@@ -50,17 +51,19 @@ class WorkbenchLifecycle implements OnApplicationBootstrap, OnApplicationShutdow
       this.tunnels.forget(ids);
       this.stats.forget(ids);
     });
+    // Running apps' CPU and memory are recorded from now on (ADR-0050).
+    this.stats.start();
     void (async () => {
       const ws = await this.store.run((db) => identityQueries(this.store.t).getWorkspace(db));
       if (ws) await this.tunnels.resume(ws.id);
     })().catch((error: unknown) => this.#log.error(`Couldn't resume tunnels: ${String(error)}`));
   }
 
-  onApplicationShutdown(): void {
+  async onApplicationShutdown(): Promise<void> {
     this.#unsubscribe?.();
     this.terminal.shutdown();
     this.tunnels.shutdown();
-    this.stats.shutdown();
+    await this.stats.shutdown();
   }
 }
 
@@ -98,21 +101,40 @@ class WorkbenchLifecycle implements OnApplicationBootstrap, OnApplicationShutdow
     },
     {
       provide: StatsService,
-      inject: [AppContext, SupervisorLink, DockerDriver],
-      useFactory: (ctx: AppContext, link: SupervisorLink, docker: DockerDriver) =>
-        new StatsService({
+      inject: [AppContext, SupervisorLink, DockerDriver, STORE],
+      useFactory: (ctx: AppContext, link: SupervisorLink, docker: DockerDriver, store: Store) => {
+        const processStates = async () => {
+          try {
+            const processes = await (await link.get()).list();
+            return new Map(processes.map((p) => [p.id, p]));
+          } catch {
+            return undefined;
+          }
+        };
+        return new StatsService({
           ctx,
           containers: (workspaceId) =>
             docker.sampleAll({ workspaceId, signal: AbortSignal.timeout(10_000) }),
-          processStates: async () => {
-            try {
-              const processes = await (await link.get()).list();
-              return new Map(processes.map((p) => [p.id, p]));
-            } catch {
-              return undefined;
-            }
+          processStates,
+          history: new MetricsHistory(store),
+          // Native apps the supervisor runs; every Docker app (its container sample says if it's up).
+          running: async () => {
+            const ws = await store.run((db) => identityQueries(store.t).getWorkspace(db));
+            if (!ws) return [];
+            const services = await store.run((db) =>
+              projectQueries(store.t).listServices(db, ws.id),
+            );
+            const states = await processStates();
+            return services
+              .filter((s) => {
+                if (s.driver !== "native") return true;
+                const state = states?.get(s.id)?.state;
+                return state === "running" || state === "starting";
+              })
+              .map((s) => ({ id: s.id, workspaceId: s.workspaceId, driver: s.driver }));
           },
-        }),
+        });
+      },
     },
     {
       provide: GitService,

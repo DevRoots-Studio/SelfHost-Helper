@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import type { Db, Tables } from "../core/store.js";
 
 export type MetricsResolution = "minute" | "hour";
@@ -47,6 +47,24 @@ export function metricsQueries(t: Tables) {
         });
     },
 
+    /** Store rollups, replacing any row of the same period (re-rolling an hour is idempotent). */
+    async put(db: Db, rows: readonly MetricsRow[]): Promise<void> {
+      if (rows.length === 0) return;
+      await db
+        .insert(m)
+        .values(rows.map((r) => ({ ...r, resolution: r.resolution as string })))
+        .onConflictDoUpdate({
+          target: [m.serviceId, m.resolution, m.at],
+          set: {
+            cpuAvg: sql`excluded.cpu_avg`,
+            cpuMax: sql`excluded.cpu_max`,
+            memoryAvg: sql`excluded.memory_avg`,
+            memoryMax: sql`excluded.memory_max`,
+            samples: sql`excluded.samples`,
+          },
+        });
+    },
+
     /** A service's rows of one resolution from `from` on, oldest first. */
     async list(
       db: Db,
@@ -89,9 +107,10 @@ export function metricsQueries(t: Tables) {
       await db.delete(m).where(and(eq(m.resolution, resolution), lt(m.at, before)));
     },
 
-    /** A removed service's history. */
-    async forget(db: Db, workspaceId: string, serviceId: string): Promise<void> {
-      await db.delete(m).where(and(eq(m.workspaceId, workspaceId), eq(m.serviceId, serviceId)));
+    /** Removed services' history (their ids are unique across workspaces). */
+    async forget(db: Db, serviceIds: readonly string[]): Promise<void> {
+      if (serviceIds.length === 0) return;
+      await db.delete(m).where(inArray(m.serviceId, [...serviceIds]));
     },
   };
 }
