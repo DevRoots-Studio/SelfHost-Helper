@@ -148,8 +148,22 @@ describe("workbench: files, console, tunnels (end to end)", () => {
     fs.writeFileSync(path.join(root, "src", "search-me.js"), "const needle = 1;\nneedle++;\n");
     const found = await as(developer).files.search({ id: serviceId, query: "needle" });
     expect(found.matches).toEqual([
-      { path: "src/search-me.js", line: 1, preview: "const needle = 1;", ranges: [[6, 12]] },
-      { path: "src/search-me.js", line: 2, preview: "needle++;", ranges: [[0, 6]] },
+      {
+        path: "src/search-me.js",
+        line: 1,
+        column: 6,
+        length: 6,
+        preview: "const needle = 1;",
+        ranges: [[6, 12]],
+      },
+      {
+        path: "src/search-me.js",
+        line: 2,
+        column: 0,
+        length: 6,
+        preview: "needle++;",
+        ranges: [[0, 6]],
+      },
     ]);
     expect(found.truncated).toBe(false);
     // Globs can't reach outside the folder, and a bad pattern says so.

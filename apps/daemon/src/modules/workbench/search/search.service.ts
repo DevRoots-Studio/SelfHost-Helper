@@ -65,6 +65,12 @@ export function window(
   };
 }
 
+/** Where the first match is on its line, for the editor to jump to. */
+const located = (ranges: [number, number][]) => ({
+  column: ranges[0]?.[0] ?? 0,
+  length: ranges[0] ? ranges[0][1] - ranges[0][0] : 0,
+});
+
 /** Byte offsets in a UTF-8 line (ripgrep's) as character offsets (JavaScript's). */
 export function charOffsets(text: string, byteRanges: [number, number][]): [number, number][] {
   const bytes = Buffer.from(text, "utf8");
@@ -203,6 +209,7 @@ export class SearchService {
             .split(path.sep)
             .join("/"),
           line: d.line_number,
+          ...located(ranges),
           ...window(text, ranges),
         });
         if (matches.length >= input.limit) {
@@ -290,7 +297,12 @@ export class SearchService {
             ranges.push([m.index, m.index + m[0].length]);
           }
           if (ranges.length === 0) continue;
-          matches.push({ path: rel, line: i + 1, ...window(text.replace(/\r$/, ""), ranges) });
+          matches.push({
+            path: rel,
+            line: i + 1,
+            ...located(ranges),
+            ...window(text.replace(/\r$/, ""), ranges),
+          });
           if (matches.length >= input.limit) {
             truncated = true;
             return;

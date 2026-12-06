@@ -42,6 +42,10 @@ export const SearchMatchSchema = z.object({
   path: z.string(),
   /** 1-based. */
   line: z.number().int(),
+  /** 0-based character offset of the first match on the full line (the preview may be cut). */
+  column: z.number().int(),
+  /** Its length, in characters. */
+  length: z.number().int(),
   /** The line's text, cut to a window around the match when it's very long. */
   preview: z.string(),
   /** [start, end) character offsets of each match in `preview`. */
