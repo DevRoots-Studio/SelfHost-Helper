@@ -36,6 +36,38 @@ export const FileContentSchema = z.object({
 });
 export type FileContent = z.infer<typeof FileContentSchema>;
 
+/** One line that matched a search, with where on it the query was found. */
+export const SearchMatchSchema = z.object({
+  /** Relative to the app folder, with forward slashes. */
+  path: z.string(),
+  /** 1-based. */
+  line: z.number().int(),
+  /** 0-based character offset of the first match on the full line (the preview may be cut). */
+  column: z.number().int(),
+  /** Its length, in characters. */
+  length: z.number().int(),
+  /** The line's text, cut to a window around the match when it's very long. */
+  preview: z.string(),
+  /** [start, end) character offsets of each match in `preview`. */
+  ranges: z.array(z.tuple([z.number().int(), z.number().int()])),
+});
+export type SearchMatch = z.infer<typeof SearchMatchSchema>;
+
+export const SearchResultSchema = z.object({
+  matches: z.array(SearchMatchSchema),
+  /** More matched than `limit`: the list stops there. */
+  truncated: z.boolean(),
+  /** ripgrep when it's available, else a slower built-in search over the same files. */
+  engine: z.enum(["ripgrep", "builtin"]),
+});
+export type SearchResult = z.infer<typeof SearchResultSchema>;
+
+/** Comma-separated globs, e.g. "src/**, *.ts" (no absolute paths or "..": they can't escape). */
+const GlobList = z
+  .string()
+  .max(500)
+  .refine((v) => !/(^|[,\s])(\/|[a-zA-Z]:)|\.\./.test(v), "Globs are relative to the app folder");
+
 const FileStat = z.object({
   path: z.string(),
   size: z.number().int(),
@@ -89,6 +121,26 @@ export const filesContract = {
     .route({ method: "DELETE", path: "/services/{id}/files" })
     .input(z.object({ id: Id, path: FilePathSchema }))
     .output(z.object({ path: z.string() })),
+  /**
+   * Search the app folder's text files (16-v0-feature-parity "Search"). Ignores what Git ignores,
+   * `.git` itself, binary files and files over 2 MB. Plain text unless `regex`.
+   */
+  search: base
+    .meta(read)
+    .route({ method: "POST", path: "/services/{id}/files/search" })
+    .input(
+      z.object({
+        id: Id,
+        query: z.string().min(1).max(500),
+        regex: z.boolean().default(false),
+        caseSensitive: z.boolean().default(false),
+        wholeWord: z.boolean().default(false),
+        include: GlobList.default(""),
+        exclude: GlobList.default(""),
+        limit: z.number().int().min(1).max(5000).default(2000),
+      }),
+    )
+    .output(SearchResultSchema),
 };
 
 // ---- terminal ------------------------------------------------------------------------------
@@ -247,11 +299,41 @@ export const ServiceStatsSchema = z.object({
 });
 export type ServiceStats = z.infer<typeof ServiceStatsSchema>;
 
+/** One period of an app's recorded history: average and peak (ADR-0050). */
+export const HistoryPointSchema = z.object({
+  /** Start of the period (epoch ms). */
+  t: z.number().int(),
+  /** Percent of one CPU core. */
+  cpu: z.number().min(0),
+  cpuMax: z.number().min(0),
+  memory: z.number().int().min(0),
+  memoryMax: z.number().int().min(0),
+});
+export type HistoryPoint = z.infer<typeof HistoryPointSchema>;
+
+export const HistoryRangeSchema = z.enum(["1h", "24h", "7d", "30d"]);
+export type HistoryRange = z.infer<typeof HistoryRangeSchema>;
+
+export const ServiceHistorySchema = z.object({
+  range: HistoryRangeSchema,
+  /** Each point covers a minute (1h, 24h) or an hour (7d, 30d). */
+  resolution: z.enum(["minute", "hour"]),
+  /** Oldest first. Periods while the app wasn't running have no point. */
+  points: z.array(HistoryPointSchema),
+});
+export type ServiceHistory = z.infer<typeof ServiceHistorySchema>;
+
 export const statsContract = {
-  /** CPU and memory of the app's process tree. Sampling runs only while someone asks. */
+  /** CPU and memory of the app's process tree now, and the last minutes (live samples). */
   get: base
     .meta({ access: { kind: "permission", permissions: ["METRICS_VIEW"], scope: "project" } })
     .route({ method: "GET", path: "/services/{id}/stats" })
     .input(z.object({ id: Id }))
     .output(ServiceStatsSchema),
+  /** CPU and memory over time, recorded while the app runs (ADR-0050). */
+  history: base
+    .meta({ access: { kind: "permission", permissions: ["METRICS_VIEW"], scope: "project" } })
+    .route({ method: "GET", path: "/services/{id}/stats/history" })
+    .input(z.object({ id: Id, range: HistoryRangeSchema }))
+    .output(ServiceHistorySchema),
 };

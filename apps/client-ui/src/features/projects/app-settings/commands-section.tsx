@@ -1,6 +1,6 @@
 import type { Plan, Service } from "@selfhost/contracts";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, SettingsSection } from "../../../components/ui";
+import { Alert, Button, SettingsSection, SwapLabel } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useAction } from "../../../lib/state/use-action";
@@ -161,7 +161,10 @@ export function CommandsSection({
         {editable && (
           <div className="flex justify-end">
             <Button size="sm" onClick={() => void submit()} disabled={save.pending}>
-              {save.pending ? "Saving…" : "Save commands"}
+              <SwapLabel
+                show={save.pending ? "Saving…" : "Save commands"}
+                all={["Save commands", "Saving…"]}
+              />
             </Button>
           </div>
         )}

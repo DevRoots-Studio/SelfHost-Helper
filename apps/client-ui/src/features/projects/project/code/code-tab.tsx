@@ -46,6 +46,7 @@ import { packageNames } from "./completions";
 import { editorExtensions } from "./editor-setup";
 import { FileTree, type TreeAction } from "./file-tree";
 import { QuickOpen, forgetFileIndex } from "./quick-open";
+import { SearchPanel } from "./search-panel";
 
 const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 const nameOf = (path: string) => path.split("/").pop() ?? path;
@@ -54,6 +55,7 @@ const MOD = isMac() ? "⌘" : "Ctrl";
 /** Editor shortcuts, shown when no file is open (and in Settings → Shortcuts). */
 export const EDITOR_SHORTCUTS: readonly { keys: string[]; label: string }[] = [
   { keys: [MOD, "P"], label: "Go to file" },
+  { keys: [MOD, "Shift", "F"], label: "Search in files" },
   { keys: [MOD, "S"], label: "Save" },
   { keys: [MOD, "K", "S"], label: "Save all" },
   { keys: [MOD, "W"], label: "Close tab" },
@@ -88,6 +90,14 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
   const canWrite = can("FILES_WRITE");
   const [action, setAction] = useState<TreeAction | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const openSearch = () => {
+    ws.showSidebar("search");
+    requestAnimationFrame(() => {
+      searchInput.current?.focus();
+      searchInput.current?.select();
+    });
+  };
   const workbench = useRef<HTMLDivElement>(null);
   const narrow = () => (workbench.current?.clientWidth ?? Infinity) < 640;
   const [packages, setPackages] = useState<string[]>([]);
@@ -214,9 +224,9 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
   };
 
   // VS Code-style shortcuts while the Code tab is open (capture phase, before the app's own).
-  const handlers = useRef({ load, save, close, setQuickOpen, setAction, canWrite });
+  const handlers = useRef({ load, save, close, setQuickOpen, setAction, canWrite, openSearch });
   useLayoutEffect(() => {
-    handlers.current = { load, save, close, setQuickOpen, setAction, canWrite };
+    handlers.current = { load, save, close, setQuickOpen, setAction, canWrite, openSearch };
   });
   useEffect(() => {
     let chord = false;
@@ -259,6 +269,9 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
         } else if (key === "p" && !event.shiftKey) {
           stop();
           h.setQuickOpen(true);
+        } else if (key === "f" && event.shiftKey) {
+          stop();
+          h.openSearch();
         } else if (key === "b" && !event.shiftKey) {
           stop();
           ws.toggleTree();
@@ -289,10 +302,20 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
           }}
         >
           <div className="flex h-9 shrink-0 items-center justify-between ps-4 pe-1.5">
-            <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-              Files
-            </span>
-            <div className="flex items-center">
+            <div className="flex items-center gap-3" role="group" aria-label="Sidebar">
+              {(["files", "search"] as const).map((view) => (
+                <button
+                  key={view}
+                  type="button"
+                  aria-pressed={snapshot.sidebar === view}
+                  onClick={() => (view === "search" ? openSearch() : ws.showSidebar("files"))}
+                  className="rounded text-[11px] font-semibold tracking-wider text-muted-foreground uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:text-foreground"
+                >
+                  {view === "files" ? "Files" : "Search"}
+                </button>
+              ))}
+            </div>
+            <div className={cn("flex items-center", snapshot.sidebar !== "files" && "invisible")}>
               <Tooltip content={`Go to file (${MOD}+P)`}>
                 <Button
                   variant="ghost-muted"
@@ -352,21 +375,35 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
               </Tooltip>
             </div>
           </div>
-          <div className="min-h-0 flex-1 overflow-auto">
-            <FileTree
+          {snapshot.sidebar === "search" ? (
+            <SearchPanel
               connectionId={connectionId}
               serviceId={serviceId}
-              snapshot={snapshot}
-              canWrite={canWrite}
-              onOpen={(path) => {
-                void load(path);
-                // Under 40rem the tree is a drawer over the editor (P1): opening a file closes it.
+              inputRef={searchInput}
+              onOpen={(jump) => {
+                ws.reveal(jump.path);
+                ws.goTo(jump);
+                void load(jump.path);
                 if (narrow()) ws.toggleTree();
               }}
-              onToggle={(path) => ws.toggle(path)}
-              onAction={setAction}
             />
-          </div>
+          ) : (
+            <div className="min-h-0 flex-1 overflow-auto">
+              <FileTree
+                connectionId={connectionId}
+                serviceId={serviceId}
+                snapshot={snapshot}
+                canWrite={canWrite}
+                onOpen={(path) => {
+                  void load(path);
+                  // Under 40rem the tree is a drawer over the editor (P1): opening a file closes it.
+                  if (narrow()) ws.toggleTree();
+                }}
+                onToggle={(path) => ws.toggle(path)}
+                onAction={setAction}
+              />
+            </div>
+          )}
         </aside>
       )}
       <EditorPane
@@ -434,7 +471,7 @@ function EditorPane({
   onOverwrite(path: string): void;
   onReload(path: string): void;
 }) {
-  const { files, active, treeVisible } = useCodeWorkspace(ws);
+  const { files, active, treeVisible, jump } = useCodeWorkspace(ws);
   const file = files.find((f) => f.path === active);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -484,6 +521,22 @@ function EditorPane({
     // Choosing a tab from the keyboard keeps focus in the tab strip (K2).
     if (!document.activeElement?.closest("[data-editor-tabs]")) v.focus();
   }, [ws, path, readOnly, loading, hasContent]);
+
+  // A search result: select the match and bring it to the middle, once its file shows.
+  useEffect(() => {
+    const v = view.current;
+    if (!v || !jump || jump.path !== path || !hasContent) return;
+    const doc = v.state.doc;
+    const line = doc.line(Math.min(Math.max(jump.line, 1), doc.lines));
+    const from = line.from + Math.min(jump.column, line.length);
+    const to = Math.min(from + jump.length, line.to);
+    v.dispatch({
+      selection: { anchor: from, head: to },
+      effects: EditorView.scrollIntoView(from, { y: "center" }),
+    });
+    v.focus();
+    ws.jumped();
+  }, [ws, jump, path, hasContent]);
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
@@ -727,7 +780,8 @@ function FileActionDialog({
             ? "The folder and everything in it are deleted from the disk. This can't be undone."
             : "The file is deleted from the disk. This can't be undone."
         }
-        confirmLabel={run.pending ? "Deleting…" : "Delete"}
+        confirmLabel="Delete"
+        pendingLabel="Deleting…"
         pending={run.pending}
         error={run.error}
         onConfirm={() => void run.run()}

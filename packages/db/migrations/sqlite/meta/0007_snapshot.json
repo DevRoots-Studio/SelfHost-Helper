@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2945a604-e133-4ea9-8028-eeccf77a938e",
+  "id": "774dc073-ed2e-4786-8244-9f9b383daeba",
   "prevId": "4bb51564-c4e0-4dd6-aa22-c403e516eb9c",
   "tables": {
     "audit_events": {
@@ -999,27 +999,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "webhook_id": {
-          "name": "webhook_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "webhook_secret": {
-          "name": "webhook_secret",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "webhook_last_at": {
-          "name": "webhook_last_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "updated_at": {
           "name": "updated_at",
           "type": "integer",
@@ -1035,17 +1014,101 @@
             "workspace_id"
           ],
           "isUnique": false
-        },
-        "service_automation_webhook_idx": {
-          "name": "service_automation_webhook_idx",
-          "columns": [
-            "webhook_id"
-          ],
-          "isUnique": true
         }
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "service_metrics": {
+      "name": "service_metrics",
+      "columns": {
+        "service_id": {
+          "name": "service_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "resolution": {
+          "name": "resolution",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "at": {
+          "name": "at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cpu_avg": {
+          "name": "cpu_avg",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cpu_max": {
+          "name": "cpu_max",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "memory_avg": {
+          "name": "memory_avg",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "memory_max": {
+          "name": "memory_max",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "samples": {
+          "name": "samples",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "service_metrics_sweep_idx": {
+          "name": "service_metrics_sweep_idx",
+          "columns": [
+            "resolution",
+            "at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "service_metrics_service_id_resolution_at_pk": {
+          "columns": [
+            "service_id",
+            "resolution",
+            "at"
+          ],
+          "name": "service_metrics_service_id_resolution_at_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

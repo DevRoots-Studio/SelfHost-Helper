@@ -1,5 +1,5 @@
 import type { Service, ServiceLimits, Toolchain } from "@selfhost/contracts";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Alert, ConfirmDialog, Select, SettingsRow } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
@@ -57,18 +57,42 @@ function withCurrent<V extends string>(
 
 const RUNNING: readonly Service["status"][] = ["running", "starting", "degraded", "stopping"];
 
-/** Where the app runs (this computer or Docker) and, in Docker, its CPU and memory caps. */
-export function RuntimeRows({
-  connectionId,
-  service,
-  editable,
-}: {
+interface RuntimeRowsProps {
   connectionId: string;
   service: Service;
   editable: boolean;
+}
+
+/**
+ * Where the app runs (this computer or Docker) and, in Docker, its CPU and memory caps. The rows
+ * show at their final size at once; only whether Docker works here waits for the engine's tool
+ * check, so the rows below never move when it answers.
+ */
+export function RuntimeRows(props: RuntimeRowsProps) {
+  return (
+    <Suspense fallback={<RuntimeRowsBody {...props} problem={null} checking />}>
+      <CheckedRuntimeRows {...props} />
+    </Suspense>
+  );
+}
+
+function CheckedRuntimeRows(props: RuntimeRowsProps) {
+  const toolchain = useRemote(toolchainAtom(props.connectionId));
+  return <RuntimeRowsBody {...props} problem={dockerProblem(toolchain)} checking={false} />;
+}
+
+function RuntimeRowsBody({
+  connectionId,
+  service,
+  editable,
+  problem,
+  checking,
+}: RuntimeRowsProps & {
+  /** Why Docker can't be used here, once known. */
+  problem: string | null;
+  /** The tool check hasn't answered yet: the choice waits for it. */
+  checking: boolean;
 }) {
-  const toolchain = useRemote(toolchainAtom(connectionId));
-  const problem = dockerProblem(toolchain);
   const [switchTo, setSwitchTo] = useState<Runtime | null>(null);
   const saved = useSavedNote();
   const save = useAction(
@@ -107,7 +131,7 @@ export function RuntimeRows({
           <Select<Runtime>
             aria-label="Runs on"
             value={runtime}
-            disabled={!editable || save.pending}
+            disabled={!editable || save.pending || checking}
             onValueChange={choose}
             options={[
               { value: "native", label: "This computer" },

@@ -121,7 +121,8 @@ export function AppShell({
             <HouseIcon />
             Home
           </Link>
-          <Suspense fallback={null}>
+          {/* Its row is kept while permissions load, so the apps below don't drop a row. */}
+          <Suspense fallback={<div aria-hidden="true" className="h-7" />}>
             <NewAppLink connectionId={connectionId} />
           </Suspense>
         </nav>

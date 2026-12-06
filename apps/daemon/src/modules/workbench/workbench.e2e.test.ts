@@ -44,6 +44,8 @@ describe("workbench: files, console, tunnels (end to end)", () => {
     process.env.SELFHOST_NODE_MIRROR = "http://127.0.0.1:9";
     // Tunnels fail to download cloudflared at once instead of reaching GitHub.
     process.env.SELFHOST_CLOUDFLARED_URL = "http://127.0.0.1:9";
+    // Search falls back to the computer's ripgrep or the built-in search instead of downloading.
+    process.env.SELFHOST_RIPGREP_MIRROR = "http://127.0.0.1:9";
     daemon = await startTestDaemon("pipe");
     const { setupCode } = await daemon.client().auth.setupStatus();
     owner = await daemon
@@ -78,6 +80,7 @@ describe("workbench: files, console, tunnels (end to end)", () => {
     await daemon.close();
     delete process.env.SELFHOST_NODE_MIRROR;
     delete process.env.SELFHOST_CLOUDFLARED_URL;
+    delete process.env.SELFHOST_RIPGREP_MIRROR;
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
@@ -139,6 +142,59 @@ describe("workbench: files, console, tunnels (end to end)", () => {
     expect(stats).toMatchObject({ running: false, cpu: null, memory: null, processes: 0 });
     expect(stats.host.cores).toBeGreaterThan(0);
     expect(stats.history.length).toBeGreaterThan(0);
+    // A stopped app has no recorded history yet; each range says its resolution.
+    expect(await as(developer).stats.history({ id: serviceId, range: "24h" })).toEqual({
+      range: "24h",
+      resolution: "minute",
+      points: [],
+    });
+    expect((await as(developer).stats.history({ id: serviceId, range: "30d" })).resolution).toBe(
+      "hour",
+    );
+  });
+
+  it("searches the app folder, for members who may read its files", async () => {
+    fs.writeFileSync(path.join(root, "src", "search-me.js"), "const needle = 1;\nneedle++;\n");
+    const found = await as(developer).files.search({ id: serviceId, query: "needle" });
+    expect(found.matches).toEqual([
+      {
+        path: "src/search-me.js",
+        line: 1,
+        column: 6,
+        length: 6,
+        preview: "const needle = 1;",
+        ranges: [[6, 12]],
+      },
+      {
+        path: "src/search-me.js",
+        line: 2,
+        column: 0,
+        length: 6,
+        preview: "needle++;",
+        ranges: [[0, 6]],
+      },
+    ]);
+    expect(found.truncated).toBe(false);
+    // Globs can't reach outside the folder, and a bad pattern says so.
+    expect(
+      await codeOf(as(developer).files.search({ id: serviceId, query: "x", include: "../*" })),
+    ).toBe("BAD_REQUEST");
+    expect(
+      await codeOf(as(developer).files.search({ id: serviceId, query: "(", regex: true })),
+    ).toBe("BAD_REQUEST");
+    // A viewer can't read files, so can't search them either.
+    const roles = await as(owner).roles.list();
+    const invite = await as(owner).invites.create({
+      roleIds: [roles.find((r) => r.name === "Viewer")!.id],
+      expiresInHours: 1,
+    });
+    const viewer = await daemon
+      .client()
+      .invites.redeem({ code: invite.code, displayName: "Viewer", device });
+    expect(await codeOf(as(viewer).files.search({ id: serviceId, query: "needle" }))).toBe(
+      "FORBIDDEN",
+    );
+    fs.rmSync(path.join(root, "src", "search-me.js"));
   });
 
   it("lists, reads, writes and manages files inside the app folder only", async () => {

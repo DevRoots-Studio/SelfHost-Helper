@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { BoxesIcon, ExternalLinkIcon, FolderIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, Empty, Input, PageHeader } from "../../../components/ui";
+import { cn } from "../../../lib/cn";
 import { count } from "../../../lib/count";
 import { relativeTime } from "../../../lib/relative-time";
 import { useRemote } from "../../../lib/state/remote";
@@ -187,9 +188,16 @@ function AppRow({
         <AppIcon project={project} className="size-5" />
         <span className="flex min-w-0 flex-col">
           <span className="truncate text-sm font-medium">{project.name}</span>
-          {live && (
-            <span className="truncate font-mono text-xs text-muted-foreground">
-              {service.url!.replace(/^https?:\/\//, "")}
+          {/* The address whenever the app has one (dimmer while it's stopped), not only while
+              it runs: the row keeps its height as the app starts and stops. */}
+          {service?.url && (
+            <span
+              className={cn(
+                "truncate font-mono text-xs text-muted-foreground",
+                !live && "text-muted-foreground/60",
+              )}
+            >
+              {service.url.replace(/^https?:\/\//, "")}
             </span>
           )}
         </span>

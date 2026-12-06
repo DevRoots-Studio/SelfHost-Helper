@@ -334,3 +334,30 @@ export const jobs = sqliteTable(
     index("jobs_key_idx").on(t.key),
   ],
 );
+
+/**
+ * An app's CPU and memory over time (12-observability "Metrics", ADR-0050): rollups of the live
+ * samples, one row per service, resolution and period. "minute" rows are kept 7 days, "hour" rows
+ * 90. CPU is in tenths of a percent of one core; memory in bytes.
+ */
+export const serviceMetrics = sqliteTable(
+  "service_metrics",
+  {
+    serviceId: text("service_id").notNull(),
+    workspaceId: text("workspace_id").notNull(),
+    /** minute | hour */
+    resolution: text("resolution").notNull(),
+    /** Start of the period (epoch ms). */
+    at: ts("at").notNull(),
+    cpuAvg: integer("cpu_avg").notNull(),
+    cpuMax: integer("cpu_max").notNull(),
+    memoryAvg: ts("memory_avg").notNull(),
+    memoryMax: ts("memory_max").notNull(),
+    /** Live samples it was made from (a period while the app was off has none). */
+    samples: integer("samples").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.serviceId, t.resolution, t.at] }),
+    index("service_metrics_sweep_idx").on(t.resolution, t.at),
+  ],
+);
