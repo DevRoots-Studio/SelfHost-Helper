@@ -20,6 +20,7 @@ export const BACKUP_TABLES = [
   "envVars",
   "tunnels",
   "serviceAutomation",
+  "domains",
 ] as const satisfies readonly (keyof Tables)[];
 
 export type BackupTable = (typeof BACKUP_TABLES)[number];

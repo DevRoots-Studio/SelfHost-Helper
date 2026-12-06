@@ -24,6 +24,7 @@ const empty = (): BackupRows =>
       "envVars",
       "tunnels",
       "serviceAutomation",
+      "domains",
     ].map((t) => [t, []]),
   ) as unknown as BackupRows;
 
