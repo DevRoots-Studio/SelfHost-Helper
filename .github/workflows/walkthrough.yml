@@ -1,0 +1,59 @@
+name: Walkthrough
+
+# The full walkthrough (scripts/walkthroughs/full.mjs) on every desktop system: the real app and
+# engine, the first-run guide with the real examples repo, every managed language (real
+# downloads), domains over HTTPS through Caddy, backups and restore. Too slow for every pull
+# request: it runs when the walkthrough itself changes, on release tags, and by hand.
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/walkthrough.yml
+      - scripts/walkthroughs/**
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: walkthrough-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  full:
+    name: Full walkthrough (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: Walkthrough (Linux, on a virtual screen)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/walkthroughs/full.mjs . "${{ runner.temp }}/shots"
+      - name: Walkthrough
+        if: runner.os != 'Linux'
+        run: node scripts/walkthroughs/full.mjs . "${{ runner.temp }}/shots"
+        env:
+          # Docker on these runners can't run Linux images; Linux covers the Docker driver.
+          SKIP_DOCKER: "1"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: walkthrough-${{ runner.os }}
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
