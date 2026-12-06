@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import type { Automation, Deployment, GitWatchMode, Schedule } from "@selfhost/contracts";
 import crypto from "node:crypto";
-import { ScheduleError, verifyWebhook, type WebhookVerdict } from "@selfhost/domain";
+import { ScheduleError } from "@selfhost/domain";
 import type { AutomationRow, ServiceRow } from "@selfhost/db";
 import type { Caller } from "../../gateway/access.js";
 import type { DeploymentRunner } from "../projects/runtime/deployment-runner.js";
@@ -10,6 +10,7 @@ import type { AutomationStore } from "./automation-store.js";
 import { WatchProblem, type GitRemote } from "./git-watch/git-remote.js";
 import type { GitWatcher } from "./git-watch/git-watcher.js";
 import type { Scheduler } from "./schedules/scheduler.js";
+import { verifyWebhook, type WebhookVerdict } from "./webhooks/verify.js";
 import type { SecretBox } from "../../core/secrets/secret-box.js";
 
 const actor = (caller: Caller) => ({ userId: caller.userId, deviceId: caller.deviceId });

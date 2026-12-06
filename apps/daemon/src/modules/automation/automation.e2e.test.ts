@@ -206,8 +206,12 @@ describe("automatic deployments (end to end)", { timeout: 120_000 }, () => {
       await new Promise((r) => setTimeout(r, 200));
     }
     expect(git(app, "rev-parse", "HEAD")).toBe(commit);
-    expect((await settled()).state).toBe("running");
+    // The pull lands before the deployment is recorded: wait for it, then for it to settle.
+    for (let i = 0; i < 150 && (await deployments()).length < before + 1; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+    }
     expect(await deployments()).toHaveLength(before + 1);
+    expect((await settled()).state).toBe("running");
     expect(
       (await as(owner).automation.get({ id: serviceId })).git.webhook!.lastDeliveryAt,
     ).not.toBeNull();
