@@ -23,8 +23,8 @@ import {
   ShoppingCartIcon,
   SparklesIcon,
   TerminalIcon,
-  ZapIcon,
   type LucideIcon,
+  ZapIcon,
 } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { colorValue } from "../../lib/palette";
@@ -68,6 +68,8 @@ export function appIconOf(project: Pick<Project, "icon" | "services">): LucideIc
       return FileCodeIcon;
     case "worker":
       return CogIcon;
+    case "database":
+      return DatabaseIcon;
     case "api":
       return ServerIcon;
     default:

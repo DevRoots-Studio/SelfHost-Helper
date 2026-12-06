@@ -64,3 +64,4 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0049](0049-apps-set-up-by-hand.md) | Any app can be set up by hand: its runtime, commands, port kind and time to start | Accepted |
 | [0050](0050-metrics-history-rollups.md) | Metrics history as minute and hour rollups in the database | Accepted |
 | [0051](0051-workspace-backups.md) | Workspace backups: a portable file sealed with a passphrase | Accepted |
+| [0053](0053-databases-as-apps-from-images.md) | One-click databases are apps of their own, run from ready-made images | Accepted |

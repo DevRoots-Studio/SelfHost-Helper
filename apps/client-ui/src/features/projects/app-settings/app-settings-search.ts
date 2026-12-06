@@ -113,6 +113,27 @@ export const APP_SETTINGS_SEARCH: readonly Entry[] = [
     terms: ["schedule", "cron", "daily", "weekly", "nightly", "redeploy", "restart", "timer"],
   },
   {
+    id: "connect-database",
+    title: "Connect a database",
+    section: "environment",
+    terms: [
+      "database",
+      "postgres",
+      "mysql",
+      "mariadb",
+      "redis",
+      "mongodb",
+      "database_url",
+      "connect",
+    ],
+  },
+  {
+    id: "remove-data",
+    title: "Delete its data too",
+    section: "danger",
+    terms: ["database", "volume", "data", "delete", "wipe"],
+  },
+  {
     id: "env",
     title: "Environment variables",
     section: "environment",
@@ -140,6 +161,10 @@ export interface AppSearchContext {
   canViewEnv: boolean;
   /** May remove the app. */
   canRemove: boolean;
+  /** May edit settings (connecting a database adds one). */
+  canEditEnv?: boolean;
+  /** The app is itself a database (ADR-0053). */
+  database?: boolean;
 }
 
 /** The settings this app actually shows. */
@@ -169,6 +194,10 @@ export function appSettingsIndex(ctx: AppSearchContext): readonly Entry[] {
         return ctx.hasService;
       case "env":
         return ctx.hasService && ctx.canViewEnv;
+      case "connect-database":
+        return ctx.hasService && !!ctx.canEditEnv && !ctx.database;
+      case "remove-data":
+        return ctx.canRemove && !!ctx.database;
       case "remove":
         return ctx.canRemove;
       default:

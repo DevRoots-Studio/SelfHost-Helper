@@ -1,11 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { DetectionResult, Plan, Project } from "@selfhost/contracts";
+import {
+  DATABASE_ENGINES,
+  type DatabaseEngine,
+  type DetectionResult,
+  type Plan,
+  type Project,
+} from "@selfhost/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangleIcon,
   ArrowLeftIcon,
   ArrowRightIcon,
   CheckIcon,
+  DatabaseIcon,
   FolderOpenIcon,
   GitBranchIcon,
   PencilIcon,
@@ -166,6 +173,10 @@ function Wizard({ connectionId }: { connectionId: string }) {
           {step === "folder" && (
             <FolderStep
               connectionId={connectionId}
+              onCreated={(id) => {
+                setProjectId(id);
+                setStep("launch");
+              }}
               onFound={(path, result) => {
                 setDraft({
                   path,
@@ -267,9 +278,12 @@ function Centered({ children }: { children: ReactNode }) {
 function FolderStep({
   connectionId,
   onFound,
+  onCreated,
 }: {
   connectionId: string;
   onFound(path: string, result: DetectionResult): void;
+  /** A database was added: straight to launching it. */
+  onCreated(projectId: string): void;
 }) {
   const [path, setPath] = useState("");
   const isLocal = useConnection(connectionId)?.kind === "local" && !!window.selfhost;
@@ -289,18 +303,26 @@ function FolderStep({
     if (path.trim()) void detect.run(path.trim());
   };
 
-  const [source, setSource] = useState<"folder" | "git">("folder");
+  const [source, setSource] = useState<"folder" | "git" | "database">("folder");
   const switcher = (
-    <SegmentedControl<"folder" | "git">
+    <SegmentedControl<"folder" | "git" | "database">
       aria-label="Where the app comes from"
       value={source}
       onValueChange={setSource}
       options={[
         { value: "folder", label: "A folder", icon: <FolderOpenIcon /> },
         { value: "git", label: "From Git", icon: <GitBranchIcon /> },
+        { value: "database", label: "A database", icon: <DatabaseIcon /> },
       ]}
     />
   );
+  if (source === "database") {
+    return (
+      <DatabaseSource connectionId={connectionId} onCreated={onCreated}>
+        {switcher}
+      </DatabaseSource>
+    );
+  }
   if (source === "git") {
     return (
       <CloneSource connectionId={connectionId} isLocal={isLocal} onFound={onFound}>
@@ -869,5 +891,85 @@ function LaunchStep({
         </a>
       )}
     </StepBody>
+  );
+}
+
+/** A database from the catalogue (ADR-0053): pick one, name it, and it starts in Docker. */
+function DatabaseSource({
+  connectionId,
+  onCreated,
+  children,
+}: {
+  connectionId: string;
+  onCreated(projectId: string): void;
+  children: ReactNode;
+}) {
+  const [engine, setEngine] = useState<DatabaseEngine["id"]>("postgres");
+  const [name, setName] = useState("");
+  const create = useAction(async () => {
+    const project = await (
+      await daemon(connectionId)
+    ).projects.createDatabase({
+      engine,
+      name: name.trim() || DATABASE_ENGINES.find((e) => e.id === engine)!.label,
+    });
+    refresh(projectsAtom(connectionId));
+    onCreated(project.id);
+  });
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void create.run();
+  };
+  return (
+    <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
+      <StepBody
+        title="Add a database"
+        description="It runs in Docker on this computer, with a user and password made for it. Connect apps to it from their settings."
+        footer={
+          <Button type="submit" disabled={create.pending}>
+            <SwapLabel
+              show={create.pending ? "Adding…" : "Add database"}
+              all={["Add database", "Adding…"]}
+            />
+            <ArrowRightIcon />
+          </Button>
+        }
+      >
+        <div>{children}</div>
+        <div
+          role="radiogroup"
+          aria-label="Database"
+          className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+        >
+          {DATABASE_ENGINES.map((e) => (
+            <button
+              key={e.id}
+              type="button"
+              role="radio"
+              aria-checked={engine === e.id}
+              onClick={() => setEngine(e.id)}
+              className={cn(
+                "flex flex-col items-start gap-0.5 rounded-xl border border-border px-3.5 py-3 text-start outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring",
+                engine === e.id && "border-primary bg-primary/6 ring-1 ring-primary",
+              )}
+            >
+              <span className="text-sm font-medium">{e.label}</span>
+              <span className="font-mono text-[11px] text-muted-foreground">
+                {e.image.replace(/^docker\.io\/library\//, "")}
+              </span>
+            </button>
+          ))}
+        </div>
+        <Field label="Name" description="How it shows in your apps list.">
+          <Input
+            value={name}
+            placeholder={DATABASE_ENGINES.find((e) => e.id === engine)!.label}
+            maxLength={80}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </Field>
+        {create.error && <Alert tone="error">{create.error}</Alert>}
+      </StepBody>
+    </form>
   );
 }

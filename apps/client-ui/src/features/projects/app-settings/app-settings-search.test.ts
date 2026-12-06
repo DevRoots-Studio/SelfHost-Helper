@@ -22,12 +22,14 @@ describe("app settings search", () => {
   it("lands common queries on the right setting", () => {
     expect(found("port")[0]).toBe("port");
     expect(found("PORT")).toEqual(["port"]);
-    expect(found("env")).toEqual(["env"]);
+    expect(found("env")[0]).toBe("env");
     expect(found(".env")).toEqual(["env"]);
     expect(found("secrets")).toEqual(["env"]);
     expect(found("start command")).toEqual(["start"]);
     expect(found("npm start")).toEqual(["start"]);
     expect(found("delete")).toEqual(["remove"]);
+    expect(found("postgres", { ...everything, canEditEnv: true })).toEqual(["connect-database"]);
+    expect(found("postgres", { ...everything, canEditEnv: true, database: true })).toEqual([]);
     expect(found("uninstall")).toEqual(["remove"]);
     expect(found("memory")[0]).toBe("memory-limit");
     expect(found("docker")).toEqual(["runtime", "cpu-limit", "memory-limit"]);
