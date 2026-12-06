@@ -156,7 +156,8 @@ not only through the API or CLI.
   the app needs (a managed runtime at a version, or none), its install, build and start commands,
   what it answers on (HTTP, another TCP server such as a game server, or nothing) and how long it
   may take to start (`plan.startTimeoutSeconds`). A found plan can be changed the same way, and
-  all of it stays editable in app settings → Commands.
+  all of it stays editable in app settings → Commands. `full.mjs` sets up a TCP game server this
+  way, launches it, reads its greeting and changes it in settings.
 - **Managed runtimes**, downloaded on demand: Node, Python through a managed uv, Go, Java
   (a Temurin JDK with Maven or Gradle), .NET (the SDK), Ruby (a pinned build), PHP (with Composer) and Rust (a rustup toolchain). Each Python app gets its own `.venv` in its folder
   (ADR-0037); Go apps are built into `.selfhost/bin` with modules cached in the engine's data
@@ -292,10 +293,6 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
   the after-click cases: buttons whose label changes (Save → Saving…), errors pushing buttons,
   live numbers without `tabular-nums`, hover borders. Report each cause as Mis-tap, Jump or
   Jitter with the fix's `file:line` and before/after.
-- **See the hand-written app forms in the real app** (ADR-0049, PR #103). They're covered by
-  unit tests and an engine end-to-end test, but nobody has used them in the running app yet:
-  add a folder nothing recognises, fill in "Tell us how to run it", launch it, then change it
-  in App settings → Commands. Add it to `full.mjs`.
 
 ### Next up (small, finishes what's there)
 
