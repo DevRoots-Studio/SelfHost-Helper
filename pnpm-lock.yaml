@@ -176,7 +176,7 @@ importers:
         specifier: workspace:*
         version: link:packages/config
       '@types/node':
-        specifier: ^24.0.0
+        specifier: 24.19.4
         version: 24.19.4
       eslint:
         specifier: 10.15.0
@@ -209,6 +209,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
   apps/client:
     dependencies:
@@ -240,6 +243,9 @@ importers:
       '@selfhost/daemon':
         specifier: workspace:*
         version: link:../daemon
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
       concurrently:
         specifier: 10.0.7
         version: 10.0.7
@@ -424,6 +430,9 @@ importers:
       '@tailwindcss/vite':
         specifier: 4.3.5
         version: 4.3.5(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
       '@types/react':
         specifier: 19.3.3
         version: 19.3.3
@@ -536,6 +545,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
       concurrently:
         specifier: 10.0.7
         version: 10.0.7
@@ -549,6 +561,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
   packages/client-sdk:
     dependencies:
@@ -574,6 +589,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
   packages/config:
     dependencies:
@@ -596,6 +614,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
   packages/db:
     dependencies:
@@ -621,6 +642,9 @@ importers:
       '@types/better-sqlite3':
         specifier: 9.6.0
         version: 9.6.0
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
       drizzle-kit:
         specifier: 0.31.11
         version: 0.31.11
@@ -634,6 +658,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
   packages/plugin-sdk:
     dependencies:
@@ -644,6 +671,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
   packages/supervisor-protocol:
     dependencies:
@@ -654,6 +684,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
   plugins/detectors/dotnet:
     dependencies:
@@ -667,6 +700,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../../../packages/config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
   plugins/detectors/go:
     dependencies:
@@ -680,6 +716,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../../../packages/config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
   plugins/detectors/java:
     dependencies:
@@ -693,6 +732,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../../../packages/config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
   plugins/detectors/node:
     dependencies:
@@ -709,6 +751,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../../../packages/config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
       '@types/semver':
         specifier: 7.7.1
         version: 7.7.1
@@ -725,6 +770,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../../../packages/config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
   plugins/detectors/python:
     dependencies:
@@ -741,6 +789,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../../../packages/config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
   plugins/detectors/ruby:
     dependencies:
@@ -754,6 +805,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../../../packages/config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
   plugins/detectors/rust:
     dependencies:
@@ -770,6 +824,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../../../packages/config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
   plugins/detectors/static:
     dependencies:
@@ -783,6 +840,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../../../packages/config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
   plugins/drivers/docker:
     dependencies:
@@ -796,6 +856,9 @@ importers:
       '@selfhost/config':
         specifier: workspace:*
         version: link:../../../packages/config
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
   plugins/drivers/native:
     dependencies:
@@ -815,6 +878,9 @@ importers:
       '@selfhost/supervisor':
         specifier: workspace:*
         version: link:../../../apps/supervisor
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
 
 packages:
 

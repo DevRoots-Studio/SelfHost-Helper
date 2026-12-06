@@ -30,6 +30,7 @@
     "@electric-sql/pglite": "0.5.17",
     "@selfhost/config": "workspace:*",
     "@types/better-sqlite3": "9.6.0",
+    "@types/node": "24.19.4",
     "drizzle-kit": "0.31.11"
   }
 }

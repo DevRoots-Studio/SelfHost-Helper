@@ -23,6 +23,7 @@
     "@selfhost/plugin-sdk": "workspace:*"
   },
   "devDependencies": {
-    "@selfhost/config": "workspace:*"
+    "@selfhost/config": "workspace:*",
+    "@types/node": "24.19.4"
   }
 }
