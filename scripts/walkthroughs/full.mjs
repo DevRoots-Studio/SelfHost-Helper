@@ -688,6 +688,23 @@ try {
   check("app answers over HTTP", body.includes("hello from the full walkthrough"), body);
   check("live CPU/memory shown", /MB|KB|GB/.test(ov) && /%/.test(ov), ov);
 
+  // Recorded history (ADR-0050): the running app is sampled in the background, so a past
+  // range has its average and peak within a minute or two.
+  if (!process.env.SKIP_HISTORY) {
+    await app.click("24 hours", "[aria-label='Time range'] button, [role=radio]");
+    const recorded = await app.waitFor(/Average [\d.]+%? · Peak/, 150000, () =>
+      app.evaluate(`document.querySelector("section[aria-label=CPU]")?.textContent ?? ""`),
+    );
+    check("24 hours shows the recorded average and peak", ok(recorded), recorded);
+    await app.shot("04c-overview-24h");
+    await app.click("7 days", "[aria-label='Time range'] button, [role=radio]");
+    const week = await app.waitFor(/Average .* · Peak/, 15000, () =>
+      app.evaluate(`document.querySelector("section[aria-label=Memory]")?.textContent ?? ""`),
+    );
+    check("7 days counts the hour under way", ok(week) && /B/.test(week), week);
+    await app.click("Live", "[aria-label='Time range'] button, [role=radio]");
+  }
+
   // 4. Console: app output, then a command.
   await app.click("Console", "nav a");
   const output = await app.waitFor("listening on", 20000, app.main);

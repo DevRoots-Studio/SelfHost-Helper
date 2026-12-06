@@ -14,4 +14,11 @@ export class StatsController {
       this.stats.get(requireCaller(context), input.id),
     );
   }
+
+  @Implement(contract.stats.history)
+  history() {
+    return implement(contract.stats.history).handler(({ context, input }) =>
+      this.stats.history(requireCaller(context), input.id, input.range),
+    );
+  }
 }

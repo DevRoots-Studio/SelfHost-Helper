@@ -299,11 +299,41 @@ export const ServiceStatsSchema = z.object({
 });
 export type ServiceStats = z.infer<typeof ServiceStatsSchema>;
 
+/** One period of an app's recorded history: average and peak (ADR-0050). */
+export const HistoryPointSchema = z.object({
+  /** Start of the period (epoch ms). */
+  t: z.number().int(),
+  /** Percent of one CPU core. */
+  cpu: z.number().min(0),
+  cpuMax: z.number().min(0),
+  memory: z.number().int().min(0),
+  memoryMax: z.number().int().min(0),
+});
+export type HistoryPoint = z.infer<typeof HistoryPointSchema>;
+
+export const HistoryRangeSchema = z.enum(["1h", "24h", "7d", "30d"]);
+export type HistoryRange = z.infer<typeof HistoryRangeSchema>;
+
+export const ServiceHistorySchema = z.object({
+  range: HistoryRangeSchema,
+  /** Each point covers a minute (1h, 24h) or an hour (7d, 30d). */
+  resolution: z.enum(["minute", "hour"]),
+  /** Oldest first. Periods while the app wasn't running have no point. */
+  points: z.array(HistoryPointSchema),
+});
+export type ServiceHistory = z.infer<typeof ServiceHistorySchema>;
+
 export const statsContract = {
-  /** CPU and memory of the app's process tree. Sampling runs only while someone asks. */
+  /** CPU and memory of the app's process tree now, and the last minutes (live samples). */
   get: base
     .meta({ access: { kind: "permission", permissions: ["METRICS_VIEW"], scope: "project" } })
     .route({ method: "GET", path: "/services/{id}/stats" })
     .input(z.object({ id: Id }))
     .output(ServiceStatsSchema),
+  /** CPU and memory over time, recorded while the app runs (ADR-0050). */
+  history: base
+    .meta({ access: { kind: "permission", permissions: ["METRICS_VIEW"], scope: "project" } })
+    .route({ method: "GET", path: "/services/{id}/stats/history" })
+    .input(z.object({ id: Id, range: HistoryRangeSchema }))
+    .output(ServiceHistorySchema),
 };

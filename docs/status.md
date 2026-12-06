@@ -188,6 +188,10 @@ not only through the API or CLI.
 - **Native and Docker drivers** (ADR-0012): each app can run on the computer or in a container.
   The Docker driver builds images from driver-agnostic plans, and handles statuses, log following
   and container stats. It works with Docker and with Podman's `docker` command. **CPU and memory limits** (ADR-0030) work in Docker only.
+- **Metrics history** (ADR-0050): every running app's CPU and memory are sampled in the
+  background (every 10 s, every 2 s while watched) and kept as minute rollups for 7 days and hour
+  rollups for 90, with averages and peaks. The Overview switches between Live, 24 hours, 7 days
+  and 30 days.
 - **Workbench** (ADR-0036): browse and edit files in the app folder, search them (Code tab →
   Search, Ctrl/⌘+Shift+F: match case, whole word, regex, include and exclude globs; a result
   opens the file at the match) with a managed ripgrep 15.2.0 checked against digests pinned in
@@ -315,8 +319,8 @@ Nothing right now: the next items are below.
 6. **Logs, the rest:** search across logs (a streaming scan over a time range, ADR-0028), the
    per-segment index for seeking by time, and per-app retention overrides. Compression,
    retention and download are done.
-7. **Metrics history** (12-observability): charts over time, not just the live numbers. Health
-   checks and alerts. Notifications in the app and on external channels.
+7. **Health checks and alerts** (12-observability), and notifications in the app and on external
+   channels. Metrics history is done (ADR-0050).
 8. **Backups and restore** (16): workspace config, app data, and a v0 importer.
 9. **LSP** in the code editor (16): language servers run on the engine's computer. Search in
    files is done.
