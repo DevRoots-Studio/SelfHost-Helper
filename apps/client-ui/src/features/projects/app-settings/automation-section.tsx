@@ -19,6 +19,7 @@ import { useAction } from "../../../lib/state/use-action";
 import { useMe } from "../../workspace/use-me";
 import { automationAtom, deploymentsAtom } from "../atoms";
 import { Titled, useSavedNote } from "./saved-note";
+import { WebhookRows } from "./webhook-rows";
 
 /**
  * Automatic deployments (ADR-0034, ADR-0048): deploy new commits from the app's Git remote, and
@@ -228,6 +229,12 @@ function GitRows({
               <Alert tone="error">{git.error}</Alert>
             </div>
           )}
+          <WebhookRows
+            connectionId={connectionId}
+            serviceId={service.id}
+            webhook={git.webhook}
+            editable={editable}
+          />
         </>
       )}
       {(save.error ?? check.error ?? deploy.error) && (
