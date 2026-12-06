@@ -11,6 +11,7 @@ import { AboutSettings } from "./sections/about";
 import { ActivitySettings } from "./sections/activity";
 import { AppearanceSettings } from "./sections/appearance";
 import { DevicesSettings } from "./sections/devices";
+import { BackupsSettings } from "./sections/backups";
 import { LogsSettings } from "./sections/logs";
 import { MembersSettings } from "./sections/members";
 import { RolesSettings } from "./sections/roles";
@@ -47,6 +48,8 @@ function Section({ id, connectionId }: { id: SettingsSectionId; connectionId: st
       return <RemoteAccessSettings connectionId={connectionId} />;
     case "logs":
       return <LogsSettings connectionId={connectionId} />;
+    case "backups":
+      return <BackupsSettings connectionId={connectionId} />;
     case "about":
       return <AboutSettings connectionId={connectionId} />;
   }

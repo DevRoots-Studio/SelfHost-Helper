@@ -188,6 +188,11 @@ not only through the API or CLI.
 - **Native and Docker drivers** (ADR-0012): each app can run on the computer or in a container.
   The Docker driver builds images from driver-agnostic plans, and handles statuses, log following
   and container stats. It works with Docker and with Podman's `docker` command. **CPU and memory limits** (ADR-0030) work in Docker only.
+- **Backups** (ADR-0051), Settings → Backups: the workspace (every app's settings and secrets,
+  the team) in one `.selfhost-backup` file, sealed with a passphrase so the engine's key never
+  leaves it; by hand or daily, keeping the newest N; download, delete, and restore from the list
+  or a file. A restore stops the apps, swaps the data in one transaction, re-seals the secrets
+  under this engine's key, and restarts the engine on it (SQLite and Postgres alike).
 - **Metrics history** (ADR-0050): every running app's CPU and memory are sampled in the
   background (every 10 s, every 2 s while watched) and kept as minute rollups for 7 days and hour
   rollups for 90, with averages and peaks. The Overview switches between Live, 24 hours, 7 days
@@ -325,7 +330,8 @@ Nothing right now: the next items are below.
    retention and download are done.
 7. **Health checks and alerts** (12-observability), and notifications in the app and on external
    channels. Metrics history is done (ADR-0050).
-8. **Backups and restore** (16): workspace config, app data, and a v0 importer.
+8. **Backups, the rest:** per-app data snapshots (Docker volumes, app folders) and a v0 importer.
+   Workspace backups and restore are done (ADR-0051).
 9. **LSP** in the code editor (16): language servers run on the engine's computer. Search in
    files is done.
 10. **Docker extras:** prune old images, build-time environment variables (build args), and a

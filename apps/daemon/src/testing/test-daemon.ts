@@ -46,6 +46,7 @@ export async function startTestDaemon(transport: "pipe" | "tcp"): Promise<TestDa
     secretStore: "file",
     // Probing the real machine's tools would slow every test; tests that need it ask.
     probeToolsAtStart: false,
+    exitAfterRestore: false,
     // Test files run in parallel workers, each with engines of their own: give every engine its
     // own ports, so one's app never answers for another's.
     appPorts: testPortBlock(),

@@ -30,6 +30,14 @@ export type DatabaseConfig =
   | { dialect: "sqlite"; /** File path, or ":memory:" for tests. */ file: string }
   | { dialect: "pg"; url: string };
 
+/**
+ * The database schema's version: how many migrations ship (the same for SQLite and Postgres,
+ * which schema-parity.test.ts keeps in step). Backups record it (ADR-0051).
+ */
+export function schemaVersion(): number {
+  return journalCount(SQLITE_MIGRATIONS);
+}
+
 /** Number of migrations in the shipped journal. */
 function journalCount(folder: string): number {
   const journal = JSON.parse(
