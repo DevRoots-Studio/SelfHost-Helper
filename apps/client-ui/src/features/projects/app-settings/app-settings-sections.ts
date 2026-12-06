@@ -36,10 +36,10 @@ export const APP_SETTINGS_SECTIONS: readonly AppSettingsSectionMeta[] = [
     id: "commands",
     label: "Commands",
     description:
-      "What installs, builds and starts your app. Changes apply the next time it starts.",
+      "What your app needs, and what installs, builds and starts it. Changes apply the next time it starts.",
     icon: TerminalSquareIcon,
     terms:
-      "commands install build start run script npm working folder workdir static files output steps",
+      "commands install build start run script npm working folder workdir static files output steps runtime language version java node python go dotnet ruby php rust port tcp http game server answers time to start timeout",
   },
   {
     id: "automation",

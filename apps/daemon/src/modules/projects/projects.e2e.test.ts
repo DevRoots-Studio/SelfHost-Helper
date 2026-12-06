@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { ORPCError } from "@orpc/server";
@@ -707,6 +708,58 @@ describe("projects (end to end)", () => {
     expect(await codeOf(as(owner).projects.get({ id: project.id }))).toBe("NOT_FOUND");
   });
 
+  it("runs an app nothing recognised from commands written by hand: a TCP game server", async () => {
+    // A "game server": no web page, a raw TCP port it's given as an argument, slow to start.
+    const game = [
+      'const net = require("node:net");',
+      "const port = Number(process.argv[2]);",
+      "setTimeout(() => {",
+      "  net",
+      "    .createServer((s) => {",
+      // The readiness check hangs up at once: a reset on macOS and Windows, which must not
+      // crash the server (it would, as an unhandled socket error).
+      '      s.on("error", () => {});',
+      '      s.end("welcome to the world\\n");',
+      "    })",
+      '    .listen(port, "127.0.0.1");',
+      "}, 1500);",
+    ].join("\n");
+    const root = folder("game-server", { "game.js": game, "eula.txt": "eula=false\n" });
+    expect((await as(owner).projects.detect({ path: root })).plan).toBeNull();
+
+    const plan: Plan = {
+      detector: "custom",
+      confidence: 1,
+      // No runtime: the commands use what's on this computer's PATH.
+      install: [
+        { command: "node", args: ["-e", "require('fs').writeFileSync('eula.txt', 'eula=true')"] },
+      ],
+      build: [],
+      start: { command: "node", args: ["game.js", "${PORT}"] },
+      workdir: ".",
+      ports: [{ name: "main", protocol: "tcp" }],
+      env: [],
+      notes: [],
+      startTimeoutSeconds: 120,
+    };
+    const project = await as(owner).projects.create({ name: "Game", path: root, plan });
+    const running = await waitFor(
+      project.id,
+      (p) => service(p).latestDeployment?.state === "running",
+    );
+    expect(service(running).plan).toMatchObject({ detector: "custom", startTimeoutSeconds: 120 });
+    expect(fs.readFileSync(path.join(root, "eula.txt"), "utf8")).toBe("eula=true");
+    const greeting = await new Promise<string>((resolve, reject) => {
+      const socket = net.connect(service(running).port!, "127.0.0.1");
+      let text = "";
+      socket.on("data", (d) => (text += String(d)));
+      socket.on("end", () => resolve(text));
+      socket.on("error", reject);
+    });
+    expect(greeting).toBe("welcome to the world\n");
+    await as(owner).projects.delete({ id: project.id });
+  });
+
   it("explains failed deployments in plain language", async () => {
     const root = folder("broken", { "server.js": SERVER });
     const missing = await as(owner).projects.create({
@@ -838,7 +891,21 @@ describe("projects (end to end)", () => {
     await waitFor(created.id, (p) => service(p).latestDeployment?.state === "running");
     expect(await (await fetch(`http://127.0.0.1:${port}`)).text()).toBe(`other ${port}`);
     await as(owner).services.stop({ id: svc.id });
-  });
+
+    // Something else took the port while the app was stopped: the start fails and says so,
+    // instead of that program answering for the app.
+    const thief = net.createServer().listen(port, "127.0.0.1");
+    await new Promise((r) => thief.once("listening", r));
+    await as(owner).services.deploy({ id: svc.id });
+    const blocked = await waitFor(
+      created.id,
+      (p) => service(p).latestDeployment?.state === "failed",
+    );
+    expect(service(blocked).latestDeployment?.error).toMatch(
+      new RegExp(`Port ${port} is in use by another program`),
+    );
+    await new Promise((r) => thief.close(r));
+  }, 60_000);
 
   it("keeps sidebar groups on the engine, the same for every member", async () => {
     const root = folder("grouped", { "index.html": "<h1>hi</h1>" });
@@ -859,12 +926,18 @@ describe("projects (end to end)", () => {
       .invites.redeem({ code: viewerInvite.code, displayName: "Vi", device });
 
     const stream = await as(viewer).events.stream();
-    const next = stream.next();
+    // Apps from earlier tests may still report their status: wait for the group's event.
+    const groupEvent = (async () => {
+      for (;;) {
+        const { value, done } = await stream.next();
+        if (done || (value as { type?: string }).type === "category.changed") return value;
+      }
+    })();
     await new Promise((r) => setTimeout(r, 200)); // let the subscription reach the daemon
 
     // A developer makes a group and puts the app in it; everyone sees it.
     const sites = await as(developer).categories.create({ name: "Sites", color: "indigo" });
-    expect((await next).value).toMatchObject({
+    expect(await groupEvent).toMatchObject({
       type: "category.changed",
       categoryId: sites.id,
       change: "created",

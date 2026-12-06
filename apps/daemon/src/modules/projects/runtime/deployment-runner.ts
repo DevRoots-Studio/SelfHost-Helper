@@ -27,7 +27,8 @@ import type { EventBus } from "../../../core/events/event-bus.js";
 import { JobInterruptedError, type JobQueue } from "../../../core/jobs/job-queue.js";
 import { buildServiceEnv } from "../settings/service-env.js";
 import type { SecretBox } from "../../../core/secrets/secret-box.js";
-import { waitUntilReady } from "./health.js";
+import { startTimeoutOf, waitUntilReady } from "./health.js";
+import { isPortFree } from "./ports.js";
 
 /** Deployments that are still in progress. */
 export const IN_PROGRESS: readonly DeploymentState[] = [
@@ -426,17 +427,23 @@ export class DeploymentRunner {
   #emitState(deployment: DeploymentRow): void {
     const events = this.#o.events;
     if (!events) return;
-    void this.#projectId(deployment.workspaceId, deployment.serviceId).then((projectId) => {
-      if (!projectId) return;
-      events.emit("deployment.state_changed", deployment.workspaceId, {
-        projectId,
-        serviceId: deployment.serviceId,
-        deploymentId: deployment.id,
-        number: deployment.number,
-        state: deployment.state as DeploymentState,
-        error: deployment.error,
-      });
-    });
+    void this.#projectId(deployment.workspaceId, deployment.serviceId).then(
+      (projectId) => {
+        if (!projectId) return;
+        events.emit("deployment.state_changed", deployment.workspaceId, {
+          projectId,
+          serviceId: deployment.serviceId,
+          deploymentId: deployment.id,
+          number: deployment.number,
+          state: deployment.state as DeploymentState,
+          error: deployment.error,
+        });
+      },
+      // The event only tells clients to look again; the deployment itself is already saved. A
+      // failed lookup (the database busy, or closing at shutdown) must not become an unhandled
+      // rejection, which would stop the whole engine.
+      () => undefined,
+    );
   }
 
   #context(
@@ -503,17 +510,25 @@ export class DeploymentRunner {
 
       // Swap: stop the previous app only now that the new build succeeded.
       await this.#retirePrevious(service, deployment, ctx, driver);
+      const servesPort = plan.staticOutput !== undefined || plan.ports.length > 0;
+      // Something else on the port would answer for the app: it would look started while the
+      // app itself fails to listen.
+      if (servesPort && service.port !== null && !(await this.#portFreed(service.port, signal))) {
+        throw new DeployError(
+          `Port ${service.port} is in use by another program on this computer. Stop that program, or give this app another port in its settings.`,
+        );
+      }
       await this.#setState(deployment, "starting");
       const handle = await driver.start(ctx, artifact, this.#limits(service, driver));
       this.#follow(service, driver, handle, deployment.id);
-      const servesPort = plan.staticOutput !== undefined || plan.ports.length > 0;
+      const startTimeoutMs = startTimeoutOf(plan, this.#o.startTimeoutMs);
       const outcome = await waitUntilReady({
         port: servesPort && service.port !== null ? service.port : undefined,
         isAlive: async () => {
           const status = await driver.status(ctx, handle);
           return status === "running" || status === "starting";
         },
-        timeoutMs: this.#o.startTimeoutMs,
+        timeoutMs: startTimeoutMs,
         settleMs: this.#o.settleMs,
         signal,
       });
@@ -524,7 +539,7 @@ export class DeploymentRunner {
         throw new DeployError(
           outcome === "exited"
             ? "The app stopped right after starting. The logs show why."
-            : `The app didn't start answering on port ${service.port} within ${Math.round(this.#o.startTimeoutMs / 1000)}s. Make sure it listens on the PORT setting.`,
+            : `The app didn't start answering on port ${service.port} within ${Math.round(startTimeoutMs / 1000)}s. Make sure it listens on the PORT setting (or \${PORT} in its start command). If it just needs longer, raise "Time to start" in its commands.`,
         );
       }
       await this.#setState(deployment, "running");
@@ -553,6 +568,15 @@ export class DeploymentRunner {
     } finally {
       log.flush();
     }
+  }
+
+  /** Whether `port` is free, or becomes free within a few seconds (a stopped app letting go). */
+  async #portFreed(port: number, signal: AbortSignal): Promise<boolean> {
+    for (let i = 0; i < 20 && !signal.aborted; i++) {
+      if (await isPortFree(port)) return true;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return false;
   }
 
   async #retirePrevious(

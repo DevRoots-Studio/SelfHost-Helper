@@ -15,14 +15,7 @@ import { EventBus } from "../../core/events/event-bus.js";
 import { JobQueue } from "../../core/jobs/job-queue.js";
 import { STORE } from "../../database/database.module.js";
 import { findExecutable } from "../../core/tools/find-executable.js";
-import { NodeRuntimeProvider } from "../toolchain/runtimes/node-runtime.js";
-import { DotnetRuntimeProvider } from "../toolchain/runtimes/dotnet-runtime.js";
-import { GoRuntimeProvider } from "../toolchain/runtimes/go-runtime.js";
-import { JavaRuntimeProvider } from "../toolchain/runtimes/java-runtime.js";
-import { PhpRuntimeProvider } from "../toolchain/runtimes/php-runtime.js";
-import { PythonRuntimeProvider } from "../toolchain/runtimes/python-runtime.js";
-import { RubyRuntimeProvider } from "../toolchain/runtimes/ruby-runtime.js";
-import { RustRuntimeProvider } from "../toolchain/runtimes/rust-runtime.js";
+import { runtimeProviders } from "../toolchain/runtimes/providers.js";
 import { Runtimes } from "../toolchain/runtimes/runtimes.js";
 import { ToolchainModule } from "../toolchain/toolchain.module.js";
 import { ToolchainService } from "../toolchain/toolchain.service.js";
@@ -92,53 +85,7 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
     {
       provide: Runtimes,
       inject: [DAEMON_CONFIG],
-      useFactory: (config: DaemonConfig) =>
-        new Runtimes({
-          node: new NodeRuntimeProvider({
-            dataDir: config.dataDir,
-            ...(process.env.SELFHOST_NODE_MIRROR && { mirror: process.env.SELFHOST_NODE_MIRROR }),
-            systemNode: { executable: process.execPath, version: process.versions.node },
-          }),
-          python: new PythonRuntimeProvider({
-            dataDir: config.dataDir,
-            ...(process.env.SELFHOST_UV_MIRROR && { uvMirror: process.env.SELFHOST_UV_MIRROR }),
-          }),
-          go: new GoRuntimeProvider({
-            dataDir: config.dataDir,
-            ...(process.env.SELFHOST_GO_MIRROR && { mirror: process.env.SELFHOST_GO_MIRROR }),
-          }),
-          java: new JavaRuntimeProvider({
-            dataDir: config.dataDir,
-            ...(process.env.SELFHOST_JAVA_API && { api: process.env.SELFHOST_JAVA_API }),
-            ...(process.env.SELFHOST_MAVEN_MIRROR && {
-              mavenMirror: process.env.SELFHOST_MAVEN_MIRROR,
-            }),
-            ...(process.env.SELFHOST_GRADLE_MIRROR && {
-              gradleMirror: process.env.SELFHOST_GRADLE_MIRROR,
-            }),
-          }),
-          dotnet: new DotnetRuntimeProvider({
-            dataDir: config.dataDir,
-            ...(process.env.SELFHOST_DOTNET_METADATA && {
-              metadata: process.env.SELFHOST_DOTNET_METADATA,
-            }),
-          }),
-          ruby: new RubyRuntimeProvider({
-            dataDir: config.dataDir,
-            ...(process.env.SELFHOST_RUBY_MIRROR && { mirror: process.env.SELFHOST_RUBY_MIRROR }),
-          }),
-          rust: new RustRuntimeProvider({
-            dataDir: config.dataDir,
-            ...(process.env.SELFHOST_RUSTUP_DIST && { dist: process.env.SELFHOST_RUSTUP_DIST }),
-          }),
-          php: new PhpRuntimeProvider({
-            dataDir: config.dataDir,
-            ...(process.env.SELFHOST_PHP_MIRROR && { staticDist: process.env.SELFHOST_PHP_MIRROR }),
-            ...(process.env.SELFHOST_PHP_WINDOWS_MIRROR && {
-              windowsDist: process.env.SELFHOST_PHP_WINDOWS_MIRROR,
-            }),
-          }),
-        }),
+      useFactory: (config: DaemonConfig) => new Runtimes(runtimeProviders(config.dataDir)),
     },
     {
       // Also outside a reduced PATH (10-toolchain); plain "docker" when not found yet.
@@ -196,14 +143,15 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
     },
     {
       provide: ProjectsService,
-      inject: [STORE, DeploymentRunner, SecretBox, ServiceRemovals, EventBus],
+      inject: [STORE, DeploymentRunner, SecretBox, ServiceRemovals, EventBus, DAEMON_CONFIG],
       useFactory: (
         store: Store,
         runner: DeploymentRunner,
         secrets: SecretBox,
         removals: ServiceRemovals,
         events: EventBus,
-      ) => new ProjectsService(store, runner, secrets, removals, events),
+        config: DaemonConfig,
+      ) => new ProjectsService(store, runner, secrets, removals, events, Date.now, config.appPorts),
     },
     ProjectsLifecycle,
   ],

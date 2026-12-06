@@ -1,55 +1,28 @@
-import type { Plan, Service, Step } from "@selfhost/contracts";
-import { PlusIcon, XIcon } from "lucide-react";
+import type { Plan, Service } from "@selfhost/contracts";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Field, Input, SettingsSection } from "../../../components/ui";
+import { Alert, Button, SettingsSection } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useAction } from "../../../lib/state/use-action";
 import { useMe } from "../../workspace/use-me";
 import { projectsAtom } from "../atoms";
+import {
+  decisionsOf,
+  planFormOf,
+  planFromForm,
+  sameForm,
+  type PlanForm,
+  type PlanProblem,
+} from "../plan-form/plan-form";
+import { PlanFormFields } from "../plan-form/plan-form-fields";
 import { holdUnsaved } from "./app-settings-state";
-import { fromLine, toLine } from "./command-line";
 import { RestartNotice } from "./restart-notice";
 import { Titled, useSavedNote } from "./saved-note";
 
-/** A step being edited: its line, and the step it came from (to keep its folder). */
-interface StepRow {
-  line: string;
-  previous?: Step;
-}
-
-interface Form {
-  install: StepRow[];
-  build: StepRow[];
-  start: string;
-  workdir: string;
-  staticOutput: string;
-}
-
-const rowsOf = (steps: readonly Step[]): StepRow[] =>
-  steps.map((step) => ({ line: toLine(step), previous: step }));
-
-const formOf = (plan: Plan): Form => ({
-  install: rowsOf(plan.install),
-  build: rowsOf(plan.build),
-  start: plan.start ? toLine(plan.start) : "",
-  workdir: plan.workdir,
-  staticOutput: plan.staticOutput ?? "",
-});
-
-/** The parts of a plan that are code (what needs the "Edit commands" permission). */
-const commandsOf = (plan: Plan) =>
-  JSON.stringify([plan.install, plan.build, plan.start ?? null, plan.workdir, plan.staticOutput]);
-
-const stepsOf = (rows: readonly StepRow[]): Step[] =>
-  rows.flatMap((r) => fromLine(r.line, r.previous) ?? []);
-
-const sameForm = (a: Form, b: Form) => JSON.stringify(a) === JSON.stringify(b);
-
 /**
- * How the app is installed, built and started: commands that are only valid together, so one
- * form with one Save (W3). Unsaved edits are held (W1); someone else's save never replaces them
- * (W2); what's missing is said on Save (I2).
+ * How the app is installed, built and started, what it needs and how it answers: settings that
+ * are only valid together, so one form with one Save (W3). Unsaved edits are held (W1); someone
+ * else's save never replaces them (W2); what's missing is said on Save (I2).
  */
 export function CommandsSection({
   connectionId,
@@ -62,22 +35,22 @@ export function CommandsSection({
   const { can } = useMe(connectionId);
   const editable = can("SERVICE_EDIT_COMMANDS");
   const saved = useSavedNote();
-  const [form, setForm] = useState<Form | null>(() => (plan ? formOf(plan) : null));
-  const [base, setBase] = useState(plan ? commandsOf(plan) : "");
+  const [form, setForm] = useState<PlanForm | null>(() => (plan ? planFormOf(plan) : null));
+  const [base, setBase] = useState(plan ? decisionsOf(plan) : "");
   const [done, setDone] = useState(false);
   const [theirs, setTheirs] = useState(false);
-  const [problem, setProblem] = useState<{ field: "start" | "static"; text: string } | null>(null);
+  const [problem, setProblem] = useState<PlanProblem | null>(null);
   const ours = useRef(false);
   const ref = useRef<HTMLDivElement>(null);
-  const dirty = !!plan && !!form && !sameForm(form, formOf(plan));
+  const dirty = !!plan && !!form && !sameForm(form, planFormOf(plan));
 
   // A new saved copy: ours (just saved) or nobody's edits in the way → take it quietly.
-  const key = plan ? commandsOf(plan) : "";
+  const key = plan ? decisionsOf(plan) : "";
   if (plan && key !== base) {
     setBase(key);
     if (ours.current || !dirty) {
       ours.current = false;
-      setForm(formOf(plan));
+      setForm(planFormOf(plan));
     } else {
       setTheirs(true);
     }
@@ -93,33 +66,19 @@ export function CommandsSection({
     return true;
   });
 
-  const isStatic = !!plan && !plan.start;
   const submit = async (): Promise<boolean> => {
     if (!plan || !form) return false;
-    const missing = isStatic ? !form.staticOutput.trim() : !form.start.trim();
-    if (missing) {
-      setProblem(
-        isStatic
-          ? { field: "static", text: "Enter the folder your built site is in." }
-          : { field: "start", text: "Enter the command that starts your app." },
+    const result = planFromForm(form, plan);
+    if ("problem" in result) {
+      setProblem(result.problem);
+      // After the error renders, so the field to fix gets focus.
+      requestAnimationFrame(() =>
+        ref.current?.querySelector<HTMLInputElement>("input[data-problem-field]")?.focus(),
       );
-      ref.current?.querySelector<HTMLInputElement>("input[data-problem-field]")?.focus();
       return false;
     }
     setProblem(null);
-    const { start: _start, staticOutput: _static, ...rest } = plan;
-    const next: Plan = {
-      ...rest,
-      install: stepsOf(form.install),
-      build: stepsOf(form.build),
-      workdir: form.workdir.trim() || ".",
-      ...(isStatic
-        ? { staticOutput: form.staticOutput.trim() }
-        : { start: fromLine(form.start, plan.start)! }),
-    };
-    if (commandsOf(next) === commandsOf(plan)) next.detector = plan.detector;
-    else next.detector = "custom";
-    return (await save.run(next)) === true;
+    return (await save.run(result.plan)) === true;
   };
   const submitRef = useRef(submit);
   submitRef.current = submit;
@@ -138,55 +97,10 @@ export function CommandsSection({
     );
   }
 
-  const change = (patch: Partial<Form>) => {
+  const change = (patch: Partial<PlanForm>) => {
     setDone(false);
     setProblem(null);
     setForm({ ...form, ...patch });
-  };
-  const steps = (name: "install" | "build", label: string) => {
-    const rows = form[name];
-    const set = (next: StepRow[]) => change({ [name]: next });
-    return (
-      <fieldset data-setting={name} className="flex flex-col gap-1.5">
-        <legend className="mb-1.5 text-sm font-medium text-foreground">{label}</legend>
-        {rows.length === 0 && (
-          <p className="text-xs text-muted-foreground">No {label.toLowerCase()} steps.</p>
-        )}
-        {rows.map((row, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <Input
-              aria-label={`${label} step ${i + 1}`}
-              className="font-mono"
-              value={row.line}
-              disabled={!editable}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(e) =>
-                set(rows.map((r, j) => (j === i ? { ...r, line: e.target.value } : r)))
-              }
-            />
-            {editable && (
-              <Button
-                variant="ghost-muted"
-                size="icon-sm"
-                aria-label={`Remove step ${i + 1}`}
-                onClick={() => set(rows.filter((_, j) => j !== i))}
-              >
-                <XIcon />
-              </Button>
-            )}
-          </div>
-        ))}
-        {editable && (
-          <div>
-            <Button variant="ghost" size="sm" onClick={() => set([...rows, { line: "" }])}>
-              <PlusIcon />
-              Add a step
-            </Button>
-          </div>
-        )}
-      </fieldset>
-    );
   };
 
   return (
@@ -213,7 +127,7 @@ export function CommandsSection({
                   size="sm"
                   variant="outline"
                   onClick={() => {
-                    setForm(formOf(plan));
+                    setForm(planFormOf(plan));
                     setTheirs(false);
                   }}
                 >
@@ -225,60 +139,13 @@ export function CommandsSection({
             Someone else saved these commands. Saving yours replaces theirs.
           </Alert>
         )}
-        {steps("install", "Install")}
-        {steps("build", "Build")}
-        {isStatic ? (
-          <Field
-            data-setting="static-output"
-            label={<Titled saved={saved.is("commands")}>Static files folder</Titled>}
-            description="The folder with your built site, relative to the working folder."
-            error={problem?.field === "static" ? problem.text : undefined}
-          >
-            <Input
-              data-problem-field
-              className="font-mono"
-              value={form.staticOutput}
-              disabled={!editable}
-              placeholder="dist"
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(e) => change({ staticOutput: e.target.value })}
-            />
-          </Field>
-        ) : (
-          <Field
-            data-setting="start"
-            label={<Titled saved={saved.is("commands")}>Start</Titled>}
-            description="Runs your app. It should listen on the PORT setting."
-            error={problem?.field === "start" ? problem.text : undefined}
-          >
-            <Input
-              data-problem-field
-              className="font-mono"
-              value={form.start}
-              disabled={!editable}
-              placeholder="npm start"
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(e) => change({ start: e.target.value })}
-            />
-          </Field>
-        )}
-        <Field
-          data-setting="workdir"
-          label="Working folder"
-          description="Where the commands run, relative to the app's folder."
-        >
-          <Input
-            className="font-mono"
-            value={form.workdir}
-            disabled={!editable}
-            placeholder="."
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => change({ workdir: e.target.value })}
-          />
-        </Field>
+        <PlanFormFields
+          form={form}
+          onChange={change}
+          problem={problem}
+          disabled={!editable}
+          saved={(text) => <Titled saved={saved.is("commands")}>{text}</Titled>}
+        />
         {save.error && <Alert tone="error">{save.error}</Alert>}
         {done && !save.pending && (
           <RestartNotice

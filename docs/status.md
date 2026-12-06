@@ -1,7 +1,7 @@
 # V1 status and roadmap
 
 Where the V1 rebuild stands, what's left, and what to do next. **Living document:** update it in
-the same PR as the work it describes. Last updated 2026-12-05.
+the same PR as the work it describes. Last updated 2026-12-06.
 
 The design itself is in the [architecture docs](architecture/) and [ADRs](adr/README.md). This
 page only tracks progress against them.
@@ -90,13 +90,19 @@ scripts drive the real app; on a machine without Docker they use a stand-in `doc
   attribution lines in commits or PRs.
 - **Code layout:** no flat `src` folders. Group by concern, as in
   [01-repository-layout](architecture/01-repository-layout.md).
+- **Library APIs:** check the current docs (Context7) before using a library API. Nothing
+  deprecated: a deprecation warning counts as a bug.
 - **Dependencies:** pnpm enforces a minimum release age (its default, one day). Pick an older
   version rather than adding an exclusion. Pin exact versions. Every package declares its own
   `@types/node` (the Node major in `.node-version`), so editors type-check files outside a
   tsconfig, like `vite.config.ts`, the same as `tsc`. Don't swap frameworks without discussing it
   first.
 - **Processes:** tests and scripts only stop processes they started themselves (by PID, never by
-  name). Each uses its own pipes and data folders.
+  name). Each uses its own pipes and data folders. Tests that start real processes set their own
+  timeout; vitest's 5 s default is too short on a busy CI runner.
+- **Background promises:** a promise nobody awaits (`void x.then(…)`) needs a rejection
+  handler. In the engine an unhandled rejection stops the whole process, with every app's
+  deployment in it.
 - **Windows git:** if `git fetch` fails on a broken local ref, use
   `GIT_REF_PARANOIA=0 git fetch origin +refs/heads/v1:refs/remotes/origin/v1`.
 
@@ -149,6 +155,11 @@ not only through the API or CLI.
   (Maven and Gradle; Spring Boot, Quarkus), .NET (ASP.NET Core and console apps), Ruby
   (Bundler; Rails, Sinatra and other Rack apps, Jekyll), PHP (Composer; Laravel, Symfony, Slim,
   plain sites), Rust (cargo; Axum, Actix Web, Rocket …) and static sites.
+- **Anything else is set up by hand** (ADR-0049): when nothing is recognised, Add app asks what
+  the app needs (a managed runtime at a version, or none), its install, build and start commands,
+  what it answers on (HTTP, another TCP server such as a game server, or nothing) and how long it
+  may take to start (`plan.startTimeoutSeconds`). A found plan can be changed the same way, and
+  all of it stays editable in app settings → Commands.
 - **Managed runtimes**, downloaded on demand: Node, Python through a managed uv, Go, Java
   (a Temurin JDK with Maven or Gradle), .NET (the SDK), Ruby (a pinned build), PHP (with Composer) and Rust (a rustup toolchain). Each Python app gets its own `.venv` in its folder
   (ADR-0037); Go apps are built into `.selfhost/bin` with modules cached in the engine's data
@@ -160,7 +171,11 @@ not only through the API or CLI.
   `${PORT}` for servers that take their address as arguments.
 - **Deployments** follow a state machine. The supervisor (ADR-0013) spawns, restarts and stops
   process trees, with crash-loop backoff and rotating NDJSON log segments. Host ports are
-  allocated automatically. Apps set to start with the computer come back after a crash or reboot.
+  allocated automatically (41000–41999). A start whose port another program holds fails and
+  names the port, instead of that program answering for the app. A port counts as taken when it
+  can't be bound or something answers on it (macOS and Windows allow binding 127.0.0.1 beside a
+  program listening on every address). The readiness and port checks hang up politely (FIN,
+  reading the app's greeting) so apps that greet each connection aren't crashed by a reset. Apps set to start with the computer come back after a crash or reboot.
   Its socket is owner-only from the moment it exists (bound in a `0700` folder, then moved into
   place, like the daemon's), and a live supervisor's socket is never taken over.
 - **Logs** (ADR-0028): rotated segments are compressed with zstd (`.ndjson.zst`, `node:zlib`) and read
@@ -264,6 +279,22 @@ not only through the API or CLI.
 
 Roughly in the order I'd do it. Each item names the doc or ADR that already describes it.
 
+### In flight (start here)
+
+- **Layout-shift pass over the desktop UI**, with Emil Kowalski's `fix-layout-shift` skill
+  (`github.com/emilkowalski/skills`, `skills/fix-layout-shift`; install it into
+  `~/.claude/skills/`). Not started. **All its fixes go in one PR.** Measure the real Electron
+  app the way `scripts/walkthroughs/full.mjs` drives it (DevTools protocol), with 4× CPU
+  throttling at the window's narrowest width (860) and 1440. Cover every route in
+  `apps/client-ui/src/routes`, the Add app, App settings and Workspace settings dialogs, and
+  the after-click cases: buttons whose label changes (Save → Saving…), errors pushing buttons,
+  live numbers without `tabular-nums`, hover borders. Report each cause as Mis-tap, Jump or
+  Jitter with the fix's `file:line` and before/after.
+- **See the hand-written app forms in the real app** (ADR-0049, PR #103). They're covered by
+  unit tests and an engine end-to-end test, but nobody has used them in the running app yet:
+  add a folder nothing recognises, fill in "Tell us how to run it", launch it, then change it
+  in App settings → Commands. Add it to `full.mjs`.
+
 ### Next up (small, finishes what's there)
 
 - **Rebuild the app tabs** (Overview, Console, Code, Git, Tunnel, Deployments) from the rules in
@@ -327,9 +358,11 @@ Things I noticed along the way that aren't in any doc yet.
   For people helping friends, it's the easiest way past NAT without a relay.
 - **Record a decision for limits on native apps:** today they're Docker only (ADR-0030). Job
   Objects on Windows and cgroups on Linux could cover native apps later, but that isn't decided.
-- **Run `pnpm audit --prod` before each release.** On 5 Dec 2026 it still reports `cross-spawn`
-  (< 7.1.1) and `minimatch` (11.0.9), both only through eslint in `packages/config` and never
-  shipped. Their fixes were too new for the release-age rule; bump them once they're old enough.
+- **Run `pnpm audit` before each release.** `--prod` is clean. On 5 Dec 2026 the full audit
+  still lists build tools only, with no upstream fix yet: `tar` 7 (symlink escapes and DoS while
+  unpacking) through electron-builder 26.18, which hasn't moved to tar 8, and an old `esbuild`
+  through drizzle-kit's `@esbuild-kit` loader (its dev-server bug; we never serve). Bump them when
+  electron-builder and drizzle-kit do.
 - **Unguessable pipe names on Windows** (needs an ADR). The daemon's and supervisor's named pipes
   have predictable names (`selfhost-…-<user>`). On a computer shared by several accounts, another
   account could create one first, and the app (or daemon) would then send its token (or app
