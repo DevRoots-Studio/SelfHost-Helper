@@ -22,10 +22,10 @@
     "@peculiar/x509": "2.1.0",
     "@selfhost/contracts": "workspace:*",
     "@selfhost/db": "workspace:*",
-    "@selfhost/detector-node": "workspace:*",
-    "@selfhost/detector-go": "workspace:*",
     "@selfhost/detector-dotnet": "workspace:*",
+    "@selfhost/detector-go": "workspace:*",
     "@selfhost/detector-java": "workspace:*",
+    "@selfhost/detector-node": "workspace:*",
     "@selfhost/detector-php": "workspace:*",
     "@selfhost/detector-python": "workspace:*",
     "@selfhost/detector-ruby": "workspace:*",
@@ -45,6 +45,7 @@
   "devDependencies": {
     "@selfhost/client-sdk": "workspace:*",
     "@selfhost/config": "workspace:*",
+    "@types/node": "24.19.4",
     "concurrently": "10.0.7"
   }
 }
