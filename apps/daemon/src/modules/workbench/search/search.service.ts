@@ -184,6 +184,8 @@ export class SearchService {
         stderr = (stderr + String(d)).slice(-2000);
       });
       const lines = createInterface({ input: child.stdout });
+      // readline re-throws the stream's errors unless it has its own listener.
+      lines.on("error", () => {});
       lines.on("line", (raw) => {
         if (truncated) return;
         let event: { type: string; data?: RgMatch };
