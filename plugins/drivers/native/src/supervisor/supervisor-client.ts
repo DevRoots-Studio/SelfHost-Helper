@@ -47,7 +47,12 @@ export class SupervisorClient {
 
   private constructor(socket: net.Socket) {
     this.#socket = socket;
-    readline.createInterface({ input: socket }).on("line", (line) => this.#onLine(line));
+    readline
+      .createInterface({ input: socket })
+      .on("line", (line) => this.#onLine(line))
+      // readline re-throws the socket's errors unless it has its own listener; the socket's
+      // handler below deals with them (a supervisor that went away mid-write: EPIPE).
+      .on("error", () => {});
     this.closed = new Promise((resolve) => {
       socket.once("close", () => {
         this.#closed = true;
