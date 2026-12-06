@@ -10,6 +10,23 @@ const fitsPlanLimits = (steps: { args: string[] }[] | undefined) =>
 const tcp = { type: "tcp", port: "web", intervalMs: 10_000, timeoutMs: 3000 };
 
 describe("python detector", () => {
+  it("runs a chat bot in the background, with no port; one with a web framework keeps it", async () => {
+    const bot = await detect({ "requirements.txt": "discord.py==2.7.1\n", "main.py": "" });
+    expect(bot!.plan.ports).toEqual([]);
+    expect(bot!.plan.healthCheck).toBeUndefined();
+    expect(bot!.warnings ?? []).not.toContainEqual(expect.stringMatching(/PORT/));
+    const telegram = await detect({
+      "requirements.txt": "python-telegram-bot==22.8\n",
+      "main.py": "",
+    });
+    expect(telegram!.plan.ports).toEqual([]);
+    const withWeb = await detect({
+      "requirements.txt": "fastapi==0.163.0\nuvicorn==0.54.0\naiogram==3.0.0\n",
+      "main.py": "from fastapi import FastAPI\napp = FastAPI()\n",
+    });
+    expect(withWeb!.plan.ports).toHaveLength(1);
+  });
+
   it("ignores folders with no Python manifest or entry script", async () => {
     expect(await detect({ "index.html": "<h1>hi</h1>" })).toBeNull();
     expect(await detect({ "package.json": "{}", "tools/x.py": "" })).toBeNull();

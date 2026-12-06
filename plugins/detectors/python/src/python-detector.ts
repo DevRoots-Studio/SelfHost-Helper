@@ -36,6 +36,17 @@ const MANIFESTS = [
 ];
 const ENTRY_SCRIPTS = ["main.py", "app.py", "manage.py"];
 
+/** Chat bot libraries (normalized names): an app on one of these has no web port. */
+export const BOT_LIBRARIES = [
+  "discord-py",
+  "py-cord",
+  "nextcord",
+  "python-telegram-bot",
+  "aiogram",
+  "pytelegrambotapi",
+  "slack-bolt",
+];
+
 /**
  * Python apps (09-detection-pipeline, ADR-0037): dependencies from uv.lock, requirements.txt or
  * pyproject.toml, installed with uv into the app's `.venv`; Python version from
@@ -121,8 +132,15 @@ export const pythonDetector: Detector = {
       fw.start ? `It starts with: ${[fw.start.command, ...fw.start.args].join(" ")}` : "",
     ].filter(Boolean);
 
+    // A chat bot (and no web framework) answers its chat service, not a port: a background app.
+    const bot = !framework && BOT_LIBRARIES.some((name) => deps.has(name));
+    if (bot) {
+      explanation.push(
+        "It's a bot: it talks to its chat service and has no web page, so it runs in the background.",
+      );
+    }
     const warnings = [...installer.warnings, ...(fw.warnings ?? [])];
-    if (fw.start && !usesPlaceholders(fw.start.args)) {
+    if (fw.start && !bot && !usesPlaceholders(fw.start.args)) {
       warnings.push("Make sure the app listens on the port in the PORT setting.");
     }
 
@@ -140,11 +158,12 @@ export const pythonDetector: Detector = {
       build: fw.build ?? [],
       ...(fw.start && { start: fw.start }),
       workdir: ".",
-      ports: [{ name: "web", protocol: "http" }],
+      ports: bot ? [] : [{ name: "web", protocol: "http" }],
       env: await envFromExamples(snapshot, files),
-      ...(fw.start && {
-        healthCheck: { type: "tcp", port: "web", intervalMs: 10_000, timeoutMs: 3000 },
-      }),
+      ...(fw.start &&
+        !bot && {
+          healthCheck: { type: "tcp", port: "web", intervalMs: 10_000, timeoutMs: 3000 },
+        }),
       notes: explanation,
     };
     // Below Node at equal footing: a JS app with a helper requirements.txt stays a JS app.
