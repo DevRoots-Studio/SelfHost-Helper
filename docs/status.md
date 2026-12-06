@@ -188,6 +188,13 @@ not only through the API or CLI.
 - **Native and Docker drivers** (ADR-0012): each app can run on the computer or in a container.
   The Docker driver builds images from driver-agnostic plans, and handles statuses, log following
   and container stats. It works with Docker and with Podman's `docker` command. **CPU and memory limits** (ADR-0030) work in Docker only.
+- **First-run guide:** after becoming the owner (and for anyone who can add apps), a full-screen
+  guide has them host an example from
+  [DevRoots-Studio/selfhost-examples](https://github.com/DevRoots-Studio/selfhost-examples)
+  (18 apps: static, Node.js, Python, Go, PHP, Ruby, Rust, .NET, including bots and APIs), see it
+  live, and learn the tabs. It can't be closed until it's done, and picks up where it was left;
+  progress is kept per person on the engine. The examples are cloned into "SelfHost Apps" in the
+  engine computer's home folder.
 - **One-click databases** (ADR-0053): New app → A database adds PostgreSQL 17, MySQL 8.4,
   MariaDB 11, Redis 7 or MongoDB 8 as an app of its own, in Docker from an exact image, with a
   generated user and password (secret settings) and its data in a Docker volume. An app's
@@ -360,7 +367,8 @@ Nothing right now: the next items are below.
     - unsigned distribution (ADR-0018), including the macOS flow
 13. **Auto-update** of the client and daemon (16).
 14. **v0 → V1 bridge release** (ADR-0017): import v0 projects and settings.
-15. **Onboarding and sample apps** (ADR-0021, ADR-0033, 15-onboarding-ux).
+15. **Onboarding, the rest:** sample apps with a database, and a guide for people who join a
+    workspace (they can't add apps). The first-run guide and the examples repo are done.
 16. **Tray** with live controls for every workspace (16). Start minimized and launch at login.
 17. **Product analytics**, opt-in through PostHog (ADR-0016).
 
