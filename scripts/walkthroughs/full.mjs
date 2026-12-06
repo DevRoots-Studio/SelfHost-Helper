@@ -1209,7 +1209,8 @@ try {
     await sleep(500);
     await app.shot("06g-git-clone");
     await app.click("Clone and look", "[role=dialog] button");
-    const cloned = await app.waitFor(/couldn't tell what this is|Here's what we found/, 120000);
+    // Hello-World is only a README: nothing is recognised, so Add app asks how to run it.
+    const cloned = await app.waitFor(/Tell us how to run it|Here's what we found/, 120000);
     check(
       "a repository is cloned from its address, then looked at",
       ok(cloned) && fs.existsSync(path.join(tmp, "Hello-World", "README")),
