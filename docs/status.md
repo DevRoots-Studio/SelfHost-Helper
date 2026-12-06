@@ -215,7 +215,11 @@ not only through the API or CLI.
     zone. Runs are queued jobs, so they survive restarts; a run missed while the engine was off
     runs once. A stopped app isn't started by either.
   - each deployment records what started it (a commit, a schedule)
-  - webhooks (so a push deploys at once) aren't done yet
+  - **webhooks**, so a push deploys at once: `POST /hooks/<id>` takes signed deliveries from
+    GitHub, Gitea and Forgejo, GitLab and Bitbucket (checked over the raw body against a secret
+    sealed at rest; wrong signatures limited per address). A push runs the same check as "Check
+    now"; while the webhook works, polling slows to hourly. App settings shows the payload URL
+    (built from the engine's internet address, typed once per device) and the secret, once
 
 ### Toolchain (ADR-0015)
 
@@ -310,8 +314,8 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
    .NET (ADR-0041), Ruby (ADR-0043), PHP (ADR-0044) and Rust (ADR-0045).
 2. **Git, the rest** (16): rebase and per-line staging. The basics, stash and tags are done
    (ADR-0042).
-3. **Push-to-deploy, the rest** (ADR-0034): webhooks, for a deploy as soon as a push lands when
-   the engine is reachable. Polling and schedules are done (ADR-0048).
+3. **Push-to-deploy:** done (polling, schedules and webhooks; ADR-0034, ADR-0048). Webhooks need
+   the engine reachable from the internet; Domains and HTTPS (item 4) will make that easier.
 4. **Domains and HTTPS for apps** through Caddy (ADR-0025).
 5. **One-click databases** (Postgres, MySQL, Redis…), Docker only (ADR-0027).
 6. **Logs, the rest:** search across logs (a streaming scan over a time range, ADR-0028), the
