@@ -64,6 +64,13 @@
       "when": 1796554386882,
       "tag": "0008_tough_the_renegades",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796557845190,
+      "tag": "0009_rainy_tomorrow_man",
+      "breakpoints": true
     }
   ]
 }
