@@ -104,5 +104,24 @@ export const PlanSchema = z.object({
    * failed; 60 when unset. Game servers that generate a world on first start need more.
    */
   startTimeoutSeconds: z.number().int().min(10).max(1800).optional(),
+  /**
+   * Run a ready-made image instead of building one (databases, ADR-0053; Docker only). Its data
+   * lives in a Docker volume of its own, mounted at `dataPath`.
+   */
+  image: z
+    .object({
+      /** With an exact tag, e.g. "postgres:17.7-alpine". */
+      name: z
+        .string()
+        .min(3)
+        .max(200)
+        .regex(/^[\w./-]+:[\w.-]+$/),
+      /** Where it listens inside the container; published on the service's port. */
+      port: z.number().int().min(1).max(65535),
+      dataPath: z.string().startsWith("/").max(300).optional(),
+      /** Its command's arguments, after the image's entry point (settings as ${KEY}). */
+      args: z.array(z.string().max(500)).max(30).optional(),
+    })
+    .optional(),
 });
 export type Plan = z.infer<typeof PlanSchema>;

@@ -46,7 +46,21 @@ export class ProjectsController {
   @Implement(contract.projects.delete)
   delete() {
     return implement(contract.projects.delete).handler(({ context, input }) =>
-      this.projects.delete(requireCaller(context), input.id),
+      this.projects.delete(requireCaller(context), input.id, input.deleteData),
+    );
+  }
+
+  @Implement(contract.projects.createDatabase)
+  createDatabase() {
+    return implement(contract.projects.createDatabase).handler(({ context, input }) =>
+      this.projects.createDatabase(requireCaller(context), input),
+    );
+  }
+
+  @Implement(contract.projects.connectDatabase)
+  connectDatabase() {
+    return implement(contract.projects.connectDatabase).handler(({ context, input }) =>
+      this.projects.connectDatabase(requireCaller(context), input),
     );
   }
 }

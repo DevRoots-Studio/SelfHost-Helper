@@ -37,7 +37,14 @@ interface ImageSpec {
   image: string;
   /** Port inside the container when the image fixes it; otherwise the service's PORT. */
   containerPort: number | null;
+  /** A ready-made image's data folder, kept in the service's own volume (ADR-0053). */
+  dataPath?: string;
+  /** Arguments after the image's entry point. */
+  args?: string[];
 }
+
+/** The Docker volume a service's data lives in. */
+export const volumeName = (serviceId: string) => `selfhost-${serviceId}-data`;
 
 /** A container as the stats view sees it: status, start, restarts and resource use. */
 export interface ContainerSample extends ResourceSample {
@@ -115,6 +122,23 @@ export class DockerDriver implements Driver {
   }
 
   async prepare(ctx: DriverContext, plan: Plan): Promise<PreparedArtifact> {
+    if (plan.image) {
+      // A ready-made image (a database): pulled, not built.
+      ctx.log(`Getting ${plan.image.name}`);
+      const code = await this.#cli.stream(
+        ["pull", plan.image.name],
+        (line, stream) => ctx.log(line, stream),
+        { signal: ctx.signal, timeoutMs: 30 * 60_000 },
+      );
+      if (code !== 0) throw new Error(`Docker couldn't get ${plan.image.name} (exit code ${code})`);
+      const spec: ImageSpec = {
+        image: plan.image.name,
+        containerPort: plan.image.port,
+        ...(plan.image.dataPath && { dataPath: plan.image.dataPath }),
+        ...(plan.image.args && { args: plan.image.args }),
+      };
+      return { driver: "docker", ref: JSON.stringify(spec) };
+    }
     const workdir = inside(ctx.sourceRoot, plan.workdir);
     const image = imageName(ctx.serviceId, ctx.deploymentId);
     const own = path.join(workdir, "Dockerfile");
@@ -209,7 +233,9 @@ export class DockerDriver implements Driver {
         ? [`--memory=${limits.memoryBytes}`, `--memory-swap=${limits.memoryBytes}`]
         : []),
       ...(limits?.cpus ? [`--cpus=${limits.cpus}`] : []),
+      ...(spec.dataPath ? ["--volume", `${volumeName(ctx.serviceId)}:${spec.dataPath}`] : []),
       spec.image,
+      ...(spec.args ?? []),
     ];
     const result = await this.#cli.run(args, { env });
     if (result.exitCode !== 0) {
@@ -228,6 +254,22 @@ export class DockerDriver implements Driver {
       .join(", ");
     ctx.log(`Started container ${name}${limitNote ? ` (limited to ${limitNote})` : ""}`);
     return { driver: "docker", ref: name };
+  }
+
+  async forget(serviceId: string, opts: { data: boolean }): Promise<void> {
+    await this.#cli.run(["rm", "--force", containerName(serviceId)]);
+    const images = await this.#cli.run([
+      "images",
+      "--quiet",
+      "--filter",
+      `label=${LABEL}.service=${serviceId}`,
+    ]);
+    const ids = images.stdout
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (ids.length) await this.#cli.run(["rmi", "--force", ...new Set(ids)]);
+    if (opts.data) await this.#cli.run(["volume", "rm", "--force", volumeName(serviceId)]);
   }
 
   async stop(_ctx: DriverContext, handle: RunHandle, opts: { graceMs: number }): Promise<void> {

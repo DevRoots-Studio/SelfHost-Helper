@@ -188,6 +188,11 @@ not only through the API or CLI.
 - **Native and Docker drivers** (ADR-0012): each app can run on the computer or in a container.
   The Docker driver builds images from driver-agnostic plans, and handles statuses, log following
   and container stats. It works with Docker and with Podman's `docker` command. **CPU and memory limits** (ADR-0030) work in Docker only.
+- **One-click databases** (ADR-0053): New app → A database adds PostgreSQL 17, MySQL 8.4,
+  MariaDB 11, Redis 7 or MongoDB 8 as an app of its own, in Docker from an exact image, with a
+  generated user and password (secret settings) and its data in a Docker volume. An app's
+  settings → Environment → Connect a database adds the URL (`DATABASE_URL`…) as a secret setting;
+  removing a database can delete its data too.
 - **Domains and HTTPS** (ADR-0025, ADR-0052): an app's Tunnel tab adds its own domains; the
   engine runs a managed Caddy 2.11.9 (pinned SHA-512) from a config file it writes, admin API
   off, restarted when domains change, with certificates obtained and renewed automatically (Caddy's
@@ -330,7 +335,8 @@ Nothing right now: the next items are below.
    the engine reachable from the internet; Domains and HTTPS (item 4) will make that easier.
 4. **Domains and HTTPS:** done (ADR-0025, ADR-0052). Static files served by Caddy directly, and the
    engine itself at a domain (for webhooks), are later changes.
-5. **One-click databases** (Postgres, MySQL, Redis…), Docker only (ADR-0027).
+5. **One-click databases:** done (ADR-0027, ADR-0053). Dumps of their data as backups, and a
+   shared Docker network for apps in Docker, are later changes.
 6. **Logs, the rest:** search across logs (a streaming scan over a time range, ADR-0028), the
    per-segment index for seeking by time, and per-app retention overrides. Compression,
    retention and download are done.

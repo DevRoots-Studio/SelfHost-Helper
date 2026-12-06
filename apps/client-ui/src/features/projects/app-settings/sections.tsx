@@ -346,15 +346,19 @@ export function RemoveSection({
   connectionId,
   projectId,
   name,
+  database = false,
 }: {
   connectionId: string;
   projectId: string;
   name: string;
+  /** A database: its data (a Docker volume) can go too, or be kept (ADR-0053). */
+  database?: boolean;
 }) {
   const navigate = useNavigate();
   const [confirming, setConfirming] = useState(false);
+  const [deleteData, setDeleteData] = useState(false);
   const remove = useAction(async () => {
-    await (await daemon(connectionId)).projects.delete({ id: projectId });
+    await (await daemon(connectionId)).projects.delete({ id: projectId, deleteData });
     refresh(projectsAtom(connectionId));
     closeAppSettings();
     await navigate({ to: "/w/$connectionId", params: { connectionId } });
@@ -364,7 +368,11 @@ export function RemoveSection({
       <SettingsRow
         data-setting="remove"
         title="Remove this app"
-        description="Stops it and forgets its settings and history. Your folder and its files are not touched."
+        description={
+          database
+            ? "Stops it and forgets its settings and history."
+            : "Stops it and forgets its settings and history. Your folder and its files are not touched."
+        }
         control={
           <Button variant="destructive-outline" size="sm" onClick={() => setConfirming(true)}>
             <Trash2Icon />
@@ -372,11 +380,35 @@ export function RemoveSection({
           </Button>
         }
       />
+      {database && (
+        <SettingsRow
+          data-setting="remove-data"
+          title="Delete its data too"
+          description={
+            deleteData
+              ? "Everything stored in it is deleted with it. This can't be undone."
+              : "Its data is kept in Docker, so a database added again can't use it, but nothing is lost."
+          }
+          control={
+            <Switch
+              aria-label="Delete its data too"
+              checked={deleteData}
+              onCheckedChange={setDeleteData}
+            />
+          }
+        />
+      )}
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
         title={`Remove ${name}?`}
-        description="It stops right away. Its settings, logs and history are deleted. Your folder stays as it is."
+        description={
+          database
+            ? deleteData
+              ? "It stops right away, and everything stored in it is deleted. This can't be undone."
+              : "It stops right away. Its settings, logs and history are deleted; its data is kept in Docker."
+            : "It stops right away. Its settings, logs and history are deleted. Your folder stays as it is."
+        }
         confirmLabel="Remove app"
         pendingLabel="Removing…"
         pending={remove.pending}

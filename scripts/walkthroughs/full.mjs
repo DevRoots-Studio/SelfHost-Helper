@@ -2,7 +2,7 @@
 // set up, add and run an app, console, code, stop/start, every settings page, quit and reopen,
 // the "Start the engine" button, and (when `docker` works here) running the app in Docker.
 // node scripts/walkthroughs/full.mjs <repo> <shots dir>
-// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 / SKIP_RUBY=1 / SKIP_PHP=1 / SKIP_RUST=1 / SKIP_CUSTOM=1 / SKIP_HISTORY=1 / SKIP_BACKUPS=1 / SKIP_DOMAINS=1 / SKIP_MOTION=1 to skip those parts.
+// Set SKIP_DOCKER=1 to skip the Docker part, SKIP_PYTHON=1 / SKIP_GO=1 / SKIP_JAVA=1 / SKIP_DOTNET=1 / SKIP_GIT=1 / SKIP_RUBY=1 / SKIP_PHP=1 / SKIP_RUST=1 / SKIP_CUSTOM=1 / SKIP_HISTORY=1 / SKIP_BACKUPS=1 / SKIP_DOMAINS=1 / SKIP_DATABASES=1 / SKIP_MOTION=1 to skip those parts.
 // Besides the screenshots it records GIFs of the flows (needs ImageMagick's `magick`).
 import { spawn, spawnSync } from "node:child_process";
 import http from "node:http";
@@ -2043,6 +2043,82 @@ try {
   await app.evaluate(
     `localStorage.setItem("selfhost:sidebar-groups", JSON.stringify({ ${JSON.stringify(connId)}: [{ id: "old", name: "Old group", color: null, collapsed: false, projectIds: [${JSON.stringify(projId)}] }] })); "ok"`,
   );
+
+  // 8b. A database in Docker (ADR-0053): add Redis, connect hello-app to it, remove it with its data.
+  if (dockerHere && !process.env.SKIP_DATABASES) {
+    const volumesBefore = spawnSync(
+      "docker",
+      ["volume", "ls", "-q", "--filter", "name=selfhost-"],
+      {
+        encoding: "utf8",
+      },
+    )
+      .stdout.split("\n")
+      .filter(Boolean);
+    let opened = await app.click("New app");
+    if (opened !== "ok") {
+      await app.evaluate(
+        `(() => { const t = document.querySelector("aside [aria-label=Add]"); for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) t.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerType: "mouse" })); })()`,
+      );
+      await sleep(300);
+      opened = await app.click("New app", "[role=menuitem]");
+    }
+    await app.waitFor("Where's your app?");
+    await app.click("A database", "[role=dialog] button, [role=dialog] [role=radio]");
+    await app.waitFor("Add a database", 10000, app.dialog);
+    await app.click("Redis", "[role=dialog] [role=radio]");
+    await app.click("Add database", "[role=dialog] button[type=submit]");
+    const dbRunning = await app.waitFor("It keeps running", 300000);
+    check("a Redis database is added and runs in Docker", ok(dbRunning), dbRunning);
+    await app.shot("10b-database-launched");
+    await app.closeDialog();
+    await sleep(800);
+    await app.click("hello-app", "aside a");
+    await app.waitFor("hello-app", 10000, app.main);
+    await app.click("", "button[aria-label='App settings']");
+    await app.waitFor("Name, color and icon.");
+    await app.click("Environment", "nav[aria-label='App settings sections'] button");
+    await app.waitFor("Connect a database", 10000, app.dialog);
+    await app.click("Connect", "[role=dialog] button");
+    const connected = await app.waitFor("REDIS_URL", 15000, app.dialog);
+    check("connecting gives the app REDIS_URL", ok(connected), connected);
+    await app.shot("10c-database-connected");
+    await app.closeDialog();
+    await sleep(600);
+    await app.click("Redis", "aside a");
+    await app.waitFor("Redis", 10000, app.main);
+    await app.click("", "button[aria-label='App settings']");
+    await app.waitFor("Name, color and icon.");
+    await app.click("Danger zone", "nav[aria-label='App settings sections'] button");
+    await app.click("", "[role=dialog] [role=switch][aria-label='Delete its data too']");
+    await sleep(300);
+    const dataSwitch = await app.evaluate(
+      `document.querySelector("[role=dialog] [role=switch][aria-label='Delete its data too']")?.getAttribute("aria-checked")`,
+    );
+    check("deleting its data is chosen", dataSwitch === "true", String(dataSwitch));
+    await app.click("Remove…", "[role=dialog] button");
+    await sleep(500);
+    await app.click("Remove app", "[role=alertdialog] button, [role=dialog] button");
+    const sidebarHasRedis = () =>
+      app.evaluate(
+        `[...document.querySelectorAll("aside a")].some((a) => a.textContent.trim() === "Redis")`,
+      );
+    let still = true;
+    for (let i = 0; i < 60 && still; i++) {
+      await sleep(500);
+      still = await sidebarHasRedis();
+    }
+    const volumesAfter = spawnSync("docker", ["volume", "ls", "-q", "--filter", "name=selfhost-"], {
+      encoding: "utf8",
+    })
+      .stdout.split("\n")
+      .filter(Boolean);
+    check(
+      "the database is removed with its data",
+      !still && volumesAfter.length === volumesBefore.length,
+      `sidebar has Redis: ${still}; volumes ${volumesBefore.length} → ${volumesAfter.length}`,
+    );
+  }
 
   // 9. Quit: the engine keeps running, and so does the app.
   const pidBefore = enginePid();

@@ -31,6 +31,7 @@ import {
 import { appSettingsIndex, searchAppSettings } from "./app-settings-search";
 import { APP_SECTION_BY_ID, APP_SETTINGS_SECTIONS } from "./app-settings-sections";
 import { CommandsSection } from "./commands-section";
+import { ConnectDatabase } from "./connect-database";
 import { AutomationSection } from "./automation-section";
 import { EnvSection, GeneralSection, RemoveSection, RunningSection } from "./sections";
 
@@ -112,8 +113,10 @@ function Body({
         plan: service?.plan ? (service.plan.start ? "start" : "static") : "none",
         canViewEnv,
         canRemove,
+        canEditEnv: can("ENV_EDIT"),
+        database: service?.kind === "database",
       }),
-    [service, canViewEnv, canRemove],
+    [service, canViewEnv, canRemove, can],
   );
   if (!project) return null;
 
@@ -216,10 +219,22 @@ function SectionBody({
     case "automation":
       return service ? <AutomationSection connectionId={connectionId} service={service} /> : null;
     case "environment":
-      return service ? <EnvSection connectionId={connectionId} service={service} /> : null;
+      return service ? (
+        <>
+          <EnvSection connectionId={connectionId} service={service} />
+          {service.kind !== "database" && (
+            <ConnectDatabase connectionId={connectionId} service={service} />
+          )}
+        </>
+      ) : null;
     case "danger":
       return (
-        <RemoveSection connectionId={connectionId} projectId={project.id} name={project.name} />
+        <RemoveSection
+          connectionId={connectionId}
+          projectId={project.id}
+          name={project.name}
+          database={service?.kind === "database"}
+        />
       );
   }
 }
