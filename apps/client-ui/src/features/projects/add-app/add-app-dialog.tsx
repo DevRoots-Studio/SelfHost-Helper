@@ -613,11 +613,13 @@ function WriteUpStep({
             commands that install, build and start it, as you would in a terminal.
           </Alert>
         )}
-        {draft.result.warnings.map((w) => (
-          <Alert key={w} tone="warning">
-            {w}
-          </Alert>
-        ))}
+        {/* Nothing found: the engine's only warning says what the note above already does. */}
+        {found &&
+          draft.result.warnings.map((w) => (
+            <Alert key={w} tone="warning">
+              {w}
+            </Alert>
+          ))}
         <PlanFormFields
           form={form}
           problem={problem}
