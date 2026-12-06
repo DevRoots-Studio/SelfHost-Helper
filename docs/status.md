@@ -1,7 +1,7 @@
 # V1 status and roadmap
 
 Where the V1 rebuild stands, what's left, and what to do next. **Living document:** update it in
-the same PR as the work it describes. Last updated 2026-12-05.
+the same PR as the work it describes. Last updated 2026-12-06.
 
 The design itself is in the [architecture docs](architecture/) and [ADRs](adr/README.md). This
 page only tracks progress against them.
@@ -90,6 +90,8 @@ scripts drive the real app; on a machine without Docker they use a stand-in `doc
   attribution lines in commits or PRs.
 - **Code layout:** no flat `src` folders. Group by concern, as in
   [01-repository-layout](architecture/01-repository-layout.md).
+- **Library APIs:** check the current docs (Context7) before using a library API. Nothing
+  deprecated: a deprecation warning counts as a bug.
 - **Dependencies:** pnpm enforces a minimum release age. Pick an older version rather than adding
   an exclusion. Don't swap frameworks without discussing it first.
 - **Processes:** tests and scripts only stop processes they started themselves (by PID, never by
@@ -273,6 +275,27 @@ not only through the API or CLI.
 ## 3. What's left
 
 Roughly in the order I'd do it. Each item names the doc or ADR that already describes it.
+
+### In flight (start here)
+
+- **PR #101, `@types/node` everywhere:** every workspace package declares `@types/node`
+  `24.19.4` as an exact devDependency, so editors stop flagging Node globals in loose config
+  files. Open and behind `v1`: rebase it, rerun `pnpm install`, typecheck and tests, wait for
+  green CI on all three systems, merge. It also adds "pin exact versions" to the Dependencies
+  rule below.
+- **Layout-shift pass over the desktop UI**, with Emil Kowalski's `fix-layout-shift` skill
+  (`github.com/emilkowalski/skills`, `skills/fix-layout-shift`; install it into
+  `~/.claude/skills/`). Not started. **All its fixes go in one PR.** Measure the real Electron
+  app the way `scripts/walkthroughs/full.mjs` drives it (DevTools protocol), with 4× CPU
+  throttling at the window's narrowest width (860) and 1440. Cover every route in
+  `apps/client-ui/src/routes`, the Add app, App settings and Workspace settings dialogs, and
+  the after-click cases: buttons whose label changes (Save → Saving…), errors pushing buttons,
+  live numbers without `tabular-nums`, hover borders. Report each cause as Mis-tap, Jump or
+  Jitter with the fix's `file:line` and before/after.
+- **See the hand-written app forms in the real app** (ADR-0049, PR #103). They're covered by
+  unit tests and an engine end-to-end test, but nobody has used them in the running app yet:
+  add a folder nothing recognises, fill in "Tell us how to run it", launch it, then change it
+  in App settings → Commands. Add it to `full.mjs`.
 
 ### Next up (small, finishes what's there)
 
