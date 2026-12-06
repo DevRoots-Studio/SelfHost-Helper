@@ -725,7 +725,12 @@ try {
 
   // 5. Code: the file tree and the editor.
   await app.click("Code", "nav a");
-  const code = await app.waitFor("server.js", 15000, app.main);
+  // A window nobody can see (an idle or locked screen) gets no frames, and a tab switch waits for
+  // one to show; screenshots make frames, as a visible window would.
+  const code = await app.waitFor("server.js", 15000, async () => {
+    await app.shot("frame");
+    return app.main();
+  });
   check("code tab lists the app files", ok(code) && code.includes("notes.txt"), code);
   await app.click("notes.txt", "[role=treeitem]");
   const editor = await app.waitFor(/second line/, 15000, () =>
