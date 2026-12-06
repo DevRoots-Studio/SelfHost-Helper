@@ -151,7 +151,17 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
         removals: ServiceRemovals,
         events: EventBus,
         config: DaemonConfig,
-      ) => new ProjectsService(store, runner, secrets, removals, events, Date.now, config.appPorts),
+      ) =>
+        new ProjectsService(
+          store,
+          runner,
+          secrets,
+          removals,
+          events,
+          Date.now,
+          config.appPorts,
+          path.join(config.dataDir, "databases"),
+        ),
     },
     ProjectsLifecycle,
   ],

@@ -5,7 +5,13 @@ import type { Plan } from "@selfhost/domain";
 import type { DriverContext } from "@selfhost/plugin-sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import type { CliOptions, CliResult, DockerCli } from "./cli/docker-cli.js";
-import { DockerDriver, containerName, exposedPort, imageName } from "./docker-driver.js";
+import {
+  containerName,
+  DockerDriver,
+  exposedPort,
+  imageName,
+  volumeName,
+} from "./docker-driver.js";
 
 interface Call {
   args: string[];
@@ -124,6 +130,61 @@ describe("DockerDriver", () => {
     expect(lines.at(-1)).toBe(
       "Started container selfhost-svc_1 (limited to 1.5 CPU, 512 MB memory)",
     );
+  });
+
+  it("pulls a ready-made image and keeps its data in the service's own volume", async () => {
+    const { cli, calls } = fakeCli((args) =>
+      args[0] === "pull" ? { lines: ["17.7-alpine: Pulling from library/postgres"] } : {},
+    );
+    const driver = new DockerDriver({ cli });
+    const { ctx, lines } = context(project(), {
+      env: { PORT: "41500", POSTGRES_PASSWORD: "s3cret value" },
+    });
+    const artifact = await driver.prepare(ctx, {
+      ...plan,
+      image: {
+        name: "postgres:17.7-alpine",
+        port: 5432,
+        dataPath: "/var/lib/postgresql/data",
+        args: ["postgres", "-c", "max_connections=50"],
+      },
+    });
+    expect(calls[0]!.args).toEqual(["pull", "postgres:17.7-alpine"]);
+    expect(calls.some((c) => c.args[0] === "build")).toBe(false);
+    expect(lines).toContain("17.7-alpine: Pulling from library/postgres");
+
+    await driver.start(ctx, artifact);
+    const run = calls.find((c) => c.args[0] === "run")!;
+    expect(run.args).toEqual(
+      expect.arrayContaining([
+        "--publish",
+        "127.0.0.1:41500:5432",
+        "--volume",
+        `${volumeName("Svc_1")}:/var/lib/postgresql/data`,
+      ]),
+    );
+    // The image comes after the options, and its arguments after it.
+    expect(run.args.slice(-4)).toEqual([
+      "postgres:17.7-alpine",
+      "postgres",
+      "-c",
+      "max_connections=50",
+    ]);
+    expect(run.args.join(" ")).not.toContain("s3cret");
+    expect(run.env).toMatchObject({ POSTGRES_PASSWORD: "s3cret value", PORT: "5432" });
+  });
+
+  it("forgets a removed service: its container, images and, when asked, its data", async () => {
+    const { cli, calls } = fakeCli((args) =>
+      args[0] === "images" ? { stdout: "abc\ndef\n" } : {},
+    );
+    const driver = new DockerDriver({ cli });
+    await driver.forget("Svc_1", { data: false });
+    expect(calls.map((c) => c.args[0])).toEqual(["rm", "images", "rmi"]);
+    expect(calls[2]!.args).toEqual(["rmi", "--force", "abc", "def"]);
+    calls.length = 0;
+    await driver.forget("Svc_1", { data: true });
+    expect(calls.at(-1)!.args).toEqual(["volume", "rm", "--force", volumeName("Svc_1")]);
   });
 
   it("uses the project's Dockerfile and its EXPOSEd port", async () => {

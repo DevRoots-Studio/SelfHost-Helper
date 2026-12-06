@@ -77,7 +77,7 @@ export const ServiceSchema = z.object({
   id: z.string(),
   projectId: z.string(),
   name: z.string(),
-  kind: z.enum(["web", "api", "worker", "static", "other"]),
+  kind: z.enum(["web", "api", "worker", "static", "database", "other"]),
   driver: z.enum(["native", "docker", "kubernetes"]),
   source: ServiceSourceSchema,
   plan: PlanSchema.nullable(),
@@ -221,8 +221,34 @@ export const projectsContract = {
   delete: base
     .meta({ access: { kind: "permission", permissions: ["PROJECT_DELETE"], scope: "project" } })
     .route({ method: "DELETE", path: "/projects/{id}" })
-    .input(z.object({ id: Id }))
+    .input(
+      z.object({
+        id: Id,
+        /** Also delete the data the driver kept (a database's Docker volume, ADR-0053). */
+        deleteData: z.boolean().default(false),
+      }),
+    )
     .output(z.object({ id: z.string() })),
+  /**
+   * Add a database from the catalogue (ADR-0053): its own app, in Docker, with a generated user
+   * and password. Needs Docker where the engine runs.
+   */
+  createDatabase: base
+    .meta({ access: { kind: "permission", permissions: ["PROJECT_CREATE"], scope: "workspace" } })
+    .route({ method: "POST", path: "/databases" })
+    .input(
+      z.object({
+        engine: z.enum(["postgres", "mysql", "mariadb", "redis", "mongodb"]),
+        name: ProjectName,
+      }),
+    )
+    .output(ProjectSchema),
+  /** Give an app a database's connection URL as a secret setting (e.g. DATABASE_URL). */
+  connectDatabase: base
+    .meta({ access: { kind: "permission", permissions: ["ENV_EDIT"], scope: "project" } })
+    .route({ method: "POST", path: "/services/{id}/database" })
+    .input(z.object({ id: Id, databaseId: Id }))
+    .output(z.array(EnvVarSchema)),
 };
 
 const CategoryName = z.string().trim().min(1).max(40);

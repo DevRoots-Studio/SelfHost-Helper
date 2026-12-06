@@ -95,4 +95,9 @@ export interface Driver extends CapabilityRequirements {
    * by itself (Docker keeps it in the engine). Ends when the app stops or `ctx.signal` aborts.
    */
   followLogs?(ctx: DriverContext, handle: RunHandle, sinceMs: number): AsyncIterable<LogChunk>;
+  /**
+   * A removed service: delete what the driver keeps for it (a container, built images) and, with
+   * `data`, the data it kept (a database's volume, ADR-0053).
+   */
+  forget?(serviceId: string, opts: { data: boolean }): Promise<void>;
 }

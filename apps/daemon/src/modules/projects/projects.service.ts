@@ -1,7 +1,11 @@
+import path from "node:path";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import { ORPCError } from "@orpc/server";
 import {
+  DATABASE_ENGINES,
   Permission,
+  fillDatabase,
   hasAll,
   type Category,
   type Deployment,
@@ -77,7 +81,13 @@ const commandsOf = (plan: Plan) =>
   ]);
 
 const kindOf = (plan: Plan): Service["kind"] =>
-  plan.staticOutput !== undefined ? "static" : plan.ports.length > 0 ? "web" : "worker";
+  plan.image
+    ? "database"
+    : plan.staticOutput !== undefined
+      ? "static"
+      : plan.ports.length > 0
+        ? "web"
+        : "worker";
 
 export const toDeployment = (row: DeploymentRow): Deployment => ({
   id: row.id,
@@ -108,6 +118,8 @@ export class ProjectsService {
     private readonly events?: EventBus,
     private readonly now: () => number = Date.now,
     private readonly portRange: { first: number; last: number } = PORT_RANGE,
+    /** Where databases' folders go (`<dataDir>/databases`, ADR-0053). */
+    private readonly databasesDir?: string,
   ) {
     this.#q = projectQueries(store.t);
     this.#id = identityQueries(store.t);
@@ -250,6 +262,140 @@ export class ProjectsService {
       });
     }
 
+    const { project } = await this.#insert(caller, {
+      name: input.name,
+      folder,
+      plan: input.plan,
+      env: input.env,
+      driver: "native",
+      deploy: input.deploy,
+      audit: { name: input.name, path: folder, custom },
+    });
+    return this.get(caller, project.id);
+  }
+
+  /**
+   * A database from the catalogue (ADR-0053): its own app, run in Docker from a ready-made image,
+   * with a generated user and password (secret settings) and its data in a Docker volume.
+   */
+  async createDatabase(caller: Caller, input: { engine: string; name: string }): Promise<Project> {
+    const engine = DATABASE_ENGINES.find((e) => e.id === input.engine);
+    if (!engine)
+      throw new ORPCError("BAD_REQUEST", { message: "That database isn't in the list." });
+    if (!this.databasesDir)
+      throw new ORPCError("PRECONDITION_FAILED", {
+        message: "Databases aren't set up on this engine.",
+      });
+    const values = {
+      user: "app",
+      password: crypto.randomBytes(24).toString("base64url"),
+      name: slugify(input.name).replace(/-/g, "_") || "app",
+    };
+    const folder = path.join(this.databasesDir, uuidv7());
+    fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+    const plan: Plan = {
+      detector: `database:${engine.id}`,
+      confidence: 1,
+      install: [],
+      build: [],
+      start: { command: engine.id, args: [] },
+      workdir: ".",
+      ports: [{ name: "db", protocol: "tcp" }],
+      env: [],
+      notes: [`${engine.label}, in Docker (${engine.image}). Its data is kept in a Docker volume.`],
+      // A database's first start creates its files; give it time.
+      startTimeoutSeconds: 180,
+      image: {
+        name: engine.image,
+        port: engine.port,
+        dataPath: engine.dataPath,
+        ...(engine.args && { args: engine.args }),
+      },
+    };
+    const env: EnvInput[] = Object.entries(engine.env).map(([key, template]) => ({
+      key,
+      value: fillDatabase(template, values),
+      secret: template.includes("${PASSWORD}"),
+    }));
+    const { project } = await this.#insert(caller, {
+      name: input.name,
+      folder,
+      plan,
+      env,
+      driver: "docker",
+      deploy: true,
+      audit: { name: input.name, database: engine.id },
+    });
+    return this.get(caller, project.id);
+  }
+
+  /** Give an app a database's connection URL as a secret setting (e.g. DATABASE_URL). */
+  async connectDatabase(
+    caller: Caller,
+    input: { id: string; databaseId: string },
+  ): Promise<EnvVar[]> {
+    const [app, database] = await this.store.run(async (db) => [
+      await this.#q.getService(db, caller.workspaceId, input.id),
+      await this.#q.getService(db, caller.workspaceId, input.databaseId),
+    ]);
+    if (!app || !database) throw notFound("Service");
+    const engine = DATABASE_ENGINES.find((e) => `database:${e.id}` === database.plan?.detector);
+    if (!engine || database.port === null) {
+      throw new ORPCError("BAD_REQUEST", { message: "That isn't a database." });
+    }
+    const dbEnv = await this.store.run((db) =>
+      this.#q.listEnv(db, caller.workspaceId, database.id),
+    );
+    const read = (key: string) => {
+      const row = dbEnv.find((r) => r.key === key);
+      return row ? (row.secret ? this.secrets.decrypt(row.value) : row.value) : "";
+    };
+    const valueOf = (marker: string) => {
+      const key = Object.entries(engine.env).find(([, t]) => t === marker)?.[0];
+      return key ? read(key) : "";
+    };
+    const url = fillDatabase(engine.connection.url, {
+      user: valueOf("${USER}"),
+      password: valueOf("${PASSWORD}"),
+      name: valueOf("${NAME}"),
+      host: "127.0.0.1",
+      port: database.port,
+    });
+    const existing = await this.store.run((db) => this.#q.listEnv(db, caller.workspaceId, app.id));
+    const rows = [
+      ...existing.filter((r) => r.key !== engine.connection.key),
+      ...this.#envRows(
+        caller,
+        app.id,
+        [{ key: engine.connection.key, value: url, secret: true }],
+        [],
+      ),
+    ];
+    await this.store.tx(async (db) => {
+      await this.#q.replaceEnv(db, caller.workspaceId, app.id, rows);
+      await this.#audit(db, caller, "service.database_connected", app.projectId, {
+        database: database.projectId,
+        key: engine.connection.key,
+      });
+    });
+    this.#changed(caller, app.projectId, "updated");
+    return this.#toEnv(caller, rows);
+  }
+
+  /** Insert an app's project and service (and settings), then deploy it if asked. */
+  async #insert(
+    caller: Caller,
+    input: {
+      name: string;
+      folder: string;
+      plan: Plan;
+      env: EnvInput[];
+      driver: "native" | "docker";
+      deploy: boolean;
+      audit: Record<string, unknown>;
+    },
+  ): Promise<{ project: ProjectRow; service: ServiceRow }> {
+    const folder = input.folder;
     const at = this.now();
     const needsPort = input.plan.staticOutput !== undefined || input.plan.ports.length > 0;
     const port = needsPort
@@ -278,7 +424,7 @@ export class ProjectsService {
       projectId: project.id,
       name: "app",
       kind: kindOf(input.plan),
-      driver: "native",
+      driver: input.driver,
       source: { type: "localPath", path: folder },
       plan: input.plan,
       restartPolicy: "on-failure",
@@ -302,16 +448,12 @@ export class ProjectsService {
         service.id,
         this.#envRows(caller, service.id, input.env, []),
       );
-      await this.#audit(db, caller, "project.created", project.id, {
-        name: project.name,
-        path: folder,
-        custom,
-      });
+      await this.#audit(db, caller, "project.created", project.id, input.audit);
     });
     this.#changed(caller, project.id, "created");
     if (input.deploy)
       await this.runner.deploy(service, { trigger: "manual", userId: caller.userId });
-    return this.get(caller, project.id);
+    return { project, service };
   }
 
   async update(
@@ -359,11 +501,18 @@ export class ProjectsService {
     return this.get(caller, project.id);
   }
 
-  async delete(caller: Caller, id: string): Promise<{ id: string }> {
+  async delete(caller: Caller, id: string, deleteData = false): Promise<{ id: string }> {
     const project = await this.store.run((db) => this.#q.getProject(db, caller.workspaceId, id));
     if (!project) throw notFound("Project");
     const services = await this.store.run((db) => this.#q.listServices(db, caller.workspaceId, id));
     for (const service of services) await this.runner.stop(service).catch(() => {});
+    // What the driver kept (a container, images) goes; a database's data only when asked.
+    for (const service of services) {
+      await this.runner
+        .driverOf(service)
+        ?.forget?.(service.id, { data: deleteData })
+        .catch(() => {});
+    }
     await this.removals?.emit(services.map((s) => s.id));
     await this.store.tx(async (db) => {
       await this.#q.deleteProject(db, caller.workspaceId, id);
