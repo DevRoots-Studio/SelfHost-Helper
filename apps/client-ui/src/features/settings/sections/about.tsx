@@ -1,5 +1,5 @@
 import { Atom } from "effect/reactivity";
-import { Badge, Button, SettingsRow, SettingsSection } from "../../../components/ui";
+import { Badge, Button, SettingsRow, SettingsSection, SwapLabel } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { remote, useRemote } from "../../../lib/state/remote";
 import { useUpdates } from "../../../lib/updates";
@@ -22,7 +22,10 @@ function UpdatesRow() {
   else if (state.kind === "idle" || state.kind === "error" || checking)
     button = (
       <Button variant="outline" disabled={checking} onClick={() => void check()}>
-        {checking ? "Checking…" : "Check for updates"}
+        <SwapLabel
+          show={checking ? "Checking…" : "Check for updates"}
+          all={["Check for updates", "Checking…"]}
+        />
       </Button>
     );
   return (

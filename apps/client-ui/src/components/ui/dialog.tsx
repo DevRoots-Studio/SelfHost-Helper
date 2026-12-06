@@ -4,6 +4,7 @@ import { XIcon } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { Button } from "./button";
+import { SwapLabel } from "./swap-label";
 
 const backdropBase = "fixed inset-0 z-50 bg-black/32 backdrop-blur-[2px]";
 const backdropMotion =
@@ -121,6 +122,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  pendingLabel,
   pending,
   onConfirm,
   error,
@@ -130,6 +132,8 @@ export function ConfirmDialog({
   title: ReactNode;
   description: ReactNode;
   confirmLabel: string;
+  /** Shown while `pending` (e.g. "Removing…"), in the same width as `confirmLabel`. */
+  pendingLabel?: string;
   pending?: boolean;
   onConfirm(): void;
   error?: ReactNode;
@@ -153,7 +157,10 @@ export function ConfirmDialog({
               Cancel
             </BaseAlertDialog.Close>
             <Button variant="destructive" disabled={pending} onClick={onConfirm}>
-              {confirmLabel}
+              <SwapLabel
+                show={pending && pendingLabel ? pendingLabel : confirmLabel}
+                all={[confirmLabel, pendingLabel]}
+              />
             </Button>
           </div>
         </BaseAlertDialog.Popup>
@@ -210,7 +217,7 @@ export function UnsavedDialog({
               Cancel
             </BaseAlertDialog.Close>
             <Button autoFocus onClick={onSave} disabled={pending}>
-              {pending ? "Saving…" : "Save"}
+              <SwapLabel show={pending ? "Saving…" : "Save"} all={["Save", "Saving…"]} />
             </Button>
           </div>
         </BaseAlertDialog.Popup>

@@ -20,6 +20,7 @@ import {
   MenuPopup,
   MenuSeparator,
   MenuTrigger,
+  SwapLabel,
 } from "../../components/ui";
 import { Logo } from "../../components/brand/logo";
 import { connectionsAtom, useConnections } from "../../lib/broker/atoms";
@@ -133,7 +134,7 @@ function RenameWorkspace({
             Cancel
           </Button>
           <Button type="submit" disabled={!name.trim() || unchanged || save.pending}>
-            {save.pending ? "Saving…" : "Save"}
+            <SwapLabel show={save.pending ? "Saving…" : "Save"} all={["Save", "Saving…"]} />
           </Button>
         </div>
       </form>

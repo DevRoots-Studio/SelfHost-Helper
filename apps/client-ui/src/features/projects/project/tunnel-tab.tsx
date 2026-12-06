@@ -21,6 +21,7 @@ import {
   Input,
   SettingsRow,
   SettingsSection,
+  SwapLabel,
   Switch,
 } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
@@ -191,7 +192,10 @@ function StatusCard({
                   disabled={startApp.pending}
                   onClick={() => void startApp.run()}
                 >
-                  {startApp.pending ? "Starting…" : "Start the app"}
+                  <SwapLabel
+                    show={startApp.pending ? "Starting…" : "Start the app"}
+                    all={["Start the app", "Starting…"]}
+                  />
                 </Button>
               )}
             </p>
@@ -213,13 +217,16 @@ function StatusCard({
           {manage && tunnel.state === "failed" && (
             <Button disabled={retry.pending} onClick={() => void retry.run()}>
               <RotateCwIcon className={retry.pending ? "animate-spin" : undefined} />
-              {retry.pending ? "Trying…" : "Try again"}
+              <SwapLabel
+                show={retry.pending ? "Trying…" : "Try again"}
+                all={["Try again", "Trying…"]}
+              />
             </Button>
           )}
           {manage && tunnel.state !== "off" && (
             <Button variant="outline" disabled={stop.pending} onClick={() => void stop.run()}>
               {busy ? <Loader2Icon className="animate-spin" /> : <PowerIcon />}
-              {stop.pending ? "Stopping…" : "Stop"}
+              <SwapLabel show={stop.pending ? "Stopping…" : "Stop"} all={["Stop", "Stopping…"]} />
             </Button>
           )}
         </div>
@@ -391,7 +398,10 @@ function StartForm({
         </label>
         <Button type="submit" disabled={!canStart || start.pending}>
           {start.pending ? <Loader2Icon className="animate-spin" /> : <GlobeIcon />}
-          {start.pending ? "Starting…" : "Put it online"}
+          <SwapLabel
+            show={start.pending ? "Starting…" : "Put it online"}
+            all={["Put it online", "Starting…"]}
+          />
         </Button>
       </div>
     </form>
@@ -437,7 +447,8 @@ function TunnelSettings({
         onOpenChange={setConfirm}
         title="Forget this tunnel?"
         description="It goes offline and its saved token is deleted from the engine."
-        confirmLabel={remove.pending ? "Forgetting…" : "Forget tunnel"}
+        confirmLabel="Forget tunnel"
+        pendingLabel="Forgetting…"
         pending={remove.pending}
         error={remove.error}
         onConfirm={() => void remove.run()}

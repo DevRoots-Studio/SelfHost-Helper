@@ -8,6 +8,7 @@ import {
   Select,
   SettingsRow,
   SettingsSection,
+  SwapLabel,
   type SelectOption,
 } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
@@ -202,7 +203,10 @@ function GitRows({
                 onClick={() => void check.run()}
               >
                 <RefreshCwIcon className={check.pending ? "animate-spin" : undefined} />
-                {check.pending ? "Checking…" : "Check now"}
+                <SwapLabel
+                  show={check.pending ? "Checking…" : "Check now"}
+                  all={["Check now", "Checking…"]}
+                />
               </Button>
             }
           />
@@ -218,7 +222,10 @@ function GitRows({
               control={
                 <Button size="sm" disabled={!canDeploy || busy} onClick={() => void deploy.run()}>
                   <RocketIcon />
-                  {deploy.pending ? "Deploying…" : "Pull and deploy"}
+                  <SwapLabel
+                    show={deploy.pending ? "Deploying…" : "Pull and deploy"}
+                    all={["Pull and deploy", "Deploying…"]}
+                  />
                 </Button>
               }
             />
@@ -387,7 +394,10 @@ function ScheduleRows({
             Cancel
           </Button>
           <Button size="sm" disabled={disabled} onClick={() => void save.run()}>
-            {save.pending ? "Saving…" : "Save schedule"}
+            <SwapLabel
+              show={save.pending ? "Saving…" : "Save schedule"}
+              all={["Save schedule", "Saving…"]}
+            />
           </Button>
         </div>
       ) : (

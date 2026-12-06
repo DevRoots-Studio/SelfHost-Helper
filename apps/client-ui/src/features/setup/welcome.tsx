@@ -117,7 +117,10 @@ function ThisComputer() {
 
   if (status.connectionId) return null; // already paired: it's in the list above
 
-  if (!status.running) {
+  // Booting (the first start takes seconds): the setup form shows already, waiting, so the
+  // sections below don't drop when the engine answers. Stopped or failed: say so.
+  const booting = !status.running && status.starting;
+  if (!status.running && !booting) {
     return (
       <Section title="This computer">
         <EngineStopped status={status} />
@@ -125,7 +128,7 @@ function ThisComputer() {
     );
   }
 
-  if (status.ownerClaimed) {
+  if (!booting && status.ownerClaimed) {
     // Only this computer account can reach the engine's local pipe: that's its owner, back
     // after losing this app's saved sign-in (ADR-0039).
     return (
@@ -163,11 +166,12 @@ function ThisComputer() {
             maxLength={100}
             required
             autoFocus
+            disabled={booting}
           />
         </Field>
         {claim.error && <Alert tone="error">{claim.error}</Alert>}
-        <Button type="submit" disabled={!displayName.trim() || claim.pending}>
-          {claim.pending ? "Setting up…" : "Become the owner"}
+        <Button type="submit" disabled={booting || !displayName.trim() || claim.pending}>
+          {booting ? "Starting the engine…" : claim.pending ? "Setting up…" : "Become the owner"}
         </Button>
       </form>
     </Section>

@@ -24,7 +24,15 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Badge, Button, Empty, Skeleton, SkeletonText, Tooltip } from "../../../components/ui";
+import {
+  Badge,
+  Button,
+  Empty,
+  Skeleton,
+  SkeletonText,
+  SwapLabel,
+  Tooltip,
+} from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
@@ -235,7 +243,13 @@ function ProjectTabs({
         >
           <span className="flex h-8 items-center gap-1.5 rounded-md px-2.5 transition-colors duration-150 group-hover/tab:bg-accent/70 group-focus-visible/tab:ring-2 group-focus-visible/tab:ring-ring group-aria-[current=page]/tab:font-medium group-aria-[current=page]/tab:[&_svg]:text-primary">
             <Icon />
-            {label}
+            {/* As wide as its bold self: the current tab turning bold doesn't push the rest. */}
+            <span className="inline-grid">
+              <span className="col-start-1 row-start-1">{label}</span>
+              <span aria-hidden="true" className="invisible col-start-1 row-start-1 font-medium">
+                {label}
+              </span>
+            </span>
             {to.endsWith("/deployments") && deploying && (
               <>
                 <span
@@ -371,13 +385,16 @@ function ServiceActions({
       {can("SERVICE_CONTROL") && (running || service.status === "starting") && (
         <Button variant="outline" disabled={stop.pending} onClick={() => void stop.run()}>
           <SquareIcon />
-          {stop.pending ? "Stopping…" : "Stop"}
+          <SwapLabel show={stop.pending ? "Stopping…" : "Stop"} all={["Stop", "Stopping…"]} />
         </Button>
       )}
       {can("SERVICE_DEPLOY") && (
         <Button disabled={deploy.pending || busy} onClick={() => void deploy.run()}>
           {running ? <RotateCwIcon className={busy ? "animate-spin" : undefined} /> : <PlayIcon />}
-          {busy ? "Working…" : running ? "Restart" : "Start"}
+          <SwapLabel
+            show={busy ? "Working…" : running ? "Restart" : "Start"}
+            all={["Start", "Restart", "Working…"]}
+          />
         </Button>
       )}
     </div>

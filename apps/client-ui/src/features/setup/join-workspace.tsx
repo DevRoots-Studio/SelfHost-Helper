@@ -1,7 +1,7 @@
 import { parseInviteLink } from "@selfhost/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { Alert, Button, Field, Input } from "../../components/ui";
+import { Alert, Button, Field, Input, SwapLabel } from "../../components/ui";
 import { connectionsAtom } from "../../lib/broker/atoms";
 import { connectBroker } from "../../lib/broker/connect";
 import { refresh } from "../../lib/state/registry";
@@ -83,7 +83,10 @@ export function JoinWorkspace({ initialLink }: { initialLink?: string } = {}) {
         variant="outline"
         disabled={!invite || !displayName.trim() || join.pending}
       >
-        {join.pending ? "Joining…" : "Join workspace"}
+        <SwapLabel
+          show={join.pending ? "Joining…" : "Join workspace"}
+          all={["Join workspace", "Joining…"]}
+        />
       </Button>
     </form>
   );

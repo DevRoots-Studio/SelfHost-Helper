@@ -15,6 +15,7 @@ import {
   MenuTrigger,
   SettingsRow,
   SettingsSection,
+  SwapLabel,
 } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
@@ -100,7 +101,8 @@ export function MembersSettings({ connectionId }: { connectionId: string }) {
         onOpenChange={(open) => !open && setRemoving(null)}
         title={`Remove ${removing?.name ?? ""}?`}
         description="They lose access right away and their devices are signed out."
-        confirmLabel={remove.pending ? "Removing…" : "Remove"}
+        confirmLabel="Remove"
+        pendingLabel="Removing…"
         pending={remove.pending}
         error={remove.error}
         onConfirm={() => removing && void remove.run(removing.id)}
@@ -294,7 +296,10 @@ function InviteSection({
           onClick={() => void create.run()}
           disabled={create.pending}
         >
-          {create.pending ? "Creating…" : invite ? "Create another invite" : "Create invite"}
+          <SwapLabel
+            show={create.pending ? "Creating…" : invite ? "Create another invite" : "Create invite"}
+            all={["Create invite", "Create another invite", "Creating…"]}
+          />
         </Button>
       </div>
     </SettingsSection>
@@ -382,7 +387,8 @@ function PendingInvites({
         onOpenChange={(open) => !open && setRevoking(null)}
         title="Revoke this invite?"
         description="Its link stops working right away. Anyone who already joined with it stays a member."
-        confirmLabel={revoke.pending ? "Revoking…" : "Revoke"}
+        confirmLabel="Revoke"
+        pendingLabel="Revoking…"
         pending={revoke.pending}
         error={revoke.error}
         onConfirm={() => revoking && void revoke.run(revoking.id)}
@@ -411,7 +417,7 @@ function Secret({ label, value, hint }: { label: string; value: string; hint: st
         }}
       >
         {copied ? <CheckIcon /> : <CopyIcon />}
-        {copied ? "Copied" : "Copy"}
+        <SwapLabel show={copied ? "Copied" : "Copy"} all={["Copy", "Copied"]} />
       </Button>
     </div>
   );

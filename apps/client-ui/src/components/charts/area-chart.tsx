@@ -125,7 +125,14 @@ export function AreaChart({
 
   return (
     <div className="relative flex flex-col gap-2">
-      {summary && <p className="text-sm text-muted-foreground tabular-nums">{summary}</p>}
+      {/* Always one line, there before the first sample: the chart never drops under it when
+          numbers arrive or wrap. The full text is in the tooltip and the chart's name. */}
+      <p
+        className="truncate text-sm text-muted-foreground tabular-nums"
+        title={summary || undefined}
+      >
+        {summary || "\u00a0"}
+      </p>
       <div className="relative">
         <svg
           ref={svg}

@@ -271,6 +271,12 @@ not only through the API or CLI.
   shutdown, so connected apps never block SIGTERM.
 - UI kit on Base UI. Atom state layer that only publishes on change. React Compiler. Theme engine
   (presets, custom themes, contrast, fonts). Searchable settings.
+- **No layout shift** (checked with Emil Kowalski's `fix-layout-shift` skill, measured in the
+  real app at 860 and 1440 px with 4× CPU throttling): slow data, the engine booting and the
+  tool check fill space that's already kept for them; buttons whose label changes
+  (`SwapLabel`, `ConfirmDialog`'s `pendingLabel`) and tabs that turn bold keep their width.
+  Switching App settings sections still moves the content when the section descriptions differ
+  in length; that follows the click.
 - **Motion** (ADR-0046):
   - Curves come from shared tokens.
   - Popups grow from their trigger; exits are quicker than entrances.
@@ -285,15 +291,7 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 
 ### In flight (start here)
 
-- **Layout-shift pass over the desktop UI**, with Emil Kowalski's `fix-layout-shift` skill
-  (`github.com/emilkowalski/skills`, `skills/fix-layout-shift`; install it into
-  `~/.claude/skills/`). Not started. **All its fixes go in one PR.** Measure the real Electron
-  app the way `scripts/walkthroughs/full.mjs` drives it (DevTools protocol), with 4× CPU
-  throttling at the window's narrowest width (860) and 1440. Cover every route in
-  `apps/client-ui/src/routes`, the Add app, App settings and Workspace settings dialogs, and
-  the after-click cases: buttons whose label changes (Save → Saving…), errors pushing buttons,
-  live numbers without `tabular-nums`, hover borders. Report each cause as Mis-tap, Jump or
-  Jitter with the fix's `file:line` and before/after.
+Nothing right now: the next items are below.
 
 ### Next up (small, finishes what's there)
 

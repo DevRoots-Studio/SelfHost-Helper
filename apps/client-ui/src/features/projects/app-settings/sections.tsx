@@ -12,6 +12,7 @@ import {
   Select,
   SettingsRow,
   SettingsSection,
+  SwapLabel,
   Switch,
   Tooltip,
 } from "../../../components/ui";
@@ -308,7 +309,10 @@ export function EnvSection({ connectionId, service }: { connectionId: string; se
                   disabled={restart.pending}
                   onClick={() => void restart.run()}
                 >
-                  {restart.pending ? "Restarting…" : "Restart app"}
+                  <SwapLabel
+                    show={restart.pending ? "Restarting…" : "Restart app"}
+                    all={["Restart app", "Restarting…"]}
+                  />
                 </Button>
               )}
             </div>
@@ -326,7 +330,10 @@ export function EnvSection({ connectionId, service }: { connectionId: string; se
               Add setting
             </Button>
             <Button size="sm" onClick={() => void submit()} disabled={save.pending}>
-              {save.pending ? "Saving…" : "Save variables"}
+              <SwapLabel
+                show={save.pending ? "Saving…" : "Save variables"}
+                all={["Save variables", "Saving…"]}
+              />
             </Button>
           </div>
         )}
@@ -370,7 +377,8 @@ export function RemoveSection({
         onOpenChange={setConfirming}
         title={`Remove ${name}?`}
         description="It stops right away. Its settings, logs and history are deleted. Your folder stays as it is."
-        confirmLabel={remove.pending ? "Removing…" : "Remove app"}
+        confirmLabel="Remove app"
+        pendingLabel="Removing…"
         pending={remove.pending}
         error={remove.error}
         onConfirm={() => void remove.run()}
@@ -436,9 +444,7 @@ export function RunningSection({
           />
         }
       />
-      <Suspense fallback={null}>
-        <RuntimeRows connectionId={connectionId} service={service} editable={editable} />
-      </Suspense>
+      <RuntimeRows connectionId={connectionId} service={service} editable={editable} />
       <SettingsRow
         data-setting="folder"
         title="Folder"
@@ -454,7 +460,7 @@ export function RunningSection({
             }}
           >
             <CopyIcon />
-            {copied ? "Copied" : "Copy path"}
+            <SwapLabel show={copied ? "Copied" : "Copy path"} all={["Copy path", "Copied"]} />
           </Button>
         }
       />
