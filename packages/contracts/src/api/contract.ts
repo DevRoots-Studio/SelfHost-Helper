@@ -1,5 +1,6 @@
 import { authContract } from "./routers/auth.js";
 import { automationContract } from "./routers/automation.js";
+import { backupsContract } from "./routers/backups.js";
 import { eventsContract } from "./routers/events.js";
 import { gitContract } from "./routers/git.js";
 import { logsContract } from "./routers/logs.js";
@@ -34,6 +35,7 @@ export const contract = {
   categories: categoriesContract,
   services: servicesContract,
   automation: automationContract,
+  backups: backupsContract,
   files: filesContract,
   terminal: terminalContract,
   tunnels: tunnelsContract,

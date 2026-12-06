@@ -19,6 +19,8 @@ export interface DaemonConfig {
   probeToolsAtStart?: boolean;
   /** Host ports handed to apps (default 41000–41999); tests give each engine its own block. */
   appPorts?: { first: number; last: number };
+  /** Shut down after restoring a backup, so the next start runs on it (default true; tests off). */
+  exitAfterRestore?: boolean;
 }
 
 /** Nest injection token for the resolved {@link DaemonConfig}. */
