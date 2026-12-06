@@ -166,6 +166,13 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
     ProjectsLifecycle,
   ],
   controllers: [ProjectsController, ServicesController, CategoriesController],
-  exports: [SupervisorLink, DeploymentRunner, DockerDriver, Runtimes, ServiceRemovals],
+  exports: [
+    SupervisorLink,
+    DeploymentRunner,
+    DockerDriver,
+    Runtimes,
+    ServiceRemovals,
+    ProjectsService,
+  ],
 })
 export class ProjectsModule {}

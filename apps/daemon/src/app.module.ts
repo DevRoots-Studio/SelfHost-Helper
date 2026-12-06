@@ -4,6 +4,7 @@ import { ORPCModule } from "@orpc/nest";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { AuthModule } from "./modules/auth/auth.module.js";
 import { AutomationModule } from "./modules/automation/automation.module.js";
+import { OnboardingModule } from "./modules/onboarding/onboarding.module.js";
 import { DomainsModule } from "./modules/domains/domains.module.js";
 import { BackupsModule } from "./modules/backups/backups.module.js";
 import { AuthService } from "./modules/auth/auth.service.js";
@@ -77,6 +78,7 @@ export class AppModule {
         ProjectsModule,
         WorkbenchModule,
         AutomationModule,
+        OnboardingModule,
         DomainsModule,
         BackupsModule,
         EventsModule,
