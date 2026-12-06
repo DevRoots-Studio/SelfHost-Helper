@@ -361,3 +361,23 @@ export const serviceMetrics = sqliteTable(
     index("service_metrics_sweep_idx").on(t.resolution, t.at),
   ],
 );
+
+/**
+ * A domain an app answers on, through Caddy with automatic HTTPS (ADR-0025, ADR-0052). One
+ * hostname belongs to one app in the whole engine.
+ */
+export const domains = sqliteTable(
+  "domains",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    serviceId: text("service_id").notNull(),
+    /** Lower-case, without a port, e.g. "app.example.com". */
+    hostname: text("hostname").notNull(),
+    createdAt: ts("created_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("domains_hostname_idx").on(t.hostname),
+    index("domains_service_idx").on(t.serviceId),
+  ],
+);

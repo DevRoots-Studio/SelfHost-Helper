@@ -14,3 +14,4 @@ export * from "./queries/projects.js";
 export * from "./queries/jobs.js";
 export * from "./queries/automation.js";
 export * from "./queries/metrics.js";
+export * from "./queries/domains.js";
