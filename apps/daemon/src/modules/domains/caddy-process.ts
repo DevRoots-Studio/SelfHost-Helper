@@ -111,7 +111,10 @@ export class CaddyProcess {
     let lastError: string | null = null;
     const read = (stream: NodeJS.ReadableStream | null) => {
       if (!stream) return;
-      createInterface({ input: stream }).on("line", (line) => {
+      const lines = createInterface({ input: stream });
+      // readline re-throws the stream's errors unless it has its own listener.
+      lines.on("error", () => {});
+      lines.on("line", (line) => {
         let entry: CaddyLogEntry;
         try {
           entry = JSON.parse(line) as CaddyLogEntry;
