@@ -289,3 +289,26 @@ export const jobs = pgTable(
     index("jobs_key_idx").on(t.key),
   ],
 );
+
+/** See ./sqlite.ts. */
+export const serviceMetrics = pgTable(
+  "service_metrics",
+  {
+    serviceId: text("service_id").notNull(),
+    workspaceId: text("workspace_id").notNull(),
+    /** minute | hour */
+    resolution: text("resolution").notNull(),
+    /** Start of the period (epoch ms). */
+    at: ts("at").notNull(),
+    cpuAvg: integer("cpu_avg").notNull(),
+    cpuMax: integer("cpu_max").notNull(),
+    memoryAvg: ts("memory_avg").notNull(),
+    memoryMax: ts("memory_max").notNull(),
+    /** Live samples it was made from (a period while the app was off has none). */
+    samples: integer("samples").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.serviceId, t.resolution, t.at] }),
+    index("service_metrics_sweep_idx").on(t.resolution, t.at),
+  ],
+);

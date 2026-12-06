@@ -50,6 +50,13 @@
       "when": 1796474091733,
       "tag": "0006_aspiring_may_parker",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796551079645,
+      "tag": "0007_lethal_wrecking_crew",
+      "breakpoints": true
     }
   ]
 }
