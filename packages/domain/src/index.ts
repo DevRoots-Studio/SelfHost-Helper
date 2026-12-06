@@ -10,3 +10,4 @@ export * from "./deploy/plan.js";
 // Automatic deployments: schedule math and push-to-deploy timing (ADR-0034, ADR-0048)
 export * from "./automation/schedule.js";
 export * from "./automation/git-watch.js";
+export * from "./automation/webhook.js";

@@ -19,6 +19,10 @@ export interface AutomationRow {
   scheduleNextRunAt: number | null;
   scheduleLastRunAt: number | null;
   scheduleLastResult: string | null;
+  webhookId: string | null;
+  /** Sealed (SecretBox). */
+  webhookSecret: string | null;
+  webhookLastAt: number | null;
   updatedAt: number;
 }
 
@@ -44,6 +48,9 @@ export const defaultAutomation = (
   scheduleNextRunAt: null,
   scheduleLastRunAt: null,
   scheduleLastResult: null,
+  webhookId: null,
+  webhookSecret: null,
+  webhookLastAt: null,
   updatedAt: at,
 });
 
@@ -78,6 +85,12 @@ export function automationQueries(t: Tables) {
           target: a.serviceId,
           set: { updatedAt: row.updatedAt, ...patch },
         });
+    },
+
+    /** The service a webhook delivery is for, by the id in its address. */
+    async byWebhook(db: Db, webhookId: string): Promise<AutomationRow | undefined> {
+      const [row] = await db.select().from(a).where(eq(a.webhookId, webhookId));
+      return row;
     },
 
     async update(db: Db, workspaceId: string, serviceId: string, patch: AutomationPatch) {

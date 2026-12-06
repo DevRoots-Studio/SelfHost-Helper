@@ -29,6 +29,13 @@ export class AutomationController {
     );
   }
 
+  @Implement(contract.automation.setWebhook)
+  setWebhook() {
+    return implement(contract.automation.setWebhook).handler(({ context, input }) =>
+      this.automation.setWebhook(requireCaller(context), input),
+    );
+  }
+
   @Implement(contract.automation.check)
   check() {
     return implement(contract.automation.check).handler(({ context, input }) =>

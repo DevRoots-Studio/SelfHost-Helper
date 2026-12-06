@@ -98,6 +98,12 @@ export const APP_SETTINGS_SEARCH: readonly Entry[] = [
       "upstream",
       "poll",
       "how often",
+      "webhook",
+      "hook",
+      "instant",
+      "gitlab",
+      "gitea",
+      "secret",
     ],
   },
   {

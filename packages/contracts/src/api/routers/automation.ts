@@ -58,6 +58,14 @@ export const GitWatchSchema = z.object({
   error: z.string().nullable(),
   /** Commits on the remote that the app's folder doesn't have yet (notify mode). */
   pending: z.object({ count: z.number().int(), latest: CommitRefSchema }).nullable(),
+  /** A webhook, so a push deploys at once (ADR-0034); null = none. */
+  webhook: z
+    .object({
+      /** Its address on the engine, e.g. "/hooks/k3J…"; the client puts the engine's address first. */
+      path: z.string(),
+      lastDeliveryAt: z.number().int().nullable(),
+    })
+    .nullable(),
 });
 export type GitWatch = z.infer<typeof GitWatchSchema>;
 
@@ -123,6 +131,21 @@ export const automationContract = {
     .route({ method: "PUT", path: "/services/{id}/automation/schedule" })
     .input(z.object({ id: Id, schedule: ScheduleSchema.nullable() }))
     .output(AutomationSchema),
+  /**
+   * Make a webhook for the service (or a new secret for it), or remove it. The secret is only
+   * ever returned here, once; the engine keeps it sealed.
+   */
+  setWebhook: base
+    .meta({
+      access: {
+        kind: "permission",
+        permissions: ["PROJECT_EDIT", "SERVICE_DEPLOY"],
+        scope: "project",
+      },
+    })
+    .route({ method: "PUT", path: "/services/{id}/automation/webhook" })
+    .input(z.object({ id: Id, action: z.enum(["create", "rotate", "remove"]) }))
+    .output(z.object({ automation: AutomationSchema, secret: z.string().nullable() })),
   /** Look at the remote now instead of waiting ("Check now"). */
   check: base
     .meta({ access: { kind: "permission", permissions: ["SERVICE_DEPLOY"], scope: "project" } })

@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import type { Automation, Deployment, GitWatchMode, Schedule } from "@selfhost/contracts";
+import crypto from "node:crypto";
 import { ScheduleError } from "@selfhost/domain";
 import type { AutomationRow, ServiceRow } from "@selfhost/db";
 import type { Caller } from "../../gateway/access.js";
@@ -9,6 +10,8 @@ import type { AutomationStore } from "./automation-store.js";
 import { WatchProblem, type GitRemote } from "./git-watch/git-remote.js";
 import type { GitWatcher } from "./git-watch/git-watcher.js";
 import type { Scheduler } from "./schedules/scheduler.js";
+import { verifyWebhook, type WebhookVerdict } from "./webhooks/verify.js";
+import type { SecretBox } from "../../core/secrets/secret-box.js";
 
 const actor = (caller: Caller) => ({ userId: caller.userId, deviceId: caller.deviceId });
 
@@ -23,7 +26,76 @@ export class AutomationService {
     private readonly watcher: GitWatcher,
     private readonly scheduler: Scheduler,
     private readonly runner: DeploymentRunner,
+    private readonly secrets: SecretBox,
+    private readonly onError: (error: unknown) => void = () => {},
   ) {}
+
+  /** Make a webhook (or a new secret for it), or remove it. The secret is returned once. */
+  async setWebhook(
+    caller: Caller,
+    input: { id: string; action: "create" | "rotate" | "remove" },
+  ): Promise<{ automation: Automation; secret: string | null }> {
+    const service = await this.#service(caller, input.id);
+    const row = await this.a.row(caller.workspaceId, service.id);
+    let secret: string | null = null;
+    if (input.action === "remove") {
+      await this.a.save(caller.workspaceId, service.id, {
+        webhookId: null,
+        webhookSecret: null,
+        webhookLastAt: null,
+      });
+    } else {
+      secret = crypto.randomBytes(32).toString("hex");
+      await this.a.save(caller.workspaceId, service.id, {
+        // A new secret keeps the address; a new webhook gets a new one.
+        webhookId:
+          input.action === "rotate" && row.webhookId
+            ? row.webhookId
+            : crypto.randomBytes(18).toString("base64url"),
+        webhookSecret: this.secrets.encrypt(secret),
+        ...(input.action === "create" && { webhookLastAt: null }),
+      });
+    }
+    await this.a.audit(
+      caller.workspaceId,
+      `service.webhook_${input.action === "remove" ? "removed" : input.action === "rotate" ? "rotated" : "created"}`,
+      service.id,
+      {},
+      actor(caller),
+    );
+    this.a.changed(service);
+    return { automation: await this.get(caller, service.id), secret };
+  }
+
+  /**
+   * A webhook delivery (ADR-0034), unauthenticated until its signature checks out. A push makes
+   * the engine look at the remote now, exactly like "Check now", so the same rules decide what
+   * happens (fast-forward only, deploy or wait for approval).
+   */
+  async deliver(
+    webhookId: string,
+    headers: Readonly<Record<string, string | undefined>>,
+    body: Buffer,
+  ): Promise<WebhookVerdict | { kind: "unknown" }> {
+    const row = await this.a.store.run((db) => this.a.q.byWebhook(db, webhookId));
+    if (!row?.webhookSecret) return { kind: "unknown" };
+    let secret: string;
+    try {
+      secret = this.secrets.decrypt(row.webhookSecret);
+    } catch {
+      return { kind: "unauthorized" };
+    }
+    const verdict = verifyWebhook(headers, body, secret);
+    if (verdict.kind === "unauthorized") return verdict;
+    await this.a.save(row.workspaceId, row.serviceId, { webhookLastAt: this.a.now() });
+    const service = await this.a.service(row.workspaceId, row.serviceId);
+    if (service) this.a.changed(service);
+    if (verdict.kind === "push" && row.gitMode !== "off") {
+      // Answered at once; the check runs after (providers time out after ~10 s).
+      void this.watcher.checkNow(row.workspaceId, row.serviceId).catch(this.onError);
+    }
+    return verdict;
+  }
 
   async get(caller: Caller, id: string): Promise<Automation> {
     const service = await this.#service(caller, id);
@@ -171,6 +243,9 @@ export class AutomationService {
         nextCheckAt: on ? this.watcher.nextCheckAt(service.id) : null,
         error: on ? row.gitError : null,
         pending: on && row.gitMode === "notify" ? row.gitPending : null,
+        webhook: row.webhookId
+          ? { path: `/hooks/${row.webhookId}`, lastDeliveryAt: row.webhookLastAt }
+          : null,
       },
       schedule: {
         schedule: row.schedule,

@@ -1,4 +1,4 @@
-import { nextCheckDelay } from "@selfhost/domain";
+import { nextCheckDelay, pollMinutes } from "@selfhost/domain";
 import type { AutomationPatch, AutomationRow, ServiceRow } from "@selfhost/db";
 import type { AutomationStore } from "../automation-store.js";
 import { checkTarget, type CheckOutcome } from "./check.js";
@@ -58,7 +58,11 @@ export class GitWatcher {
         row.gitLastCheckedAt === null
           ? soon
           : row.gitLastCheckedAt +
-            nextCheckDelay(row.gitIntervalMinutes, row.gitFailures, () => 0.5);
+            nextCheckDelay(
+              pollMinutes(row.gitIntervalMinutes, row.webhookLastAt, now),
+              row.gitFailures,
+              () => 0.5,
+            );
       this.#due.set(row.serviceId, Math.max(soon, next));
     }
     this.#arm();
@@ -230,7 +234,9 @@ export class GitWatcher {
     patch.gitFailures = failures;
     if ("remoteCommit" in outcome) patch.gitSeenCommit = outcome.remoteCommit;
     await this.#a.save(service.workspaceId, service.id, patch);
-    this.#due.set(service.id, now + nextCheckDelay(row.gitIntervalMinutes, failures, this.#random));
+    // With a working webhook, polling is only a safety net (ADR-0034).
+    const minutes = pollMinutes(row.gitIntervalMinutes, row.webhookLastAt, now);
+    this.#due.set(service.id, now + nextCheckDelay(minutes, failures, this.#random));
     this.#a.changed(service);
   }
 }

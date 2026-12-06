@@ -18,7 +18,8 @@ export async function createDaemonApp(config: DaemonConfig): Promise<NestFastify
       // Close open connections on shutdown: event streams never end by themselves, and a
       // graceful close (SIGTERM) would otherwise wait for every connected client forever.
       new FastifyAdapter({ forceCloseConnections: true }),
-      { logger: ["error", "warn", "log"] },
+      // rawBody: webhooks check their signature over the exact bytes received.
+      { logger: ["error", "warn", "log"], rawBody: true },
     );
     app.enableShutdownHooks();
     const close = app.close.bind(app);

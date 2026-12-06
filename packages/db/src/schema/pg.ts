@@ -259,9 +259,17 @@ export const serviceAutomation = pgTable(
     scheduleNextRunAt: ts("schedule_next_run_at"),
     scheduleLastRunAt: ts("schedule_last_run_at"),
     scheduleLastResult: text("schedule_last_result"),
+    /** The webhook's id in its address (/hooks/<id>); null = no webhook. */
+    webhookId: text("webhook_id"),
+    /** Its secret, sealed with the engine's secret key. */
+    webhookSecret: text("webhook_secret"),
+    webhookLastAt: ts("webhook_last_at"),
     updatedAt: ts("updated_at").notNull(),
   },
-  (t) => [index("service_automation_workspace_idx").on(t.workspaceId)],
+  (t) => [
+    index("service_automation_workspace_idx").on(t.workspaceId),
+    uniqueIndex("service_automation_webhook_idx").on(t.webhookId),
+  ],
 );
 
 /** See ./sqlite.ts. */

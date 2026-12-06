@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common";
 import { identityQueries, type Store } from "@selfhost/db";
 import { EventBus } from "../../core/events/event-bus.js";
+import { SecretBox } from "../../core/secrets/secret-box.js";
 import { JobQueue } from "../../core/jobs/job-queue.js";
 import { findExecutable } from "../../core/tools/find-executable.js";
 import { STORE } from "../../database/database.module.js";
@@ -18,6 +19,7 @@ import { GitCli } from "../workbench/git/git-cli.js";
 import { AutomationStore } from "./automation-store.js";
 import { AutomationService } from "./automation.service.js";
 import { AutomationController } from "./controllers/automation.controller.js";
+import { WebhookController } from "./controllers/webhook.controller.js";
 import { GitRemote } from "./git-watch/git-remote.js";
 import { GitWatcher } from "./git-watch/git-watcher.js";
 import { Scheduler } from "./schedules/scheduler.js";
@@ -94,17 +96,23 @@ class AutomationLifecycle implements OnModuleInit, OnApplicationBootstrap, OnApp
     },
     {
       provide: AutomationService,
-      inject: [AutomationStore, GitRemote, GitWatcher, Scheduler, DeploymentRunner],
+      inject: [AutomationStore, GitRemote, GitWatcher, Scheduler, DeploymentRunner, SecretBox],
       useFactory: (
         automation: AutomationStore,
         remote: GitRemote,
         watcher: GitWatcher,
         scheduler: Scheduler,
         runner: DeploymentRunner,
-      ) => new AutomationService(automation, remote, watcher, scheduler, runner),
+        secrets: SecretBox,
+      ) => {
+        const log = new Logger("Webhooks");
+        return new AutomationService(automation, remote, watcher, scheduler, runner, secrets, (e) =>
+          log.warn(`A webhook's check failed: ${String(e)}`),
+        );
+      },
     },
     AutomationLifecycle,
   ],
-  controllers: [AutomationController],
+  controllers: [AutomationController, WebhookController],
 })
 export class AutomationModule {}
