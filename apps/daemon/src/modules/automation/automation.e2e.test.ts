@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -167,6 +168,57 @@ describe("automatic deployments (end to end)", { timeout: 120_000 }, () => {
       revision: { commit, subject: "Note the change" },
     });
     expect((await settled()).state).toBe("running");
+  });
+
+  it("deploys at once when a signed webhook says something was pushed", async () => {
+    await as(owner).automation.setGit({ id: serviceId, mode: "deploy" });
+    expect(
+      await codeOf(as(viewer).automation.setWebhook({ id: serviceId, action: "create" })),
+    ).toBe("FORBIDDEN");
+    const made = await as(owner).automation.setWebhook({ id: serviceId, action: "create" });
+    const hook = made.automation.git.webhook!;
+    expect(hook.path).toMatch(/^\/hooks\/[\w-]{20,}$/);
+    expect(made.secret).toMatch(/^[0-9a-f]{64}$/);
+
+    const fastify = daemon.app.getHttpAdapter().getInstance();
+    const body = JSON.stringify({ ref: "refs/heads/main" });
+    const sign = (secret: string) =>
+      `sha256=${crypto.createHmac("sha256", secret).update(body).digest("hex")}`;
+    const send = (signature: string, event = "push", url = hook.path) =>
+      fastify.inject({
+        method: "POST",
+        url,
+        headers: {
+          "content-type": "application/json",
+          "x-github-event": event,
+          "x-hub-signature-256": signature,
+        },
+        payload: body,
+      });
+    expect((await send(sign(made.secret!), "ping")).statusCode).toBe(200);
+    expect((await send(sign("not the secret"))).statusCode).toBe(401);
+    expect((await send(sign(made.secret!), "push", "/hooks/nothing-here")).statusCode).toBe(404);
+
+    const before = (await deployments()).length;
+    const commit = push("WEBHOOK.md", "hi\n", "Pushed, with a webhook");
+    expect((await send(sign(made.secret!))).statusCode).toBe(202);
+    for (let i = 0; i < 150 && git(app, "rev-parse", "HEAD") !== commit; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    expect(git(app, "rev-parse", "HEAD")).toBe(commit);
+    expect((await settled()).state).toBe("running");
+    expect(await deployments()).toHaveLength(before + 1);
+    expect(
+      (await as(owner).automation.get({ id: serviceId })).git.webhook!.lastDeliveryAt,
+    ).not.toBeNull();
+
+    // A new secret keeps the address and retires the old one; removing it closes the address.
+    const rotated = await as(owner).automation.setWebhook({ id: serviceId, action: "rotate" });
+    expect(rotated.automation.git.webhook!.path).toBe(hook.path);
+    expect((await send(sign(made.secret!))).statusCode).toBe(401);
+    expect((await send(sign(rotated.secret!), "ping")).statusCode).toBe(200);
+    await as(owner).automation.setWebhook({ id: serviceId, action: "remove" });
+    expect((await send(sign(rotated.secret!), "ping")).statusCode).toBe(404);
   });
 
   it("never touches uncommitted changes: it says why and waits", async () => {
