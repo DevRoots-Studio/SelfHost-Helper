@@ -65,6 +65,8 @@ export class StatsService {
   #timer: NodeJS.Timeout | undefined;
   #sampling = false;
   #stopped = false;
+  /** The sample and history write under way, which shutdown waits for. */
+  #inflight: Promise<void> = Promise.resolve();
   /** When the recorded set was last refreshed from `running`. */
   #listedAt = 0;
 
@@ -292,9 +294,10 @@ export class StatsService {
       return;
     }
     this.#timer = setTimeout(() => {
-      void (async () => {
+      this.#inflight = (async () => {
+        if (this.#stopped) return;
         await this.sample();
-        await this.#o.history?.tick();
+        if (!this.#stopped) await this.#o.history?.tick();
       })()
         .catch((error: unknown) => this.#log.warn(`Stats sampling failed: ${String(error)}`))
         .finally(() => this.#schedule());
@@ -313,6 +316,7 @@ export class StatsService {
     this.#stopped = true;
     clearTimeout(this.#timer);
     this.#timer = undefined;
+    await this.#inflight;
     await this.#o.history?.flush();
   }
 }

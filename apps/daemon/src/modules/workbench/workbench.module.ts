@@ -1,4 +1,5 @@
 import {
+  type BeforeApplicationShutdown,
   Inject,
   Logger,
   Module,
@@ -33,7 +34,9 @@ import { TerminalService } from "./terminal/terminal.service.js";
 import { Cloudflared } from "./tunnels/cloudflared.js";
 import { TunnelsService } from "./tunnels/tunnels.service.js";
 
-class WorkbenchLifecycle implements OnApplicationBootstrap, OnApplicationShutdown {
+class WorkbenchLifecycle
+  implements OnApplicationBootstrap, BeforeApplicationShutdown, OnApplicationShutdown
+{
   readonly #log = new Logger("Workbench");
   #unsubscribe: (() => void) | undefined;
 
@@ -59,11 +62,16 @@ class WorkbenchLifecycle implements OnApplicationBootstrap, OnApplicationShutdow
     })().catch((error: unknown) => this.#log.error(`Couldn't resume tunnels: ${String(error)}`));
   }
 
-  async onApplicationShutdown(): Promise<void> {
+  // Before any module's onApplicationShutdown: the database and the supervisor link close there,
+  // and the last minutes of metrics must be written (and sampling stopped) while they're open.
+  async beforeApplicationShutdown(): Promise<void> {
+    await this.stats.shutdown();
+  }
+
+  onApplicationShutdown(): void {
     this.#unsubscribe?.();
     this.terminal.shutdown();
     this.tunnels.shutdown();
-    await this.stats.shutdown();
   }
 }
 
