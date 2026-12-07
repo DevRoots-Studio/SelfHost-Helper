@@ -114,7 +114,8 @@ describe("projects (end to end)", () => {
   afterAll(async () => {
     await daemon.close();
     delete process.env.SELFHOST_NODE_MIRROR;
-    fs.rmSync(tmp, { recursive: true, force: true });
+    // Windows holds a stopped app's files for a moment: retry instead of failing on EPERM.
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }, 180_000);
 
   it("detects a folder and proposes a plan", async () => {

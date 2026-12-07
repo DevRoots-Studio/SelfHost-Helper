@@ -59,7 +59,8 @@ describe("first-run guide (end to end)", { timeout: 120_000 }, () => {
     await daemon.close();
     delete process.env.SELFHOST_EXAMPLES_REPO;
     delete process.env.SELFHOST_EXAMPLES_HOME;
-    fs.rmSync(tmp, { recursive: true, force: true });
+    // Windows holds a stopped app's files for a moment: retry instead of failing on EPERM.
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
 
   it("gets the examples, launches one as an app, and remembers who has finished", async () => {

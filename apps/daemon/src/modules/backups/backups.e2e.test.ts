@@ -59,7 +59,8 @@ describe("backups (end to end)", { timeout: 120_000 }, () => {
 
   afterAll(async () => {
     await daemon.close();
-    fs.rmSync(tmp, { recursive: true, force: true });
+    // Windows holds a stopped app's files for a moment: retry instead of failing on EPERM.
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
 
   it("backs up the workspace and restores it, secrets and all, with its passphrase", async () => {
