@@ -81,7 +81,8 @@ describe("workbench: files, console, tunnels (end to end)", () => {
     delete process.env.SELFHOST_NODE_MIRROR;
     delete process.env.SELFHOST_CLOUDFLARED_URL;
     delete process.env.SELFHOST_RIPGREP_MIRROR;
-    fs.rmSync(tmp, { recursive: true, force: true });
+    // Windows holds a stopped app's files for a moment: retry instead of failing on EPERM.
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
 
   it("renames and recolors an app", async () => {

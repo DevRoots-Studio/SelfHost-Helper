@@ -83,6 +83,12 @@ describe("automatic deployments (end to end)", { timeout: 120_000 }, () => {
     throw new Error("deployment didn't settle");
   }
 
+  /** The latest deployment ends up running; when it doesn't, the failure says why. */
+  async function expectRunning() {
+    const latest = await settled();
+    expect(latest.state, latest.error ?? "no error recorded").toBe("running");
+  }
+
   beforeAll(async () => {
     process.env.SELFHOST_NODE_MIRROR = "http://127.0.0.1:9";
     git(tmp, "init", "-q", "--bare", bare);
@@ -134,7 +140,7 @@ describe("automatic deployments (end to end)", { timeout: 120_000 }, () => {
       "FORBIDDEN",
     );
     expect((await as(viewer).automation.get({ id: serviceId })).git.mode).toBe("notify");
-  });
+  }, 60_000);
 
   it("tells about new commits in notify mode, and deploys them on request", async () => {
     const commit = push("README.md", "hello\n", "Add a readme");
@@ -151,9 +157,9 @@ describe("automatic deployments (end to end)", { timeout: 120_000 }, () => {
     expect(deployment.trigger).toBe("git");
     expect(deployment.revision).toEqual({ commit, subject: "Add a readme" });
     expect(git(app, "rev-parse", "HEAD")).toBe(commit);
-    expect((await settled()).state).toBe("running");
+    await expectRunning();
     expect((await as(owner).automation.get({ id: serviceId })).git.pending).toBeNull();
-  });
+  }, 60_000);
 
   it("pulls and deploys new commits by itself in deploy mode", async () => {
     await as(owner).automation.setGit({ id: serviceId, mode: "deploy" });
@@ -167,8 +173,8 @@ describe("automatic deployments (end to end)", { timeout: 120_000 }, () => {
       trigger: "git",
       revision: { commit, subject: "Note the change" },
     });
-    expect((await settled()).state).toBe("running");
-  });
+    await expectRunning();
+  }, 60_000);
 
   it("deploys at once when a signed webhook says something was pushed", async () => {
     await as(owner).automation.setGit({ id: serviceId, mode: "deploy" });
@@ -211,7 +217,7 @@ describe("automatic deployments (end to end)", { timeout: 120_000 }, () => {
       await new Promise((r) => setTimeout(r, 200));
     }
     expect(await deployments()).toHaveLength(before + 1);
-    expect((await settled()).state).toBe("running");
+    await expectRunning();
     expect(
       (await as(owner).automation.get({ id: serviceId })).git.webhook!.lastDeliveryAt,
     ).not.toBeNull();
@@ -223,7 +229,7 @@ describe("automatic deployments (end to end)", { timeout: 120_000 }, () => {
     expect((await send(sign(rotated.secret!), "ping")).statusCode).toBe(200);
     await as(owner).automation.setWebhook({ id: serviceId, action: "remove" });
     expect((await send(sign(rotated.secret!), "ping")).statusCode).toBe(404);
-  });
+  }, 60_000);
 
   it("never touches uncommitted changes: it says why and waits", async () => {
     fs.writeFileSync(path.join(app, "server.js"), SERVER.replace("v1", "local edit"));
@@ -241,7 +247,7 @@ describe("automatic deployments (end to end)", { timeout: 120_000 }, () => {
     const after = await as(owner).automation.check({ id: serviceId });
     expect(after.git.error).toBeNull();
     expect(git(app, "log", "-1", "--format=%s")).toBe("More notes");
-  });
+  }, 60_000);
 
   it("reports a branch the remote doesn't have, and turns off cleanly", async () => {
     const wrong = await as(owner).automation.setGit({
@@ -260,7 +266,7 @@ describe("automatic deployments (end to end)", { timeout: 120_000 }, () => {
     const off = await as(owner).automation.setGit({ id: serviceId, mode: "off" });
     expect(off.git).toMatchObject({ mode: "off", error: null, nextCheckAt: null });
     expect(await codeOf(as(owner).automation.check({ id: serviceId }))).toBe("PRECONDITION_FAILED");
-  });
+  }, 60_000);
 
   it("plans scheduled redeploys, and refuses schedules that never run", async () => {
     const daily = await as(owner).automation.setSchedule({
@@ -293,5 +299,5 @@ describe("automatic deployments (end to end)", { timeout: 120_000 }, () => {
     const cleared = await as(owner).automation.setSchedule({ id: serviceId, schedule: null });
     expect(cleared.schedule).toMatchObject({ schedule: null, nextRunAt: null });
     expect((await as(owner).projects.get({ id: projectId })).services[0]!.id).toBe(serviceId);
-  });
+  }, 60_000);
 });
