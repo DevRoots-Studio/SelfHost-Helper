@@ -331,7 +331,47 @@ const results = [];
 const check = (name, ok, detail = "") => {
   results.push({ name, ok });
   console.log(`${ok ? "PASS" : "FAIL"} ${name} ${ok ? "" : detail}`.trimEnd());
+  // A launch that failed: what the app and its install printed says why (the page doesn't).
+  if (!ok && / launched\b/.test(name)) console.log(recentAppLogs());
 };
+
+/** The end of the app logs the engine wrote in the last few minutes. */
+function recentAppLogs(sinceMs = 15 * 60_000, lines = 40) {
+  const logs = path.join(dataDir, "logs");
+  const found = [];
+  const walk = (dir) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (Date.now() - fs.statSync(full).mtimeMs < sinceMs) found.push(full);
+    }
+  };
+  walk(logs);
+  if (found.length === 0) return `(no app logs in ${logs} from the last few minutes)`;
+  return found
+    .map((file) => {
+      const text = fs
+        .readFileSync(file, "utf8")
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((line) => {
+          try {
+            const entry = JSON.parse(line);
+            return `${entry.stream}: ${entry.text}`;
+          } catch {
+            return line;
+          }
+        });
+      return `--- ${path.relative(logs, file)} (last ${lines} lines) ---\n${text.slice(-lines).join("\n")}`;
+    })
+    .join("\n");
+}
 const step = (title, s) => console.log(`\n=== ${title} ===\n${String(s).trim().slice(0, 700)}`);
 
 /** The engine this run's app started: its pid is in the data folder's lock file. */
