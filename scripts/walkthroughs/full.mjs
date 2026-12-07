@@ -340,13 +340,8 @@ function recentAppLogs(sinceMs = 15 * 60_000, lines = 40) {
   const logs = path.join(dataDir, "logs");
   const found = [];
   const walk = (dir) => {
-    let entries = [];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) walk(full);
       else if (Date.now() - fs.statSync(full).mtimeMs < sinceMs) found.push(full);
