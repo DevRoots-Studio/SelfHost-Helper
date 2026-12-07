@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 import { RefreshCw, Download, CheckCircle2, AlertCircle, Loader2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useV1Bridge } from "@/components/V1BridgeDialog";
 
 const STATUS = {
   IDLE: "idle",
@@ -191,6 +192,58 @@ export default function UpdatesSection() {
             </div>
           )}
         </div>
+      </div>
+      <V1Card />
+    </div>
+  );
+}
+
+/** SelfHost Helper V1 (ADR-0017): upgrade, or change your mind after staying on v0. */
+function V1Card() {
+  const [state, setState] = useV1Bridge();
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState(null);
+  if (!state?.v1Version) return null;
+  const act = async (action) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setState(await action());
+    } catch (err) {
+      setError(err?.message || String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-6 rounded-2xl border border-white/[0.07] bg-white/2.5 px-6 py-5">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <Sparkles className="h-4 w-4 text-primary" />
+            SelfHost Helper V1 ({state.v1Version})
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {state.choice === "upgrade"
+              ? "You chose V1. Your v0 data was backed up; V1 brings your apps over when it opens."
+              : state.choice === "stay"
+                ? "You're staying on v0, which keeps getting fixes. You can upgrade whenever you like."
+                : "A rebuilt SelfHost Helper. Your v0 data is backed up first and never changed."}
+          </p>
+          {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
+        </div>
+        {state.choice !== "upgrade" && (
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy}
+            onClick={() => act(() => window.api.upgradeToV1())}
+            className="shrink-0 gap-2"
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            Upgrade to V1
+          </Button>
+        )}
       </div>
     </div>
   );

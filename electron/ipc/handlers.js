@@ -1023,6 +1023,20 @@ export const registerHandlers = () => {
   ipcMain.handle("updater:restartToApply", () => restartToApplyUpdate());
   ipcMain.handle("updater:getStatus", () => getUpdateStatus());
 
+  // The bridge to V1 (ADR-0017): offer it, back up and switch the updater, or stay on v0.
+  ipcMain.handle("bridge:getState", async () =>
+    (await import("../services/v1Bridge.js")).getBridgeState()
+  );
+  ipcMain.handle("bridge:check", async () =>
+    (await import("../services/v1Bridge.js")).checkForV1()
+  );
+  ipcMain.handle("bridge:stay", async () => (await import("../services/v1Bridge.js")).stayOnV0());
+  ipcMain.handle("bridge:upgrade", async () => {
+    const bridge = await import("../services/v1Bridge.js");
+    const { switchToV1Channel } = await import("../services/updateService.js");
+    return bridge.upgradeToV1({ switchUpdaterToV1: switchToV1Channel });
+  });
+
   ipcMain.handle("runtime:listAvailable", async (_, type) => {
     validateRuntimeType(type);
     const result = await listAvailable(type);
