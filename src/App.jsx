@@ -19,6 +19,7 @@ import TitleBar from "./components/TitleBar";
 import { HashRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 
 import ShutdownOverlay from "./components/ShutdownOverlay";
+import V1BridgeDialog from "./components/V1BridgeDialog";
 
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -37,6 +38,7 @@ function App() {
     <Router>
       <div className="min-h-screen bg-background text-foreground bg-[radial-gradient(ellipse_at_top,var(--tw-gradient-stops))] from-indigo-900/20 via-background to-background relative">
         <ShutdownOverlay isVisible={isShuttingDown} />
+        <V1BridgeDialog />
         <title>{import.meta.env.DEV ? "SelfHost Helper Dev" : "SelfHost Helper"}</title>
         <Routes>
           <Route path="/" element={<Dashboard />}>
