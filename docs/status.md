@@ -1,7 +1,7 @@
 # V1 status and roadmap
 
 Where the V1 rebuild stands, what's left, and what to do next. **Living document:** update it in
-the same PR as the work it describes. Last updated 2026-12-06.
+the same PR as the work it describes. Last updated 2026-12-07.
 
 The design itself is in the [architecture docs](architecture/) and [ADRs](adr/README.md). This
 page only tracks progress against them.
@@ -307,6 +307,23 @@ not only through the API or CLI.
   (`SwapLabel`, `ConfirmDialog`'s `pendingLabel`) and tabs that turn bold keep their width.
   Switching App settings sections still moves the content when the section descriptions differ
   in length; that follows the click.
+- **App tabs** follow the rules in [docs/design/app-tabs](design/app-tabs/README.md) and
+  [docs/design/tab-contents](design/tab-contents/README.md):
+  - two page frames (document and workspace); the header has one primary action, and the name
+    wraps
+  - the tab bar: links with a focus ring and `aria-current`; Ctrl/⌘+1…6 go to the tabs
+  - Overview tiles follow the app's status first, in sans tabular numbers; charts have a text
+    summary and a keyboard path
+  - deployments open a detail with the whole error and their output; the list shows errors on
+    two lines
+  - Console marks error output in more than colour, and says what it's typing into
+  - Git rows are one control each, with words for statuses and ahead/behind
+  - Code never loses edits: one unsaved-work dialog, a disk change keeps your version, a failed
+    load shows an error
+  - one save model per kind of control in app settings
+  - labels are verb plus object (Stop app, Stop tunnel); times and plurals come from `Intl`;
+    nothing is smaller than 12 px
+  - narrow windows: the sidebar is an overlay, the Code tree a drawer, Git one pane at a time
 - **Motion** (ADR-0046):
   - Curves come from shared tokens.
   - Popups grow from their trigger; exits are quicker than entrances.
@@ -325,11 +342,9 @@ Nothing right now: the next items are below.
 
 ### Next up (small, finishes what's there)
 
-- **Rebuild the app tabs** (Overview, Console, Code, Git, Tunnel, Deployments) from the rules in
-  [docs/design/app-tabs](design/app-tabs/README.md) (the page and tab bar) and
-  [docs/design/tab-contents](design/tab-contents/README.md) (lists, editors, forms, charts and the
-  prompt inside them). Each review lists 7 HIGH findings, and each rule names the finding it
-  answers.
+- **Walkthrough checks for the app tab rules** ([app-tabs](design/app-tabs/guidelines.md) §11):
+  `full.mjs` should check each tab's focus rings, its stopped state and the 430×280 layout.
+  The rules themselves are in the app (see Desktop app, above).
 
 ### Core features still missing
 
