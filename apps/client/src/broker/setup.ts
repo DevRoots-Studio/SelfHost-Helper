@@ -46,7 +46,7 @@ const require = createRequire(import.meta.url);
  * The engine shipped inside the installed app (`resources/selfhost`, see electron-builder.yml):
  * its own pinned Node and the daemon. Undefined in development.
  */
-function bundledEngine(): { entry: string; node: string } | undefined {
+export function bundledEngine(): { entry: string; node: string } | undefined {
   if (!app.isPackaged) return undefined;
   const root = path.join(process.resourcesPath, "selfhost");
   return {

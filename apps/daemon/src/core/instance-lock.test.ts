@@ -4,7 +4,13 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { LOCK_FILE, acquireDataDirLock, ensurePrivateDir, isListening } from "./instance-lock.js";
+import {
+  EngineAlreadyRunningError,
+  LOCK_FILE,
+  acquireDataDirLock,
+  ensurePrivateDir,
+  isListening,
+} from "./instance-lock.js";
 
 describe("acquireDataDirLock", () => {
   let dir: string;
@@ -24,6 +30,8 @@ describe("acquireDataDirLock", () => {
     // The parent of this test process is alive for sure.
     fs.writeFileSync(path.join(dir, LOCK_FILE), String(process.ppid));
     expect(() => acquireDataDirLock(dir)).toThrow(/already using/);
+    // A second engine is not a failure: the login agents mustn't restart it in a loop.
+    expect(() => acquireDataDirLock(dir)).toThrow(EngineAlreadyRunningError);
   });
 
   it("takes over a lock left by a dead process", () => {

@@ -56,6 +56,7 @@ The desktop app reads a few of its own:
 | `SELFHOST_DAEMON_NODE`       | the Node used to start the engine (default `node` on the `PATH`) |
 | `SELFHOST_DAEMON_ENTRY`      | the engine's `main.js` (default: the monorepo build)             |
 | `SELFHOST_REGISTER_PROTOCOL` | `1`: register this dev build as the `selfhost://` handler        |
+| `SELFHOST_NO_LOGIN_AGENT`    | `1`: don't register the engine to start at login (ADR-0055)      |
 
 With a custom `SELFHOST_LOCAL_PIPE`, the app only starts an engine if `SELFHOST_DATA_DIR` is set
 too, so it never puts your real data behind a test pipe.
@@ -296,7 +297,10 @@ not only through the API or CLI.
   engine" button and show why a start failed (the end of the engine's log). The engine runs
   detached, so apps keep running after the app quits. On macOS and Linux it starts with only
   stdin, stdout and stderr open, so it never holds on to Electron's files and sockets.
-  Registering it as a per-user agent that starts at login is part of packaging.
+  The installed app also registers it to **start at login** (ADR-0055): a launchd user agent on
+  macOS, a `systemd --user` unit on Linux (not for AppImages), and the Run key on Windows, which
+  starts the engine through the app with `--start-engine` and no window. An engine that finds
+  another one running exits with code 0, so the agents never restart it in a loop.
 - **Live updates:** the broker relays each connection's event stream and reconnects on its own.
   Pages reload what an event touches, with polling as a fallback. Apps, deployments, members,
   roles, invites, devices and tunnels all have events; while the stream is up, idle polls slow to
@@ -380,7 +384,8 @@ Nothing right now: the next items are below.
 12. **Packaging** (ADR-0032, 13):
     - client installers with the daemon bundled, declaring the `selfhost://` link type (Linux
       `.desktop` `x-scheme-handler/selfhost`, macOS `CFBundleURLTypes`, Windows registry)
-    - running the daemon as a background agent or service
+    - a setting for ADR-0014's other modes (only while the app runs, or a system service), and
+      removing the login agent on uninstall. The per-user login agent is done (ADR-0055)
     - integrity checks
     - unsigned distribution (ADR-0018), including the macOS flow
 13. **Auto-update** of the client and daemon (16).
