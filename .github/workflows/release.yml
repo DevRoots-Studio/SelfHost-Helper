@@ -76,6 +76,12 @@ jobs:
         env:
           # Unsigned (ADR-0018): don't look for certificates in the keychain.
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Check the packaged engine
+        working-directory: apps/client
+        # The installed app checks its engine against the file list before starting it (ADR-0032).
+        run: node scripts/check-packaged.mjs
+        env:
+          SELFHOST_RELEASE_KEY: ${{ secrets.SELFHOST_RELEASE_KEY }}
       - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ runner.os }}-${{ strategy.job-index }}

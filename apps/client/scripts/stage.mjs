@@ -131,6 +131,9 @@ function prune(dir) {
   fs.rmSync(path.join(dir, "src"), { recursive: true, force: true });
   fs.rmSync(path.join(dir, ".turbo"), { recursive: true, force: true }); // build logs
   const junk = /(\.d\.[cm]?ts|\.map|\.md|\.markdown|\.test\.[cm]?js|tsconfig.*\.json)$/i;
+  // electron-builder never copies these (builder-util's copyDir skips them by name), so they
+  // can't be in the engine's file list either: the installed engine would fail its check.
+  const neverPacked = new Set([".gitkeep", ".DS_Store"]);
   const walk = (at) => {
     for (const entry of fs.readdirSync(at, { withFileTypes: true })) {
       const full = path.join(at, entry.name);
@@ -146,7 +149,7 @@ function prune(dir) {
           ["deps", "src"].includes(entry.name) && fs.existsSync(path.join(at, "binding.gyp"));
         if (addonSources) fs.rmSync(full, { recursive: true, force: true });
         else walk(full);
-      } else if (junk.test(entry.name)) {
+      } else if (junk.test(entry.name) || neverPacked.has(entry.name)) {
         fs.rmSync(full, { force: true });
       }
     }

@@ -26,6 +26,8 @@ GitHub Actions (ADR-0019).
   `SELFHOST_RELEASE_KEY`: the Ed25519 release key (PKCS#8 PEM, made with
   `openssl genpkey -algorithm ed25519`) that signs the engine's file list. A `v*` tag won't build
   without it. Its public half is built into each app, which checks the engine it ships with.
+  After packaging, every installer job checks the packaged engine against its list the same way
+  (`apps/client/scripts/check-packaged.mjs`), because the packager can leave files out.
 
 ## Release flow
 
