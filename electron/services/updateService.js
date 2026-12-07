@@ -155,6 +155,12 @@ export async function initUpdateService() {
   try {
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = false;
+    // Chose V1 earlier but didn't restart into it yet: keep looking at V1's channel.
+    const settingsService = (await import("./settingsService.js")).default;
+    if ((await settingsService.get("v1BridgeChoice")) === "upgrade") {
+      autoUpdater.channel = "v1";
+      logger.info("[UpdateService] Updating to V1 (the v1 channel).");
+    }
 
     autoUpdater.on("update-available", async (info) => {
       const current = app.getVersion();
@@ -276,6 +282,19 @@ export async function checkForUpdates() {
     updateError = formatUpdateError(raw);
     sendStatus({ status: "error", error: updateError });
   }
+}
+
+/**
+ * The bridge to V1 (v1Bridge.js): read V1's channel (`v1.yml`) instead of v0's, then download V1
+ * through the usual flow, so the Updates screen shows progress and "Restart".
+ */
+export async function switchToV1Channel() {
+  if (!autoUpdater) throw new Error("Updates aren't available in this build.");
+  autoUpdater.channel = "v1";
+  updateStatus = "idle";
+  await checkForUpdates();
+  if (updateStatus === "available") startInstall();
+  else if (updateStatus === "error") throw new Error(updateError || "Couldn't find V1.");
 }
 
 export function startInstall() {

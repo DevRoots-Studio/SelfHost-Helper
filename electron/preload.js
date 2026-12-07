@@ -16,6 +16,7 @@ const allowedListenerChannels = [
   "app:shutting-down",
   "updater:status",
   "runtime:progress",
+  "bridge:status",
 ];
 
 const removeAllListeners = (channel) => {
@@ -199,6 +200,17 @@ contextBridge.exposeInMainWorld("api", {
   startInstall: () => ipcRenderer.invoke("updater:startInstall"),
   restartToApplyUpdate: () => ipcRenderer.invoke("updater:restartToApply"),
   getUpdateStatus: () => ipcRenderer.invoke("updater:getStatus"),
+
+  // SelfHost Helper V1 (ADR-0017)
+  getBridgeState: () => ipcRenderer.invoke("bridge:getState"),
+  checkForV1: () => ipcRenderer.invoke("bridge:check"),
+  upgradeToV1: () => ipcRenderer.invoke("bridge:upgrade"),
+  stayOnV0: () => ipcRenderer.invoke("bridge:stay"),
+  onBridgeStatus: (callback) => {
+    const subscription = (_, payload) => callback(payload);
+    ipcRenderer.on("bridge:status", subscription);
+    return () => ipcRenderer.removeListener("bridge:status", subscription);
+  },
   onUpdaterStatus: (callback) => {
     const subscription = (_, payload) => callback(payload);
     ipcRenderer.on("updater:status", subscription);

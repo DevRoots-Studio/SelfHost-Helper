@@ -358,6 +358,18 @@ if (!gotTheLock) {
         );
       }
 
+      // V1 is offered, never pushed (ADR-0017): the bridge looks for it on V1's own channel.
+      try {
+        const { startV1Bridge } = await import("./services/v1Bridge.js");
+        startV1Bridge((state) => {
+          if (global.mainWindow && !global.mainWindow.isDestroyed()) {
+            global.mainWindow.webContents.send("bridge:status", state);
+          }
+        });
+      } catch (err) {
+        logger.error("[Startup] V1 bridge failed to start:", err?.message);
+      }
+
       // Create the main window *before* starting or recovering projects so that
       // status and stats events can be delivered to the renderer.
       const window = await createWindow();
