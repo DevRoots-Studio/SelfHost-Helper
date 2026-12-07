@@ -307,7 +307,9 @@ not only through the API or CLI.
   or the supervisor (Windows' installer stops every program running from the app's folder), and
   an AppImage's engine doesn't vanish with its mount. The copy is made once per version, before
   the login agent is pointed at it. The current copy and the one before it are kept; older ones
-  go once nothing runs from them.
+  go once nothing runs from them. When the updated app opens and finds the engine from before
+  still running, it **swaps it** (ADR-0058): `system.shutdown` over the local pipe, then its own
+  copy starts. The supervisor and its apps keep running, and a newer engine is left alone.
   Before the engine first starts, the app **checks the copy's files** (ADR-0032) against the
   signed list the installer ships, about 0.2 s. A damaged copy is made again once; if the app's
   own engine is damaged, it refuses, naming the file and asking to reinstall.

@@ -69,3 +69,4 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0054](0054-unguessable-pipe-names-on-windows.md) | Windows pipe names end with a per-user secret | Accepted |
 | [0055](0055-engine-login-agents.md) | How the engine starts at login on each system | Accepted |
 | [0057](0057-engine-runs-from-a-copy-per-version.md) | The engine runs from a copy per version, outside the app | Accepted |
+| [0058](0058-swapping-the-engine-after-an-update.md) | The app swaps an older engine for its own after an update | Accepted |
