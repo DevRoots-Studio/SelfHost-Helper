@@ -95,7 +95,8 @@ describe("git (end to end)", { timeout: 120_000 }, () => {
       if (saved[key] === undefined) delete process.env[key];
       else process.env[key] = saved[key];
     }
-    fs.rmSync(tmp, { recursive: true, force: true });
+    // Windows holds a stopped app's files for a moment: retry instead of failing on EPERM.
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }, 60_000);
 
   it("starts a repository and makes the first commit", async () => {

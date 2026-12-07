@@ -61,7 +61,8 @@ describe("domains (end to end)", { timeout: 120_000 }, () => {
   afterAll(async () => {
     await daemon.close();
     delete process.env.SELFHOST_CADDY_MIRROR;
-    fs.rmSync(tmp, { recursive: true, force: true });
+    // Windows holds a stopped app's files for a moment: retry instead of failing on EPERM.
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
 
   it("adds, refuses, shows and removes an app's domains", async () => {
