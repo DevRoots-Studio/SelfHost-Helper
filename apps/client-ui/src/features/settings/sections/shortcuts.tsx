@@ -8,6 +8,10 @@ const GENERAL: readonly { keys: readonly string[]; label: string }[] = [
   { keys: ["Mod", ","], label: "Open settings" },
   { keys: ["Mod", "B"], label: "Show or hide the sidebar" },
   { keys: ["Mod", "N"], label: "Add an app" },
+  {
+    keys: ["Mod", "1…6"],
+    label: "Go to an app's Overview, Console, Code, Git, Tunnel or Deployments",
+  },
   { keys: ["Esc"], label: "Close a pop-up" },
 ];
 
