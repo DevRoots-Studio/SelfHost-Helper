@@ -97,8 +97,13 @@ export function supervisorPipePath(facts: {
   platform: string;
   username: string;
   runtimeDir: string;
+  /** Windows: the user's pipe secret, as for the engine's pipe (ADR-0054). */
+  secret?: string;
 }): string {
   const safeUser = facts.username.replace(/[^A-Za-z0-9_.-]/g, "_");
-  if (facts.platform === "win32") return `\\\\.\\pipe\\selfhost-supervisor-${safeUser}`;
+  if (facts.platform === "win32") {
+    const suffix = facts.secret && /^[0-9a-f]{32}$/.test(facts.secret) ? `-${facts.secret}` : "";
+    return `\\\\.\\pipe\\selfhost-supervisor-${safeUser}${suffix}`;
+  }
   return `${facts.runtimeDir.replace(/\/+$/, "")}/selfhost-supervisor-${safeUser}.sock`;
 }

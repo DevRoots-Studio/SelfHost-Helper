@@ -13,6 +13,7 @@ import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
+import { relativeTime } from "../../../lib/relative-time";
 import { toolchainAtom } from "../../workspace/atoms";
 import { useMe } from "../../workspace/use-me";
 import { SettingsPage } from "../settings-dialog";
@@ -78,13 +79,9 @@ const Hint = ({ children }: { children: ReactNode }) => (
   <span className="text-xs text-muted-foreground">{children}</span>
 );
 
+/** A6: "Checked this minute", "Checked 5 minutes ago", through the shared Intl helper. */
 function checkedAgo(at: number | null): string {
-  if (at === null) return "Checking…";
-  const seconds = Math.round((Date.now() - at) / 1000);
-  if (seconds < 60) return "Checked just now";
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `Checked ${minutes} min ago`;
-  return `Checked at ${new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  return at === null ? "Checking…" : `Checked ${relativeTime(at)}`;
 }
 
 /**
@@ -146,7 +143,7 @@ export function ToolsSettings({ connectionId }: { connectionId: string }) {
                     .filter(Boolean)
                     .join(" · ") || (c.state === "missing" ? "Not found on this computer" : "")}
                 </span>
-                {c.path && <span className="font-mono text-[11px] break-all">{c.path}</span>}
+                {c.path && <span className="font-mono text-xs break-all">{c.path}</span>}
                 {c.state !== "available" && c.fixes.length > 0 && (
                   <span className="flex flex-wrap items-center gap-2 pt-1">
                     {c.fixes.map((fix, i) => (

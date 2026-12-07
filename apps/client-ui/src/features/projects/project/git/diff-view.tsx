@@ -52,7 +52,7 @@ export function DiffView({
           Back to changes
         </Button>
         <span className="truncate font-mono text-xs">{selection.path}</span>
-        <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+        <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
           {selection.staged ? "Staged" : "Not staged"}
         </span>
         <span className="ms-auto flex shrink-0 gap-2 font-mono text-xs tabular-nums">

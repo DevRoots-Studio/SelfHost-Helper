@@ -130,6 +130,9 @@ not only through the API or CLI.
   the moment it exists, without changing the process umask). Its data directory is created for
   its user only (`0700`) and tightened at startup if others could read it; the app's `engine.log`
   is `0600`, since it can hold the owner setup code.
+- **Windows pipe names can't be guessed** (ADR-0054): the engine's and supervisor's named pipes
+  end with a per-user secret kept in `%LOCALAPPDATA%`, so another account on the computer can't
+  create them first and receive the app's token or app secrets.
 - **Wrong setup and invite codes over the network are limited:** 10 per address in 10 minutes,
   then `TOO_MANY_REQUESTS` until the window passes. Only failures count; the address comes from
   the socket, never a header. Token refresh isn't limited: refresh tokens can't be guessed, and
@@ -311,6 +314,23 @@ not only through the API or CLI.
   (`SwapLabel`, `ConfirmDialog`'s `pendingLabel`) and tabs that turn bold keep their width.
   Switching App settings sections still moves the content when the section descriptions differ
   in length; that follows the click.
+- **App tabs** follow the rules in [docs/design/app-tabs](design/app-tabs/README.md) and
+  [docs/design/tab-contents](design/tab-contents/README.md):
+  - two page frames (document and workspace); the header has one primary action, and the name
+    wraps
+  - the tab bar: links with a focus ring and `aria-current`; Ctrl/⌘+1…6 go to the tabs
+  - Overview tiles follow the app's status first, in sans tabular numbers; charts have a text
+    summary and a keyboard path
+  - deployments open a detail with the whole error and their output; the list shows errors on
+    two lines
+  - Console marks error output in more than colour, and says what it's typing into
+  - Git rows are one control each, with words for statuses and ahead/behind
+  - Code never loses edits: one unsaved-work dialog, a disk change keeps your version, a failed
+    load shows an error
+  - one save model per kind of control in app settings
+  - labels are verb plus object (Stop app, Stop tunnel); times and plurals come from `Intl`;
+    nothing is smaller than 12 px
+  - narrow windows: the sidebar is an overlay, the Code tree a drawer, Git one pane at a time
 - **Motion** (ADR-0046):
   - Curves come from shared tokens.
   - Popups grow from their trigger; exits are quicker than entrances.
@@ -329,11 +349,9 @@ Nothing right now: the next items are below.
 
 ### Next up (small, finishes what's there)
 
-- **Rebuild the app tabs** (Overview, Console, Code, Git, Tunnel, Deployments) from the rules in
-  [docs/design/app-tabs](design/app-tabs/README.md) (the page and tab bar) and
-  [docs/design/tab-contents](design/tab-contents/README.md) (lists, editors, forms, charts and the
-  prompt inside them). Each review lists 7 HIGH findings, and each rule names the finding it
-  answers.
+- **Walkthrough checks for the app tab rules** ([app-tabs](design/app-tabs/guidelines.md) §11):
+  `full.mjs` should check each tab's focus rings, its stopped state and the 430×280 layout.
+  The rules themselves are in the app (see Desktop app, above).
 
 ### Core features still missing
 
@@ -400,10 +418,4 @@ Things I noticed along the way that aren't in any doc yet.
   unpacking) through electron-builder 26.18, which hasn't moved to tar 8, and an old `esbuild`
   through drizzle-kit's `@esbuild-kit` loader (its dev-server bug; we never serve). Bump them when
   electron-builder and drizzle-kit do.
-- **Unguessable pipe names on Windows** (needs an ADR). The daemon's and supervisor's named pipes
-  have predictable names (`selfhost-…-<user>`). On a computer shared by several accounts, another
-  account could create one first, and the app (or daemon) would then send its token (or app
-  secrets) to that account. Node can't check a pipe server's owner, so a random suffix kept in a
-  user-only file under `%LOCALAPPDATA%` is the likely fix. Unix sockets aren't affected: they sit
-  in owner-only places or are checked as above.
 - **Keep this page current:** tick items off in the PR that does them.

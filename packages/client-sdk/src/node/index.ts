@@ -1,6 +1,7 @@
 /**
- * Node-only transport helpers (Electron main process, CLI). Not for the renderer.
+ * Node-only transport helpers (Electron main process, CLI, the engine). Not for the renderer.
  * Exposed as `@selfhost/client-sdk/node`.
  */
 export * from "./pipe-transport.js";
 export * from "./pinned-transport.js";
+export * from "./pipe-secret.js";

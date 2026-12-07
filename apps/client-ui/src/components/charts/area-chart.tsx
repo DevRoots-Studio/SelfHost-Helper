@@ -186,7 +186,7 @@ export function AreaChart({
                 y={y(v)}
                 textAnchor="end"
                 dominantBaseline="middle"
-                className="fill-muted-foreground text-[10px] tabular-nums"
+                className="fill-muted-foreground text-xs tabular-nums"
               >
                 {format(v)}
               </text>

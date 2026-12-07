@@ -761,7 +761,7 @@ function ConsoleGlance({
             ))}
           </pre>
           {live && (
-            <span className="pointer-events-none absolute end-3 top-2.5 flex items-center gap-1.5 rounded-full bg-neutral-900/90 px-2 py-0.5 text-[11px] text-neutral-400">
+            <span className="pointer-events-none absolute end-3 top-2.5 flex items-center gap-1.5 rounded-full bg-neutral-900/90 px-2 py-0.5 text-xs text-neutral-400">
               <span
                 aria-hidden="true"
                 className="size-1.5 animate-pulse rounded-full bg-emerald-400"

@@ -309,7 +309,7 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
                   type="button"
                   aria-pressed={snapshot.sidebar === view}
                   onClick={() => (view === "search" ? openSearch() : ws.showSidebar("files"))}
-                  className="rounded text-[11px] font-semibold tracking-wider text-muted-foreground uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:text-foreground"
+                  className="rounded text-xs font-semibold tracking-wider text-muted-foreground uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:text-foreground"
                 >
                   {view === "files" ? "Files" : "Search"}
                 </button>
