@@ -3,7 +3,11 @@ import { Badge, Button, SettingsRow, SettingsSection, SwapLabel } from "../../..
 import { daemon } from "../../../lib/broker/atoms";
 import { remote, useRemote } from "../../../lib/state/remote";
 import { useUpdates } from "../../../lib/updates";
+import { useConnection } from "../../../lib/broker/atoms";
+import { openV0Import, pendingApps, v0DataAtom } from "../../v0-import/v0-import-dialog";
+import { useMe } from "../../workspace/use-me";
 import { SettingsPage } from "../settings-dialog";
+import { closeSettings } from "../settings-state";
 import { updateStatusText } from "../update-status";
 
 const helloAtom = Atom.family((connectionId: string) =>
@@ -38,12 +42,52 @@ function UpdatesRow() {
   );
 }
 
+/** Bring v0's apps over again (ADR-0017), on a computer that had v0. */
+function V0ImportRow({ connectionId }: { connectionId: string }) {
+  const data = useRemote(v0DataAtom);
+  const local = useConnection(connectionId)?.kind === "local";
+  const { can } = useMe(connectionId);
+  if (!local || !can("PROJECT_CREATE") || data.state === "none") return null;
+  if (data.state === "legacy") {
+    return (
+      <SettingsRow
+        title="Apps from v0"
+        description="v0’s apps are saved in an older format. Open v0 once to update it, then import them here."
+      />
+    );
+  }
+  const waiting = pendingApps(data, connectionId).length;
+  return (
+    <SettingsRow
+      data-setting="v0-import"
+      title="Apps from v0"
+      description={
+        waiting === 0
+          ? "Every app SelfHost Helper v0 had on this computer is in this workspace."
+          : `${waiting === 1 ? "1 app" : `${waiting} apps`} from SelfHost Helper v0 can be brought into this workspace.`
+      }
+      control={
+        <Button
+          variant="outline"
+          onClick={() => {
+            closeSettings();
+            openV0Import();
+          }}
+        >
+          Import from v0
+        </Button>
+      }
+    />
+  );
+}
+
 export function AboutSettings({ connectionId }: { connectionId: string }) {
   const hello = useRemote(helloAtom(connectionId));
   return (
     <SettingsPage>
       <SettingsSection>
         <UpdatesRow />
+        <V0ImportRow connectionId={connectionId} />
         <SettingsRow
           title="Engine"
           control={<Badge variant="outline">v{hello.daemonVersion}</Badge>}

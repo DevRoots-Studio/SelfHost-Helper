@@ -292,6 +292,12 @@ export const SETTINGS_SEARCH: readonly SearchEntry<SettingsSectionId>[] = [
     section: "about",
     terms: ["update", "upgrade", "new version", "check for updates", "restart", "download"],
   },
+  {
+    id: "v0-import",
+    title: "Apps from v0",
+    section: "about",
+    terms: ["v0", "import", "old version", "migrate", "bring over", "previous"],
+  },
 ];
 
 /** Settings matching a query: every word must appear in the title, section or search terms. */
