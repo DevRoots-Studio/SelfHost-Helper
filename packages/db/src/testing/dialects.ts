@@ -12,10 +12,30 @@ export async function openTestSqlite(): Promise<Connection> {
   return openDatabase({ dialect: "sqlite", file: ":memory:" });
 }
 
+/**
+ * A migrated Postgres data folder, made once per test file. Running every migration for each
+ * test made slow CI runners (macOS) hit the hook timeout; starting from the snapshot skips that.
+ */
+let migrated: Promise<Blob> | undefined;
+
+function migratedSnapshot(): Promise<Blob> {
+  migrated ??= (async () => {
+    const client = new PGlite();
+    try {
+      await migratePglite(drizzlePglite(client, { schema: pgSchema }), {
+        migrationsFolder: PG_MIGRATIONS,
+      });
+      return await client.dumpDataDir("none");
+    } finally {
+      await client.close();
+    }
+  })();
+  return migrated;
+}
+
 export async function openTestPostgres(): Promise<Connection> {
-  const client = new PGlite();
+  const client = new PGlite({ loadDataDir: await migratedSnapshot() });
   const db = drizzlePglite(client, { schema: pgSchema });
-  await migratePglite(db, { migrationsFolder: PG_MIGRATIONS });
   return { dialect: "pg", db: db as unknown as PgDb, close: () => client.close() };
 }
 
