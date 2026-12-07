@@ -111,7 +111,13 @@ function Row({ d, compact }: { d: Deployment; compact: boolean }) {
                 {d.revision.subject}
               </>
             )}
-            {d.error && ` · ${d.error}`}
+          </span>
+        )}
+        {/* N4: an error is never cut to one line. Two lines here; the row opens the
+            deployment's detail, which has all of it. */}
+        {!compact && d.error && (
+          <span className="line-clamp-2 text-xs text-destructive-foreground" title={d.error}>
+            {d.error}
           </span>
         )}
       </span>
