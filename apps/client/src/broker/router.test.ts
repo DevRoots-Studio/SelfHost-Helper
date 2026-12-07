@@ -7,6 +7,15 @@ import { describe, expect, it } from "vitest";
 import type { Broker } from "./broker.js";
 import { createBrokerRouter } from "./router.js";
 
+/** No v0 on this computer. */
+const noV0 = {
+  read: async () => ({ state: "none" as const }),
+  recordApp: () => ({ ok: true as const }),
+  recordGroup: () => ({ ok: true as const }),
+  startTunnel: async () => ({ ok: true as const }),
+  dismiss: () => ({ ok: true as const }),
+};
+
 describe("broker router over a MessagePort", () => {
   it("streams live events to the renderer and stops when it lets go", async () => {
     let closed = false;
@@ -29,7 +38,7 @@ describe("broker router over a MessagePort", () => {
     } as unknown as Broker;
 
     const { port1, port2 } = new MessageChannel();
-    new RPCHandler(createBrokerRouter(fake)).upgrade(port1);
+    new RPCHandler(createBrokerRouter(fake, noV0)).upgrade(port1);
     port1.start();
     const client: BrokerClient = createORPCClient(new RPCLink({ port: port2 }));
     port2.start();

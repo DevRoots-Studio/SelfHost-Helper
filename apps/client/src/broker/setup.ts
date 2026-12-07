@@ -9,6 +9,8 @@ import {
 } from "@selfhost/client-sdk/node";
 import { app, safeStorage } from "electron";
 import { EngineLauncher, launchPlan } from "../engine/engine-launcher.js";
+import { V0Bridge } from "../v0/v0-bridge.js";
+import { V0ImportStore } from "../v0/v0-import-state.js";
 import { Broker } from "./broker.js";
 import { createBrokerRouter } from "./router.js";
 import { ConnectionVault, KeychainUnavailable, type SecretBox } from "./vault.js";
@@ -107,6 +109,14 @@ export async function createAppBroker() {
   });
   probe = () => broker.localRunning();
   await broker.init();
-  const handler = new RPCHandler(createBrokerRouter(broker));
+  const v0 = new V0Bridge({
+    dir: app.getPath("userData"),
+    store: new V0ImportStore(path.join(app.getPath("userData"), "v0-import.json")),
+    // v0 encrypted with the sync safeStorage; the async one reads that too.
+    decrypt: async (b64) =>
+      (await safeStorage.decryptStringAsync(Buffer.from(b64, "base64"))).result,
+    call: (connectionId, procedurePath, input) => broker.call(connectionId, procedurePath, input),
+  });
+  const handler = new RPCHandler(createBrokerRouter(broker, v0));
   return { broker, handler, engine };
 }
