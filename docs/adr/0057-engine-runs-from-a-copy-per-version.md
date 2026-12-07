@@ -55,8 +55,10 @@ app (ADR-0013, ADR-0014), which breaks updates:
   app does that next (13, "Bundled daemon: updated by the client after the client updates").
 - About 175 MB more disk per kept version (two at most), and a few seconds' copy the first time
   each version starts.
-- Uninstalling the app leaves the copies behind until the uninstaller removes them (packaging,
-  status item 12).
+- Uninstalling on Windows stops what runs from the copies (the engine, the supervisor and its
+  apps), removes them and the login item, but not during the uninstall an update runs first
+  (`apps/client/build/installer.nsh`). The engine's data stays, like the app's. macOS and Linux
+  have no uninstaller hook: the copies and the login agent stay until removed by hand.
 
 ## Alternatives considered
 
