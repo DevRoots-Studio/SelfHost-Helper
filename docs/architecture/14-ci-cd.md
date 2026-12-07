@@ -22,7 +22,12 @@ GitHub Actions (ADR-0019).
 - **Required checks** on `v1` (later `main`): ci.yml jobs.
 - **Native addons** prebuilt per OS/arch in CI (prebuildify) and shipped; no compiler needed on user machines.
 - **Renovate** grouped updates, automerge for dev-deps patch with green CI.
-- **Secrets** used only in `release.yml`, in a protected environment requiring approval.
+- **Secrets** used only in `release.yml`, in a protected environment requiring approval. Today that's
+  `SELFHOST_RELEASE_KEY`: the Ed25519 release key (PKCS#8 PEM, made with
+  `openssl genpkey -algorithm ed25519`) that signs the engine's file list. A `v*` tag won't build
+  without it. Its public half is built into each app, which checks the engine it ships with.
+  After packaging, every installer job checks the packaged engine against its list the same way
+  (`apps/client/scripts/check-packaged.mjs`), because the packager can leave files out.
 
 ## Release flow
 

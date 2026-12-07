@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, nativeTheme, shell } from "electron";
 import { defaultLocalPipePath } from "@selfhost/client-sdk/node";
-import { bundledEngine, createAppBroker } from "./broker/setup.js";
+import { bundledEngine, bundledEngineCheck, createAppBroker } from "./broker/setup.js";
 import { EngineLauncher, launchPlan } from "./engine/engine-launcher.js";
 import { START_ENGINE_FLAG, pipeAnswers, registerLoginAgent } from "./engine/login-agent.js";
 import { serveBrokerPorts } from "./ipc/broker-port.js";
@@ -206,6 +206,7 @@ async function startEngineAtLogin(): Promise<void> {
     }),
     logFile: path.join(app.getPath("logs"), "engine.log"),
     probe: () => pipeAnswers(endpoint),
+    verify: bundledEngineCheck(),
   });
   try {
     await engine.start();
