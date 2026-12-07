@@ -101,3 +101,22 @@ export function nodeLayout(root: string, platform = process.platform) {
     npxCli: path.join(modules, "npm", "bin", "npx-cli.js"),
   };
 }
+
+/**
+ * The install folder of a Node already on this computer, when it has npm beside it (official
+ * builds, nvm, Homebrew, the installers). Its npm then runs as a script with that node, like a
+ * managed one: on Windows, npm is a .cmd file that can't be spawned directly.
+ */
+export function systemNodeRoot(
+  executable: string,
+  platform = process.platform,
+): string | undefined {
+  let real: string;
+  try {
+    real = fs.realpathSync(executable);
+  } catch {
+    return undefined;
+  }
+  const root = platform === "win32" ? path.dirname(real) : path.dirname(path.dirname(real));
+  return fs.existsSync(nodeLayout(root, platform).npmCli) ? root : undefined;
+}
