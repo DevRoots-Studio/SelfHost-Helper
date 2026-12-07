@@ -9,6 +9,7 @@ import {
 } from "@selfhost/client-sdk/node";
 import { app, safeStorage } from "electron";
 import { EngineLauncher, launchPlan } from "../engine/engine-launcher.js";
+import { verifyEngine } from "../engine/integrity.js";
 import { V0Bridge } from "../v0/v0-bridge.js";
 import { V0ImportStore } from "../v0/v0-import-state.js";
 import { Broker } from "./broker.js";
@@ -48,12 +49,29 @@ const require = createRequire(import.meta.url);
  * The engine shipped inside the installed app (`resources/selfhost`, see electron-builder.yml):
  * its own pinned Node and the daemon. Undefined in development.
  */
-export function bundledEngine(): { entry: string; node: string } | undefined {
+export function bundledEngine(): { root: string; entry: string; node: string } | undefined {
   if (!app.isPackaged) return undefined;
   const root = path.join(process.resourcesPath, "selfhost");
   return {
+    root,
     entry: path.join(root, "daemon", "dist", "main.js"),
     node: path.join(root, process.platform === "win32" ? "node.exe" : "node"),
+  };
+}
+
+/**
+ * The release key's public half, built into installed apps by the stage script (ADR-0032). Empty
+ * in builds made without it: the engine's files are then checked against an unsigned list.
+ */
+const RELEASE_PUBLIC_KEY = process.env.SELFHOST_RELEASE_PUBLIC_KEY ?? "";
+
+/** Checks the bundled engine's files (installed apps only); resolves with what's wrong. */
+export function bundledEngineCheck(): (() => Promise<string | undefined>) | undefined {
+  const bundled = bundledEngine();
+  if (!bundled) return undefined;
+  return async () => {
+    const result = await verifyEngine(bundled.root, RELEASE_PUBLIC_KEY || undefined);
+    return result.ok ? undefined : result.problem;
   };
 }
 
@@ -88,6 +106,7 @@ export async function createAppBroker() {
     }),
     logFile: path.join(app.getPath("logs"), "engine.log"),
     probe: () => probe(),
+    verify: bundledEngineCheck(),
   });
   const broker = new Broker({
     vault: new ConnectionVault(

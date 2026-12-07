@@ -18,6 +18,11 @@ export interface EngineLauncherDeps {
   probe(): Promise<boolean>;
   /** Give up waiting after this long (default 30 s: the first start runs migrations). */
   timeoutMs?: number;
+  /**
+   * Checks the engine's files before the first start (ADR-0032): resolves with what's wrong, or
+   * undefined when they're intact. Only for the engine an installed app ships.
+   */
+  verify?: (() => Promise<string | undefined>) | undefined;
   /** Test seam. */
   spawn?: typeof spawn;
 }
@@ -43,6 +48,7 @@ export function tail(file: string, lines = 8): string {
  */
 export class EngineLauncher {
   #pending: Promise<void> | undefined;
+  #verified = false;
 
   constructor(private readonly deps: EngineLauncherDeps) {}
 
@@ -66,6 +72,16 @@ export class EngineLauncher {
     const plan = this.deps.plan;
     if (!plan) throw new EngineStartError("This app doesn't know where the engine is installed.");
     if (await this.deps.probe()) return; // someone else started it meanwhile
+    if (this.deps.verify && !this.#verified) {
+      const problem = await this.deps.verify();
+      if (problem) {
+        throw new EngineStartError(
+          `The engine in this installation is damaged or was changed (${problem}), so it wasn't ` +
+            "started. Reinstall SelfHost Helper.",
+        );
+      }
+      this.#verified = true;
+    }
 
     fs.mkdirSync(path.dirname(this.deps.logFile), { recursive: true });
     // For this user only: the engine prints the owner setup code before anyone claimed it.
