@@ -32,7 +32,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        # Not Windows yet: the managed Ruby there has no compiler, so gems with native code (Puma)
+        # can't install, and every later step fails behind that (PR #120).
+        os: [macos-latest, ubuntu-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
