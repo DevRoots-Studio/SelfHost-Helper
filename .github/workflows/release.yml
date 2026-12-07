@@ -12,6 +12,7 @@ on:
       - .github/workflows/release.yml
       - apps/client/electron-builder.yml
       - apps/client/scripts/stage.mjs
+      - apps/client/src/engine/integrity.ts
       - apps/client/build/**
   workflow_dispatch:
 
@@ -58,9 +59,17 @@ jobs:
           else v="0.0.0-pr.${{ github.run_number }}"; fi
           echo "value=$v" >> "$GITHUB_OUTPUT"
       - name: Stage
-        run: pnpm --filter @selfhost/client run stage
+        shell: bash
+        run: |
+          # A release's engine must be signed (ADR-0032); pull requests build unsigned ones.
+          if [[ "$GITHUB_REF" == refs/tags/v* && -z "$SELFHOST_RELEASE_KEY" ]]; then
+            echo "::error::Set the SELFHOST_RELEASE_KEY secret (the Ed25519 release key, PKCS#8 PEM) to release."
+            exit 1
+          fi
+          pnpm --filter @selfhost/client run stage
         env:
           SELFHOST_VERSION: ${{ steps.version.outputs.value }}
+          SELFHOST_RELEASE_KEY: ${{ secrets.SELFHOST_RELEASE_KEY }}
       - name: Package
         working-directory: apps/client
         run: pnpm exec electron-builder ${{ matrix.args }} --publish never

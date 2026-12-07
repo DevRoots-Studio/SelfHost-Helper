@@ -301,6 +301,9 @@ not only through the API or CLI.
   macOS, a `systemd --user` unit on Linux (not for AppImages), and the Run key on Windows, which
   starts the engine through the app with `--start-engine` and no window. An engine that finds
   another one running exits with code 0, so the agents never restart it in a loop.
+  Before the installed app first starts its bundled engine, it **checks the engine's files**
+  (ADR-0032) against the signed list the installer ships, about 0.2 s, and refuses one that's
+  damaged or changed, naming the file and asking to reinstall.
 - **Apps from v0** (ADR-0017): on a computer that had v0, the owner is offered v0's apps instead
   of the first-run guide, and Settings → About offers them again later. The main process reads
   v0's `data.json` (V1 installs over v0, so it's in the same Electron data folder), keeps a copy
@@ -396,7 +399,11 @@ Nothing right now: the next items are below.
       `.desktop` `x-scheme-handler/selfhost`, macOS `CFBundleURLTypes`, Windows registry)
     - a setting for ADR-0014's other modes (only while the app runs, or a system service), and
       removing the login agent on uninstall. The per-user login agent is done (ADR-0055)
-    - integrity checks
+    - integrity checks, the rest: the engine checking itself when it starts (the loader, with
+      V8 bytecode), so the login agents' starts are checked too. The app's check is done: the
+      stage script lists every engine file's SHA-256 in `manifest.json`, release builds sign it
+      with our Ed25519 key (`SELFHOST_RELEASE_KEY`), and the app refuses to start an engine
+      whose files or list don't match
     - unsigned distribution (ADR-0018), including the macOS flow
 13. **Auto-update** of the client and daemon (16).
 14. **v0 → V1 bridge release** (ADR-0017): the v0.41 update on `main` that backs v0's data up
