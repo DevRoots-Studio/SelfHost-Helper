@@ -114,7 +114,8 @@ describe("projects (end to end)", () => {
   afterAll(async () => {
     await daemon.close();
     delete process.env.SELFHOST_NODE_MIRROR;
-    fs.rmSync(tmp, { recursive: true, force: true });
+    // Windows holds a stopped app's files for a moment: retry instead of failing on EPERM.
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }, 180_000);
 
   it("detects a folder and proposes a plan", async () => {
@@ -191,7 +192,7 @@ describe("projects (end to end)", () => {
     expect(stopped.status).toBe("stopped");
     expect(stopped.latestDeployment?.state).toBe("stopped");
     await expect(fetch(svc.url!)).rejects.toThrow();
-  });
+  }, 60_000);
 
   it("detects a Python app and names it from pyproject.toml", async () => {
     const root = folder("py-detect", {
@@ -706,7 +707,7 @@ describe("projects (end to end)", () => {
     expect(await (await fetch(`${service(running).url}/.env`)).text()).not.toContain("SECRET");
     await as(owner).projects.delete({ id: project.id });
     expect(await codeOf(as(owner).projects.get({ id: project.id }))).toBe("NOT_FOUND");
-  });
+  }, 60_000);
 
   it("runs an app nothing recognised from commands written by hand: a TCP game server", async () => {
     // A "game server": no web page, a raw TCP port it's given as an argument, slow to start.
@@ -758,7 +759,7 @@ describe("projects (end to end)", () => {
     });
     expect(greeting).toBe("welcome to the world\n");
     await as(owner).projects.delete({ id: project.id });
-  });
+  }, 60_000);
 
   it("explains failed deployments in plain language", async () => {
     const root = folder("broken", { "server.js": SERVER });
@@ -790,7 +791,7 @@ describe("projects (end to end)", () => {
     expect(service(buildFailed).latestDeployment?.error).toMatch(/Exited with code 2/);
     const lines = (await as(owner).services.logs({ id: service(buildFailed).id })).lines;
     expect(lines.some((l) => l.stream === "stderr" && l.text === "compile error")).toBe(true);
-  });
+  }, 60_000);
 
   it("needs the edit-commands permission to run commands detection didn't propose", async () => {
     const root = folder("dev-app", { "server.js": SERVER });

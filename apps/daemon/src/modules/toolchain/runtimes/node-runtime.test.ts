@@ -180,6 +180,49 @@ describe("NodeRuntimeProvider", () => {
     await expect(odd.ensure(flexible, silent)).rejects.toThrow(/Node 26 isn't available/);
   });
 
+  it("runs the npm beside the computer's own Node, so Windows never spawns npm.cmd", async () => {
+    const win = process.platform === "win32";
+    const root = path.join(tmp, "system-node");
+    const executable = path.join(root, win ? "node.exe" : path.join("bin", "node"));
+    const { npmCli, npxCli } = nodeLayout(root);
+    for (const file of [executable, npmCli, npxCli]) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "");
+    }
+    const lines: string[] = [];
+    const system = await provider(path.join(tmp, "data-system"), {
+      fetch: () => Promise.reject(new Error("offline")),
+      systemNode: { executable, version: "24.3.0" },
+    }).ensure(
+      { name: "node", version: "24", source: "managed" },
+      { ...silent, log: (l) => lines.push(l) },
+    );
+    expect(lines).toContain(
+      "Couldn't get Node 24 (offline), so using the Node already on this computer",
+    );
+    expect(await system.resolve({ command: "npm", args: ["install"] }, silent)).toEqual({
+      command: executable,
+      args: [fs.realpathSync(npmCli), "install"],
+    });
+    expect(await system.resolve({ command: "npx", args: ["x"] }, silent)).toEqual({
+      command: executable,
+      args: [fs.realpathSync(npxCli), "x"],
+    });
+
+    // A Node without npm beside it (some Linux packages): npm comes from the PATH.
+    const bare = path.join(tmp, "bare-node", "bin", "node");
+    fs.mkdirSync(path.dirname(bare), { recursive: true });
+    fs.writeFileSync(bare, "");
+    const plain = await provider(path.join(tmp, "data-system"), {
+      fetch: () => Promise.reject(new Error("offline")),
+      systemNode: { executable: bare, version: "24.3.0" },
+    }).ensure({ name: "node", version: "24", source: "managed" }, silent);
+    expect(await plain.resolve({ command: "npm", args: [] }, silent)).toEqual({
+      command: "npm",
+      args: [],
+    });
+  });
+
   it("rejects runtimes it doesn't manage", async () => {
     await expect(
       provider(path.join(tmp, "x")).ensure(
