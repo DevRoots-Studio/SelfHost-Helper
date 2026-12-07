@@ -1,5 +1,5 @@
 import type { PermissionName, Project, Service } from "@selfhost/contracts";
-import { Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   CloudIcon,
   ContainerIcon,
@@ -40,6 +40,7 @@ import { useAction } from "../../../lib/state/use-action";
 import { errorMessage } from "../../../lib/errors";
 import { toast } from "sonner";
 import { cn } from "../../../lib/cn";
+import { isMac } from "../../../lib/platform";
 import { useMe } from "../../workspace/use-me";
 import { openAppSettings } from "../app-settings/app-settings-state";
 import { deployRequestFailed, watchDeploy, watchedDeployment } from "../deploy-toasts";
@@ -161,6 +162,22 @@ function ProjectTabs({
   deploying: boolean;
 }) {
   const { can } = useMe(connectionId);
+  const tabs = TABS.filter((t) => !t.needs || can(t.needs));
+  const navigate = useNavigate();
+  // K3: Ctrl/⌘+1…6 go to the tabs this person can see, in order. By key code, so it works on
+  // keyboards whose digits need Shift (AZERTY).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
+      const tab = digit ? tabs[Number(digit) - 1] : undefined;
+      if (!tab) return;
+      event.preventDefault();
+      void navigate({ to: tab.to, params: { connectionId, projectId } });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tabs, navigate, connectionId, projectId]);
   const nav = useRef<HTMLElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
   // The marker glides from tab to tab, but lands without moving the first time and after a
@@ -232,12 +249,13 @@ function ProjectTabs({
         more.start && more.end && "mask-x-from-[calc(100%-2.5rem)]",
       )}
     >
-      {TABS.filter((t) => !t.needs || can(t.needs)).map(({ to, label, icon: Icon, exact }) => (
+      {tabs.map(({ to, label, icon: Icon, exact }, i) => (
         <Link
           key={to}
           to={to}
           params={{ connectionId, projectId }}
           activeOptions={{ exact: !!exact }}
+          aria-keyshortcuts={`${isMac() ? "Meta" : "Control"}+${i + 1}`}
           // The link is the full height of the bar; the pill inside it is what lights up.
           className="group/tab flex h-11 shrink-0 items-center text-sm text-muted-foreground outline-none hover:text-foreground aria-[current=page]:text-foreground [&_svg]:size-3.5"
         >
@@ -385,7 +403,10 @@ function ServiceActions({
       {can("SERVICE_CONTROL") && (running || service.status === "starting") && (
         <Button variant="outline" disabled={stop.pending} onClick={() => void stop.run()}>
           <SquareIcon />
-          <SwapLabel show={stop.pending ? "Stopping…" : "Stop"} all={["Stop", "Stopping…"]} />
+          <SwapLabel
+            show={stop.pending ? "Stopping…" : "Stop app"}
+            all={["Stop app", "Stopping…"]}
+          />
         </Button>
       )}
       {can("SERVICE_DEPLOY") && (

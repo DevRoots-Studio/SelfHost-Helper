@@ -230,7 +230,10 @@ function StatusCard({
           {manage && tunnel.state !== "off" && (
             <Button variant="outline" disabled={stop.pending} onClick={() => void stop.run()}>
               {busy ? <Loader2Icon className="animate-spin" /> : <PowerIcon />}
-              <SwapLabel show={stop.pending ? "Stopping…" : "Stop"} all={["Stop", "Stopping…"]} />
+              <SwapLabel
+                show={stop.pending ? "Stopping…" : "Stop tunnel"}
+                all={["Stop tunnel", "Stopping…"]}
+              />
             </Button>
           )}
         </div>
