@@ -10,6 +10,7 @@ import path from "node:path";
 import net from "node:net";
 import { createLocalDaemonClient, createRemoteDaemonClient } from "@selfhost/client-sdk/node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SupervisorClient } from "@selfhost/driver-native";
 import { EngineLauncher, launchPlan } from "../engine/engine-launcher.js";
 import { Broker, workspaceLabel } from "./broker.js";
 import { ConnectionVault, type SecretBox } from "./vault.js";
@@ -28,6 +29,35 @@ const box: SecretBox = {
 };
 
 let counter = 0;
+
+/**
+ * Stop the supervisor a test's engine started on `pipe`. It outlives its engine by design
+ * (ADR-0013), so stopping the engine alone left one behind per test.
+ */
+async function stopSupervisor(pipe: string): Promise<void> {
+  let pid: number | undefined;
+  try {
+    const client = await SupervisorClient.connect(pipe);
+    pid = client.supervisorPid;
+    client.close();
+  } catch {
+    return; // never started, or already gone
+  }
+  if (!pid) return;
+  try {
+    process.kill(pid);
+  } catch {
+    return;
+  }
+  for (let i = 0; i < 50; i++) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
 
 describe("broker with a real local daemon", () => {
   let dir: string;
@@ -96,6 +126,7 @@ describe("broker with a real local daemon", () => {
 
   afterEach(async () => {
     await stopDaemon();
+    await stopSupervisor(`${endpoint}-supervisor`);
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
@@ -326,6 +357,7 @@ describe("broker starting the local engine (ADR-0014)", () => {
         // already gone
       }
     }
+    await stopSupervisor(`${endpoint}-supervisor`);
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
