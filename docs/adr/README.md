@@ -68,3 +68,4 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0053](0053-databases-as-apps-from-images.md) | One-click databases are apps of their own, run from ready-made images | Accepted |
 | [0054](0054-unguessable-pipe-names-on-windows.md) | Windows pipe names end with a per-user secret | Accepted |
 | [0055](0055-engine-login-agents.md) | How the engine starts at login on each system | Accepted |
+| [0056](0056-update-channels-v0-and-v1.md) | v0 and V1 share the GitHub releases, on separate update channels | Accepted |

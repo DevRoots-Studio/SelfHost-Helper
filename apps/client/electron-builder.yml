@@ -74,3 +74,6 @@ publish:
   owner: DevRoots-Studio
   repo: SelfHost-Helper
   releaseType: draft
+  # ADR-0056: V1's update files are v1*.yml, so v0 installs never take V1 for a v0 update.
+  # latest*.yml in V1's releases are v0's (release.yml copies them in).
+  channel: v1

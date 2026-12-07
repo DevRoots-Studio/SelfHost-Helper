@@ -79,7 +79,7 @@ jobs:
             apps/client/release/*.deb
             apps/client/release/*.rpm
             apps/client/release/*.blockmap
-            apps/client/release/latest*.yml
+            apps/client/release/v1*.yml
 
   release:
     name: Draft release
@@ -93,6 +93,20 @@ jobs:
         with:
           path: out
           merge-multiple: true
+      # ADR-0056: v0 installs read latest*.yml from the Latest release. Give them v0's newest
+      # release (the bridge, then maintenance fixes), never V1.
+      - name: v0's newest release, for v0's updater
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v0=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft \
+            --jq '[.[] | select(.isDraft | not) | .tagName | select(startswith("v0."))] | first')
+          if [[ -z "$v0" ]]; then echo "::error::No v0.* release to carry"; exit 1; fi
+          echo "Carrying $v0 for v0 installs"
+          gh release download "$v0" --repo "$GITHUB_REPOSITORY" --dir out \
+            --pattern 'latest*.yml' --pattern '*.exe' --pattern '*.exe.blockmap' \
+            --pattern '*.AppImage' --pattern '*.deb' --pattern '*.rpm'
+          ls out/latest*.yml
       - name: Checksums
         working-directory: out
         run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
