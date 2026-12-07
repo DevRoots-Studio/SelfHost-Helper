@@ -483,6 +483,9 @@ async function openApp(name, extraEnv = {}) {
     // A window behind others may get no frames, so the closing animation never ends and the
     // empty popup stays, catching clicks: finish it, as a visible window would.
     for (let i = 0; i < 20 && (await evaluate(`!!document.querySelector("[role=dialog]")`)); i++) {
+      // Still open after a while (the click landed while a toast held focus): press Escape, as
+      // a person would, rather than run every next step inside the stale dialog.
+      if (i === 6) await key("Escape", "Escape", 27);
       await evaluate(
         `document.getAnimations().forEach((a) => { if (a.effect?.getTiming().iterations !== Infinity) a.finish(); })`,
       );
@@ -557,7 +560,13 @@ async function openApp(name, extraEnv = {}) {
     ws.close();
     if (child.exitCode !== null) return;
     const exited = new Promise((r) => child.once("exit", r));
-    child.kill(); // SIGTERM: Electron quits cleanly
+    if (process.platform === "win32") {
+      // kill() ends the process at once on Windows, before Chromium writes localStorage to
+      // disk. taskkill without /F closes the window instead, and the app quits with it.
+      spawnSync("taskkill", ["/PID", String(child.pid)], { stdio: "ignore" });
+    } else {
+      child.kill(); // SIGTERM: Electron quits cleanly
+    }
     await Promise.race([exited, sleep(8000)]);
     if (child.exitCode === null) child.kill("SIGKILL");
   };
@@ -771,7 +780,9 @@ try {
   await app.click("Commands", "[aria-label='Console view'] button, [role=radio], button");
   await sleep(500);
   console.log("focus console:", await app.focus("input[aria-label='Run a command']"));
-  await app.typeText("echo console-works-$((6*7))");
+  // The console's shell is cmd.exe on Windows and sh elsewhere: node -e reads the same in both,
+  // and the answer (42) isn't in the command, so it only shows up when the command really ran.
+  await app.typeText(`node -e "console.log('console-works-' + 6 * 7)"`);
   await app.key("Enter", "Enter", 13);
   // textContent: the log rows aren't all in innerText (they render lazily).
   const consoleLog = () => app.evaluate(`document.querySelector("main")?.textContent ?? ""`);
