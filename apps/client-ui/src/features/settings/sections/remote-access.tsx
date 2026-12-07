@@ -139,9 +139,7 @@ function Body({ connectionId }: { connectionId: string }) {
       >
         <SettingsRow
           title="Fingerprint"
-          description={
-            <code className="font-mono text-[11px] break-all">{access.fingerprint}</code>
-          }
+          description={<code className="font-mono text-xs break-all">{access.fingerprint}</code>}
           control={<CopyButton value={access.fingerprint} />}
         />
       </SettingsSection>

@@ -477,13 +477,13 @@ function Section({
       <div className="flex h-8 items-center justify-between ps-4 pe-2">
         <h3
           className={cn(
-            "flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase",
+            "flex items-center gap-1.5 text-xs font-semibold tracking-wider uppercase",
             tone ?? "text-muted-foreground",
           )}
         >
           {tone && <TriangleAlertIcon className="size-3.5" />}
           {title}
-          <span className="rounded-full bg-muted px-1.5 text-[10px] tabular-nums text-muted-foreground">
+          <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
             {count}
           </span>
         </h3>

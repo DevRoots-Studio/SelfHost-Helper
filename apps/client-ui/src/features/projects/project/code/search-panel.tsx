@@ -227,7 +227,7 @@ export function SearchPanel({
                 <span className="min-w-0 truncate text-xs text-muted-foreground">
                   {slash > 0 ? file.slice(0, slash) : ""}
                 </span>
-                <span className="ms-auto shrink-0 rounded-full bg-muted px-1.5 text-[11px] text-muted-foreground tabular-nums">
+                <span className="ms-auto shrink-0 rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums">
                   {matches.length}
                 </span>
               </button>
@@ -262,7 +262,7 @@ export function SearchPanel({
           );
         })}
         {result?.engine === "builtin" && result.matches.length > 0 && (
-          <p className="px-3 pt-2 text-[11px] text-muted-foreground">
+          <p className="px-3 pt-2 text-xs text-muted-foreground">
             Searched without ripgrep, so .gitignore isn&apos;t followed and big folders are slower.
           </p>
         )}
