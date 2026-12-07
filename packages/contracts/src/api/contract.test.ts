@@ -40,6 +40,7 @@ describe("daemon contract", () => {
   it("keeps local-only procedures to an explicit allowlist", () => {
     const localOnes = procedures.filter(([, m]) => m.access?.kind === "local").map(([p]) => p);
     // signInLocally: the owner signs in again on the engine's own computer (ADR-0039).
-    expect(localOnes).toEqual(["auth.setupStatus", "auth.signInLocally"]);
+    // shutdown: the updated app stops the engine from before the update (ADR-0058).
+    expect(localOnes).toEqual(["system.shutdown", "auth.setupStatus", "auth.signInLocally"]);
   });
 });
