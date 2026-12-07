@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, nativeTheme, shell } from "electron";
 import { defaultLocalPipePath } from "@selfhost/client-sdk/node";
-import { bundledEngine, bundledEngineCheck, createAppBroker } from "./broker/setup.js";
+import { bundledEngine, bundledEnginePrepare, createAppBroker } from "./broker/setup.js";
 import { EngineLauncher, launchPlan } from "./engine/engine-launcher.js";
 import { START_ENGINE_FLAG, pipeAnswers, registerLoginAgent } from "./engine/login-agent.js";
 import { serveBrokerPorts } from "./ipc/broker-port.js";
@@ -151,12 +151,14 @@ async function startEngineIfNeeded(
   const connections = broker.list();
   const remoteOnly = connections.length > 0 && connections.every((c) => c.kind === "remote");
   if (remoteOnly) return;
-  // This device runs its own engine: it starts at login from now on (ADR-0014, ADR-0055).
-  void ensureLoginAgent().catch((error: unknown) =>
-    console.error("Couldn't register the engine to start at login:", error),
-  );
-  if (await broker.localRunning()) return;
   try {
+    // The copy the login agent starts must exist first (ADR-0057), also while an engine runs.
+    await engine.prepare();
+    // This device runs its own engine: it starts at login from now on (ADR-0014, ADR-0055).
+    void ensureLoginAgent().catch((error: unknown) =>
+      console.error("Couldn't register the engine to start at login:", error),
+    );
+    if (await broker.localRunning()) return;
     await engine.start();
   } catch (error) {
     // The start screen shows the engine as stopped and can try again with the reason.
@@ -180,7 +182,6 @@ async function ensureLoginAgent(): Promise<void> {
       logFile: path.join(app.getPath("logs"), "engine.log"),
       pathEnv: process.env.PATH ?? "",
     },
-    ...(process.env.APPIMAGE && { appImage: process.env.APPIMAGE }),
     setWindowsLoginItem: (args) =>
       app.setLoginItemSettings({
         openAtLogin: true,
@@ -203,10 +204,11 @@ async function startEngineAtLogin(): Promise<void> {
       defaultEndpoint: endpoint,
       daemonEntry: bundled?.entry,
       node: bundled?.node,
+      preparedEntry: bundled !== undefined,
     }),
     logFile: path.join(app.getPath("logs"), "engine.log"),
     probe: () => pipeAnswers(endpoint),
-    verify: bundledEngineCheck(),
+    prepare: bundledEnginePrepare(),
   });
   try {
     await engine.start();
