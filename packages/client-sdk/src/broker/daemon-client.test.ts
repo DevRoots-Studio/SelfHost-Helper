@@ -40,6 +40,13 @@ const router = os.router({
       throw new ORPCError("NOT_IMPLEMENTED");
     }),
   },
+  v0: {
+    read: os.v0.read.handler(() => ({ state: "none" as const })),
+    recordApp: os.v0.recordApp.handler(() => ({ ok: true as const })),
+    recordGroup: os.v0.recordGroup.handler(() => ({ ok: true as const })),
+    startTunnel: os.v0.startTunnel.handler(() => ({ ok: true as const })),
+    dismiss: os.v0.dismiss.handler(() => ({ ok: true as const })),
+  },
   events: os.events.handler(async function* () {}),
   call: os.call.handler(({ input }) => {
     calls.push(input);

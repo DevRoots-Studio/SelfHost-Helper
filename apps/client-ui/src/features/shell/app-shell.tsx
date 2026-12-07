@@ -17,6 +17,7 @@ import { SidebarApps } from "./sidebar-apps";
 import { sidebarOpenAtom, toggleSidebar } from "./sidebar-state";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 import { FirstRunGuide } from "../onboarding/first-run-guide";
+import { useV0Offer, V0ImportDialog } from "../v0-import/v0-import-dialog";
 
 /** Space the OS window controls take on the right (Windows/Linux overlay). */
 const controlsInset: CSSProperties = {
@@ -177,9 +178,19 @@ export function AppShell({
         <SettingsDialog connectionId={connectionId} />
         <AddAppDialog connectionId={connectionId} />
         <AppSettingsDialog connectionId={connectionId} />
-        <FirstRunGuide connectionId={connectionId} />
+        <Welcome connectionId={connectionId} />
       </Suspense>
     </div>
+  );
+}
+
+/** People coming from v0 bring their apps over first; everyone else gets the first-run guide. */
+function Welcome({ connectionId }: { connectionId: string }) {
+  const v0 = useV0Offer(connectionId);
+  return v0 ? (
+    <V0ImportDialog connectionId={connectionId} />
+  ) : (
+    <FirstRunGuide connectionId={connectionId} />
   );
 }
 
