@@ -262,7 +262,9 @@ function Launching({
   const { lines } = useAtomValue(logTailAtom(`${connectionId}:${service?.id ?? "none"}`));
   const deployment = service?.latestDeployment;
   const failed = deployment?.state === "failed" || deployment?.state === "crashed";
-  const running = service?.status === "running";
+  // Live once the deployment is: that waits until the app answers on its port, while the
+  // process alone is "running" from the moment it starts.
+  const running = deployment?.state === "running" && service?.status === "running";
   return (
     <Body
       title={failed ? "It didn't start" : running ? "It's running" : "Setting it up…"}

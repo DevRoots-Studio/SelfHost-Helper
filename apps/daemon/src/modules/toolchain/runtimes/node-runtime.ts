@@ -7,7 +7,7 @@ import type {
   RuntimeOptions,
   RuntimeProvider,
 } from "@selfhost/plugin-sdk";
-import { installNode, installedNodeVersions, nodeLayout } from "./node-install.js";
+import { installNode, installedNodeVersions, nodeLayout, systemNodeRoot } from "./node-install.js";
 import {
   NODE_DIST,
   nodeArchive,
@@ -68,7 +68,10 @@ export class NodeRuntimeProvider implements RuntimeProvider {
       opts,
     );
     const layout = root ? nodeLayout(root) : undefined;
-    const node = layout?.node ?? this.#opts.systemNode?.executable ?? process.execPath;
+    const node =
+      source === "managed" && layout
+        ? layout.node
+        : (this.#opts.systemNode?.executable ?? process.execPath);
     const npmCli = layout?.npmCli;
     const pinned = parsePackageManager(opts.packageManager);
 
@@ -147,12 +150,13 @@ export class NodeRuntimeProvider implements RuntimeProvider {
         source: "managed",
       };
     }
+    const reason = lookupError instanceof Error ? lookupError.message : "not found";
     const system = this.#opts.systemNode;
     if (system && fits(system.version)) {
-      opts.log(`Couldn't get Node ${spec}, so using the Node already on this computer`);
-      return { version: system.version, source: "system" };
+      opts.log(`Couldn't get Node ${spec} (${reason}), so using the Node already on this computer`);
+      const root = systemNodeRoot(system.executable);
+      return { version: system.version, ...(root && { root }), source: "system" };
     }
-    const reason = lookupError instanceof Error ? lookupError.message : "not found";
     throw new Error(`Node ${spec} isn't available: ${reason}`, { cause: lookupError });
   }
 
