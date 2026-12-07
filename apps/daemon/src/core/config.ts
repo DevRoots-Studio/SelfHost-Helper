@@ -1,6 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { defaultDataDir } from "@selfhost/contracts";
+import { localPipeSecret } from "@selfhost/client-sdk/node";
 import { supervisorPipePath } from "@selfhost/supervisor-protocol";
 import type { DatabaseConfig } from "@selfhost/db";
 import { resolveListenAddress, type ListenAddress } from "./listen-address.js";
@@ -59,6 +60,7 @@ export function loadDaemonConfig(env: NodeJS.ProcessEnv = process.env): DaemonCo
         platform: process.platform,
         username: os.userInfo().username,
         runtimeDir: env.XDG_RUNTIME_DIR ?? os.tmpdir(),
+        secret: localPipeSecret(),
       }),
   };
 }

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "SelfHost Helper daemon — the engine (NestJS + oRPC)",
+  "description": "SelfHost Helper daemon \u2014 the engine (NestJS + oRPC)",
   "main": "./dist/main.js",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -20,6 +20,7 @@
     "@orpc/nest": "1.16.6",
     "@orpc/server": "1.16.6",
     "@peculiar/x509": "2.1.0",
+    "@selfhost/client-sdk": "workspace:*",
     "@selfhost/contracts": "workspace:*",
     "@selfhost/db": "workspace:*",
     "@selfhost/detector-dotnet": "workspace:*",
@@ -43,7 +44,6 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@selfhost/client-sdk": "workspace:*",
     "@selfhost/config": "workspace:*",
     "@types/node": "24.19.4",
     "concurrently": "10.0.7"
