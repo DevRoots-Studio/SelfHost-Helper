@@ -7,8 +7,17 @@ import { startSupervisorServer } from "./server/server.js";
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json") as { version: string };
 
+// The engine starts the supervisor and passes its pipe. On Windows that name ends with the user's
+// pipe secret (ADR-0054); without it, a name another account could guess is refused.
+const pipe = process.env.SELFHOST_SUPERVISOR_PIPE;
+if (!pipe && process.platform === "win32") {
+  console.error(
+    "selfhost-supervisor is started by the engine, which passes its pipe in SELFHOST_SUPERVISOR_PIPE.",
+  );
+  process.exit(1);
+}
 const pipePath =
-  process.env.SELFHOST_SUPERVISOR_PIPE ??
+  pipe ??
   supervisorPipePath({
     platform: process.platform,
     username: os.userInfo().username,

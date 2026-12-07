@@ -1,7 +1,7 @@
 # V1 status and roadmap
 
 Where the V1 rebuild stands, what's left, and what to do next. **Living document:** update it in
-the same PR as the work it describes. Last updated 2026-12-06.
+the same PR as the work it describes. Last updated 2026-12-07.
 
 The design itself is in the [architecture docs](architecture/) and [ADRs](adr/README.md). This
 page only tracks progress against them.
@@ -129,6 +129,9 @@ not only through the API or CLI.
   the moment it exists, without changing the process umask). Its data directory is created for
   its user only (`0700`) and tightened at startup if others could read it; the app's `engine.log`
   is `0600`, since it can hold the owner setup code.
+- **Windows pipe names can't be guessed** (ADR-0054): the engine's and supervisor's named pipes
+  end with a per-user secret kept in `%LOCALAPPDATA%`, so another account on the computer can't
+  create them first and receive the app's token or app secrets.
 - **Wrong setup and invite codes over the network are limited:** 10 per address in 10 minutes,
   then `TOO_MANY_REQUESTS` until the window passes. Only failures count; the address comes from
   the socket, never a header. Token refresh isn't limited: refresh tokens can't be guessed, and
@@ -395,10 +398,4 @@ Things I noticed along the way that aren't in any doc yet.
   unpacking) through electron-builder 26.18, which hasn't moved to tar 8, and an old `esbuild`
   through drizzle-kit's `@esbuild-kit` loader (its dev-server bug; we never serve). Bump them when
   electron-builder and drizzle-kit do.
-- **Unguessable pipe names on Windows** (needs an ADR). The daemon's and supervisor's named pipes
-  have predictable names (`selfhost-…-<user>`). On a computer shared by several accounts, another
-  account could create one first, and the app (or daemon) would then send its token (or app
-  secrets) to that account. Node can't check a pipe server's owner, so a random suffix kept in a
-  user-only file under `%LOCALAPPDATA%` is the likely fix. Unix sockets aren't affected: they sit
-  in owner-only places or are checked as above.
 - **Keep this page current:** tick items off in the PR that does them.

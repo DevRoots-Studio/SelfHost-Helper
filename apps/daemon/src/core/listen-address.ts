@@ -1,5 +1,6 @@
 import os from "node:os";
 import { localDaemonPipePath } from "@selfhost/contracts";
+import { localPipeSecret } from "@selfhost/client-sdk/node";
 
 export type ListenAddress =
   { kind: "pipe"; path: string } | { kind: "tcp"; host: string; port: number };
@@ -10,6 +11,7 @@ export function defaultPipePath(): string {
     platform: process.platform,
     username: os.userInfo().username,
     runtimeDir: process.env.XDG_RUNTIME_DIR ?? os.tmpdir(),
+    secret: localPipeSecret(),
   });
 }
 

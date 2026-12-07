@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "selfhost-supervisor — owns native app processes across daemon restarts (ADR-0013)",
+  "description": "selfhost-supervisor \u2014 owns native app processes across daemon restarts (ADR-0013)",
   "bin": {
     "selfhost-supervisor": "./dist/main.js"
   },

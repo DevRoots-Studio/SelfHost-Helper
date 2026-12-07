@@ -56,6 +56,10 @@ describe("supervisor protocol", () => {
     expect(supervisorPipePath({ platform: "win32", username: "Abo Me", runtimeDir: "" })).toBe(
       "\\\\.\\pipe\\selfhost-supervisor-Abo_Me",
     );
+    const secret = "0123456789abcdef0123456789abcdef";
+    expect(supervisorPipePath({ platform: "win32", username: "abo", runtimeDir: "", secret })).toBe(
+      `\\\\.\\pipe\\selfhost-supervisor-abo-${secret}`,
+    );
     expect(supervisorPipePath({ platform: "linux", username: "abo", runtimeDir: "/run/u/" })).toBe(
       "/run/u/selfhost-supervisor-abo.sock",
     );
