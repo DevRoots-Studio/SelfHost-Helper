@@ -2,6 +2,7 @@
 import http from "node:http";
 import os from "node:os";
 import { localDaemonPipePath } from "@selfhost/contracts";
+import { localPipeSecret } from "./pipe-secret.js";
 import {
   createDaemonClient,
   type DaemonClient,
@@ -15,6 +16,7 @@ export function defaultLocalPipePath(): string {
     platform: process.platform,
     username: os.userInfo().username,
     runtimeDir: process.env.XDG_RUNTIME_DIR ?? os.tmpdir(),
+    secret: localPipeSecret(),
   });
 }
 

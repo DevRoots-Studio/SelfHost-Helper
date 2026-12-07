@@ -135,7 +135,7 @@ function Guide({
                   >
                     <span className="flex w-full items-center justify-between gap-2">
                       <span className="text-sm font-medium">{e.title}</span>
-                      <span className="text-[11px] text-muted-foreground">{e.language}</span>
+                      <span className="text-xs text-muted-foreground">{e.language}</span>
                     </span>
                     <span className="text-xs text-muted-foreground">{e.description}</span>
                   </button>

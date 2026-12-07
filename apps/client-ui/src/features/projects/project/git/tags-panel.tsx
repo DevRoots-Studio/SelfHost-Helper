@@ -81,7 +81,7 @@ export function TagsPanel({
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="truncate font-mono text-sm font-medium">{t.name}</span>
-                  <span className="rounded-full border border-border bg-muted px-1.5 text-[10px] leading-4 text-muted-foreground">
+                  <span className="rounded-full border border-border bg-muted px-1.5 text-xs leading-4 text-muted-foreground">
                     {t.annotated ? "Annotated" : "Lightweight"}
                   </span>
                 </span>

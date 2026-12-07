@@ -55,7 +55,7 @@ export function HistoryPanel({
                     <span
                       key={ref}
                       className={cn(
-                        "rounded-full border px-1.5 text-[10px] leading-4 font-medium",
+                        "rounded-full border px-1.5 text-xs leading-4 font-medium",
                         ref.startsWith("HEAD")
                           ? "border-primary/30 bg-primary/10 text-primary"
                           : ref.startsWith("tag:")

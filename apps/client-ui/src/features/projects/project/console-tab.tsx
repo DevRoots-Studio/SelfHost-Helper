@@ -734,7 +734,8 @@ function Prompt({
   return (
     <div className="border-t border-white/8">
       {error && <div className="px-4 pt-2 text-xs text-red-400">{error}</div>}
-      <label className="flex items-center gap-2 px-4 py-2.5 font-mono text-(length:--code-font-size)">
+      {/* K1: the prompt is a bare input in the terminal style, so its row shows the ring. */}
+      <label className="flex items-center gap-2 px-4 py-2.5 font-mono text-(length:--code-font-size) has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset">
         {/* I1: the mode stays said in words while typing, not only by the chevron's colour. */}
         {active && (
           <span

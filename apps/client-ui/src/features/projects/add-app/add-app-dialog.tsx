@@ -954,7 +954,7 @@ function DatabaseSource({
               )}
             >
               <span className="text-sm font-medium">{e.label}</span>
-              <span className="font-mono text-[11px] text-muted-foreground">
+              <span className="font-mono text-xs text-muted-foreground">
                 {e.image.replace(/^docker\.io\/library\//, "")}
               </span>
             </button>

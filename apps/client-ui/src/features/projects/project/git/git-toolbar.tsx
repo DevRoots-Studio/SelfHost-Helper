@@ -350,7 +350,7 @@ function BranchMenu({
               {b.name === branches.current ? <CheckIcon /> : <span className="size-4" />}
               <span className="truncate">{b.name}</span>
               {(b.ahead > 0 || b.behind > 0) && (
-                <span className="ms-auto font-mono text-[11px] text-muted-foreground">
+                <span className="ms-auto font-mono text-xs text-muted-foreground">
                   ↑{b.ahead} ↓{b.behind}
                 </span>
               )}
