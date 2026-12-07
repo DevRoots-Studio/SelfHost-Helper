@@ -301,6 +301,16 @@ not only through the API or CLI.
   macOS, a `systemd --user` unit on Linux (not for AppImages), and the Run key on Windows, which
   starts the engine through the app with `--start-engine` and no window. An engine that finds
   another one running exits with code 0, so the agents never restart it in a loop.
+- **Apps from v0** (ADR-0017): on a computer that had v0, the owner is offered v0's apps instead
+  of the first-run guide, and Settings → About offers them again later. The main process reads
+  v0's `data.json` (V1 installs over v0, so it's in the same Electron data folder), keeps a copy
+  (`data.v0-backup.json`) and never changes v0's files. Each app becomes a V1 app with what
+  detection finds in its folder, or v0's own start command when that's different (one nothing
+  recognised runs as a background program, without a port, as in v0). The runtime version v0
+  picked, settings (keys that name secrets stay hidden), group, notes and "start with the
+  computer" come along; a named tunnel is set up with v0's token through the broker, so the token
+  never reaches the page. `v0-import.json` remembers what became what: importing again skips
+  apps already there, also ones added by hand from the same folder.
 - **Live updates:** the broker relays each connection's event stream and reconnects on its own.
   Pages reload what an event touches, with polling as a fallback. Apps, deployments, members,
   roles, invites, devices and tunnels all have events; while the stream is up, idle polls slow to
@@ -371,7 +381,7 @@ Nothing right now: the next items are below.
    retention and download are done.
 7. **Health checks and alerts** (12-observability), and notifications in the app and on external
    channels. Metrics history is done (ADR-0050).
-8. **Backups, the rest:** per-app data snapshots (Docker volumes, app folders) and a v0 importer.
+8. **Backups, the rest:** per-app data snapshots (Docker volumes, app folders).
    Workspace backups and restore are done (ADR-0051).
 9. **LSP** in the code editor (16): language servers run on the engine's computer. Search in
    files is done.
@@ -389,7 +399,10 @@ Nothing right now: the next items are below.
     - integrity checks
     - unsigned distribution (ADR-0018), including the macOS flow
 13. **Auto-update** of the client and daemon (16).
-14. **v0 → V1 bridge release** (ADR-0017): import v0 projects and settings.
+14. **v0 → V1 bridge release** (ADR-0017): the v0.41 update on `main` that backs v0's data up
+    and offers V1 or staying on v0. V1's importer is done; v0's still-running apps aren't adopted
+    (v0 stops them when it quits for the update, and the importer starts the ones that started
+    with v0).
 15. **Onboarding, the rest:** sample apps with a database, and a guide for people who join a
     workspace (they can't add apps). The first-run guide and the examples repo are done.
 16. **Tray** with live controls for every workspace (16). Start minimized and launch at login.

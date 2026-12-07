@@ -28,3 +28,14 @@ installs, `projects.sqlite` / `projects.sqlite.backup_*` (Sequelize).
 - The importer needs fixture-based tests for every v0 data shape (st.db, legacy SQLite, partial/corrupt files).
 - Encrypted tunnel tokens in v0 (`encryptedTunnelToken`) must be decrypted by the client's main process (same machine,
   same safeStorage) and re-encrypted into the daemon's secret store.
+
+## Implementation notes (2026-12-07)
+
+- The importer runs in the V1 desktop app: the main process reads `data.json` and decrypts v0's
+  tunnel tokens (Electron's async `safeStorage` reads what v0's sync one wrote), and the page
+  creates the apps through the engine's API. It's offered to the owner on first launch, in place
+  of the first-run guide, and from Settings → About.
+- Running v0 processes aren't adopted: v0 stops its apps when it quits for the update. The
+  importer starts the apps v0 started with the computer instead.
+- `projects.sqlite` alone (v0 before st.db) isn't read: v0 converts it the next time it opens,
+  which the bridge release does.
