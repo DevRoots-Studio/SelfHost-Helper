@@ -298,12 +298,19 @@ not only through the API or CLI.
   detached, so apps keep running after the app quits. On macOS and Linux it starts with only
   stdin, stdout and stderr open, so it never holds on to Electron's files and sockets.
   The installed app also registers it to **start at login** (ADR-0055): a launchd user agent on
-  macOS, a `systemd --user` unit on Linux (not for AppImages), and the Run key on Windows, which
+  macOS, a `systemd --user` unit on Linux, and the Run key on Windows, which
   starts the engine through the app with `--start-engine` and no window. An engine that finds
   another one running exits with code 0, so the agents never restart it in a loop.
-  Before the installed app first starts its bundled engine, it **checks the engine's files**
-  (ADR-0032) against the signed list the installer ships, about 0.2 s, and refuses one that's
-  damaged or changed, naming the file and asking to reinstall.
+  The installed app runs the engine from **a copy per version outside the app** (ADR-0057):
+  `%LOCALAPPDATA%\SelfHost Helper\engine\<version>` on Windows, and the same under Application
+  Support or `~/.local/share/selfhost-helper` elsewhere. That way an update never stops the engine
+  or the supervisor (Windows' installer stops every program running from the app's folder), and
+  an AppImage's engine doesn't vanish with its mount. The copy is made once per version, before
+  the login agent is pointed at it. The current copy and the one before it are kept; older ones
+  go once nothing runs from them.
+  Before the engine first starts, the app **checks the copy's files** (ADR-0032) against the
+  signed list the installer ships, about 0.2 s. A damaged copy is made again once; if the app's
+  own engine is damaged, it refuses, naming the file and asking to reinstall.
 - **Apps from v0** (ADR-0017): on a computer that had v0, the owner is offered v0's apps instead
   of the first-run guide, and Settings → About offers them again later. The main process reads
   v0's `data.json` (V1 installs over v0, so it's in the same Electron data folder), keeps a copy

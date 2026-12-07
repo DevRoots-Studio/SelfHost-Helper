@@ -28,7 +28,8 @@ turned up three problems:
 - **Linux (deb, rpm):** a `systemd --user` unit, `selfhost-helper-engine.service`, enabled for
   `default.target`, with `Restart=on-failure`.
 - **Linux (AppImage):** nothing is registered. The app starts the engine when it opens, as
-  before.
+  before. *Superseded by ADR-0057:* the engine now runs from a copy outside the AppImage, so
+  AppImages get the same `systemd --user` unit.
 - **Windows:** the per-user Run key, written by Electron (`app.setLoginItemSettings`, named
   "SelfHost Helper engine"). It runs the app itself with `--start-engine`: the app starts the
   engine detached, exactly as when it opens, then quits without a window. It shows in Task
