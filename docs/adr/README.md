@@ -68,3 +68,4 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0053](0053-databases-as-apps-from-images.md) | One-click databases are apps of their own, run from ready-made images | Accepted |
 | [0054](0054-unguessable-pipe-names-on-windows.md) | Windows pipe names end with a per-user secret | Accepted |
 | [0055](0055-engine-login-agents.md) | How the engine starts at login on each system | Accepted |
+| [0057](0057-engine-runs-from-a-copy-per-version.md) | The engine runs from a copy per version, outside the app | Accepted |

@@ -19,10 +19,11 @@ export interface EngineLauncherDeps {
   /** Give up waiting after this long (default 30 s: the first start runs migrations). */
   timeoutMs?: number;
   /**
-   * Checks the engine's files before the first start (ADR-0032): resolves with what's wrong, or
-   * undefined when they're intact. Only for the engine an installed app ships.
+   * Gets the engine ready before the first start: an installed app copies it out of the app's
+   * folder (ADR-0057) and checks its files (ADR-0032). Resolves with what's wrong, or undefined
+   * when it's ready. Only for the engine an installed app ships.
    */
-  verify?: (() => Promise<string | undefined>) | undefined;
+  prepare?: (() => Promise<string | undefined>) | undefined;
   /** Test seam. */
   spawn?: typeof spawn;
 }
@@ -48,7 +49,7 @@ export function tail(file: string, lines = 8): string {
  */
 export class EngineLauncher {
   #pending: Promise<void> | undefined;
-  #verified = false;
+  #prepared: Promise<void> | undefined;
 
   constructor(private readonly deps: EngineLauncherDeps) {}
 
@@ -62,6 +63,28 @@ export class EngineLauncher {
     return this.#pending !== undefined;
   }
 
+  /**
+   * Get the engine ready to start (see {@link EngineLauncherDeps.prepare}), once: a failure is
+   * tried again on the next call. Also before anything else points at its files (the login agent).
+   */
+  prepare(): Promise<void> {
+    const prepare = this.deps.prepare;
+    if (!prepare) return Promise.resolve();
+    this.#prepared ??= (async () => {
+      const problem = await prepare();
+      if (problem) {
+        throw new EngineStartError(
+          `The engine in this installation is damaged or was changed (${problem}), so it wasn't ` +
+            "started. Reinstall SelfHost Helper.",
+        );
+      }
+    })().catch((error: unknown) => {
+      this.#prepared = undefined;
+      throw error;
+    });
+    return this.#prepared;
+  }
+
   /** Start the engine and wait until it answers. Concurrent calls share one start. */
   start(): Promise<void> {
     this.#pending ??= this.#start().finally(() => (this.#pending = undefined));
@@ -72,16 +95,7 @@ export class EngineLauncher {
     const plan = this.deps.plan;
     if (!plan) throw new EngineStartError("This app doesn't know where the engine is installed.");
     if (await this.deps.probe()) return; // someone else started it meanwhile
-    if (this.deps.verify && !this.#verified) {
-      const problem = await this.deps.verify();
-      if (problem) {
-        throw new EngineStartError(
-          `The engine in this installation is damaged or was changed (${problem}), so it wasn't ` +
-            "started. Reinstall SelfHost Helper.",
-        );
-      }
-      this.#verified = true;
-    }
+    await this.prepare();
 
     fs.mkdirSync(path.dirname(this.deps.logFile), { recursive: true });
     // For this user only: the engine prints the owner setup code before anyone claimed it.
@@ -181,10 +195,17 @@ export function launchPlan(options: {
   daemonEntry: string | undefined;
   /** The Node that runs it; an installed app ships its own. Defaults to `node` on the PATH. */
   node?: string;
+  /**
+   * The entry is made by the launcher's prepare step (an installed app's copy, ADR-0057), so it
+   * needn't exist yet.
+   */
+  preparedEntry?: boolean;
 }): EngineCommand | undefined {
   const { env, localEndpoint, defaultEndpoint } = options;
-  const entry = env.SELFHOST_DAEMON_ENTRY ?? options.daemonEntry;
-  if (!entry || !fs.existsSync(entry)) return undefined;
+  const override = env.SELFHOST_DAEMON_ENTRY;
+  const entry = override ?? options.daemonEntry;
+  if (!entry) return undefined;
+  if ((override || !options.preparedEntry) && !fs.existsSync(entry)) return undefined;
   const customPipe = localEndpoint !== defaultEndpoint;
   if (customPipe && !env.SELFHOST_DATA_DIR) return undefined;
 

@@ -8,14 +8,12 @@ import { promisify } from "node:util";
  * Starting the engine when this person logs in (ADR-0014, ADR-0055), so apps set to start with
  * the computer come back after a reboot without anyone opening the app:
  *
- * - macOS: a launchd user agent running the bundled Node and daemon, restarted if it crashes.
- * - Linux (deb, rpm): a `systemd --user` unit doing the same.
+ * - macOS: a launchd user agent running the engine's Node and daemon, restarted if it crashes.
+ * - Linux: a `systemd --user` unit doing the same. AppImages too: the engine runs from its copy
+ *   outside the AppImage (ADR-0057), not from the AppImage's temporary mount.
  * - Windows: the app itself, from the user's Run key with `--start-engine`: it starts the engine
  *   and quits without a window. Node is a console program, so running it at login directly would
  *   leave a console window open, and logon tasks need administrator rights to create.
- *
- * An AppImage runs from a temporary mount, so there's nothing stable to register: the app starts
- * the engine when it opens, as before.
  */
 
 /** The flag the login item passes: start the engine, then quit, with no window. */
@@ -100,8 +98,6 @@ export interface LoginAgentDeps {
   platform: NodeJS.Platform;
   home: string;
   engine: AgentEngine;
-  /** Set when running as an AppImage: nothing stable to register. */
-  appImage?: string;
   /** Windows: register the Run key (Electron's app.setLoginItemSettings). */
   setWindowsLoginItem(args: readonly string[]): void;
   /** Runs a command (systemctl); test seam. */
@@ -156,12 +152,6 @@ export async function registerLoginAgent(deps: LoginAgentDeps): Promise<LoginAge
     return { registered: true, where: file };
   }
   if (platform === "linux") {
-    if (deps.appImage) {
-      return {
-        registered: false,
-        reason: "an AppImage has no fixed place to start the engine from",
-      };
-    }
     privateLog(engine.logFile);
     const file = path.join(home, ".config", "systemd", "user", SYSTEMD_UNIT);
     const changed = writeIfChanged(file, systemdUnit(engine));
