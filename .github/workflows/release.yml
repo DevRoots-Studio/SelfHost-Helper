@@ -77,6 +77,9 @@ jobs:
         env:
           # Unsigned (ADR-0018): don't look for certificates in the keychain.
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          # Sign (ad hoc) on pull requests too, as tag builds do: otherwise a PR never sees what
+          # signing changes, like the engine's files before signIgnore (v1.0.0's first build).
+          CSC_FOR_PULL_REQUEST: "true"
       - name: Check the packaged engine
         working-directory: apps/client
         # The installed app checks its engine against the file list before starting it (ADR-0032).

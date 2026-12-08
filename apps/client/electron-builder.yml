@@ -58,6 +58,11 @@ mac:
   category: public.app-category.developer-tools
   # Ad-hoc signed (ADR-0018): Gatekeeper says "unidentified developer", not "damaged".
   identity: "-"
+  # The engine's files are listed and signed in its own manifest (ADR-0032); codesign rewrites
+  # Mach-O files it signs, so they would no longer match. The engine runs from a copy outside the
+  # app (ADR-0057), and its binaries carry their own signatures (Node's, and the linker's ad-hoc
+  # one on arm64).
+  signIgnore: ["/Contents/Resources/selfhost/"]
   hardenedRuntime: false
   gatekeeperAssess: false
 dmg:
