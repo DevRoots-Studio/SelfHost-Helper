@@ -380,22 +380,25 @@ becomes one executable, installed apart from the desktop app, in four steps (ADR
    engine per OS and a signed `engine.json`, and the engine updates itself from them. Done
    (#149).
 3. The desktop app stops shipping the engine and offers to install it (and runs the engine's
-   `update` when the engine is older than the app). In review.
+   `update` when the engine is older than the app). Done (#150).
 4. Releases publish the engine per OS, each installed and run by CI first. Then V1 is released
    again, as 1.1.0.
 
 After that, an engine rewrite in a compiled language (Rust or another) is on the table, behind
 the same API.
 
-To release (the steps until the new packaging lands):
+To release:
 
 1. Tag `vX.Y.Z` on an up-to-date, green `main` and push the tag. `release.yml` builds the four
-   installers (macOS x64 on tags only), signs the engine's file list with `SELFHOST_RELEASE_KEY`
-   (the `production` environment; an Ed25519 key in PKCS#8 PEM), and drafts the release with
-   v0's newest release carried in. `walkthrough.yml` runs the full walkthrough on macOS and
-   Ubuntu.
-2. Check the draft: the installers, `v1.yml`, `v1-mac.yml` (both Macs), `v1-linux.yml`, v0's
-   `latest.yml` and `.exe`, and `SHA256SUMS.txt`. Then publish it, marked Latest.
+   installers (macOS x64 on tags only) and the engine for each of them, compiled with the
+   release key's public half and run by the smoke test. It lists the engines in `engine.json`
+   and signs it with `SELFHOST_RELEASE_KEY` (the `production` environment; an Ed25519 key in
+   PKCS#8 PEM), then drafts the release with v0's newest release carried in.
+   `walkthrough.yml` runs the full walkthrough on macOS and Ubuntu.
+2. Check the draft: the installers, `v1.yml`, `v1-mac.yml` (both Macs), `v1-linux.yml`, the four
+   engines (`selfhost-X.Y.Z-<os>-<arch>`), `engine.json` and `engine.json.sig`, v0's
+   `latest.yml` and `.exe`, and `SHA256SUMS.txt`. Then publish it, marked Latest: the desktop
+   app installs the engine from the Latest release, and engines update from it.
 3. A v0 fix is released from the `v0` branch with `npm run publish:prod` on Windows (v0's native addon
    needs Visual Studio's C++ tools), not marked Latest (ADR-0056), and reaches v0 users with the
    next V1 release.
