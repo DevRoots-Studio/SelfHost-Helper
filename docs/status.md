@@ -405,7 +405,8 @@ Nothing right now: the next items are below.
     - client installers with the daemon bundled, declaring the `selfhost://` link type (Linux
       `.desktop` `x-scheme-handler/selfhost`, macOS `CFBundleURLTypes`, Windows registry)
     - a setting for ADR-0014's other modes (only while the app runs, or a system service), and
-      removing the login agent on uninstall. The per-user login agent is done (ADR-0055)
+      removing the login agent on uninstall on macOS and Linux (Windows' uninstaller does it,
+      ADR-0057). The per-user login agent is done (ADR-0055)
     - integrity checks, the rest: the engine checking itself when it starts (the loader, with
       V8 bytecode), so the login agents' starts are checked too. The app's check is done: the
       stage script lists every engine file's SHA-256 in `manifest.json`, release builds sign it
