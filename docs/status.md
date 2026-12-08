@@ -376,8 +376,8 @@ becomes one executable, installed apart from the desktop app, in four steps (ADR
 1. **The single-file engine** (`apps/engine`, `selfhost`): compiled with Bun, checked on every
    OS by CI's smoke test. Done (#147).
 2. `selfhost install`, `uninstall`, `start` and `stop` (per user, starts at login; CI installs
-   and uninstalls it on every OS). Then `selfhost update`: releases carry the engine per OS and
-   a signed `engine.json`, and the engine updates itself from them.
+   and uninstalls it on every OS). Done (#148). Then `selfhost update`: releases carry the
+   engine per OS and a signed `engine.json`, and the engine updates itself from them.
 3. The desktop app stops shipping the engine and offers to install it.
 4. Releases publish the engine per OS, each installed and run by CI first. Then V1 is released
    again, as 1.1.0.
