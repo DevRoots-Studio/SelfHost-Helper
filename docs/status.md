@@ -1,7 +1,7 @@
 # V1 status and roadmap
 
 Where the V1 rebuild stands, what's left, and what to do next. **Living document:** update it in
-the same PR as the work it describes. Last updated 2026-12-07.
+the same PR as the work it describes. Last updated 2026-12-08.
 
 The design itself is in the [architecture docs](architecture/) and [ADRs](adr/README.md). This
 page only tracks progress against them.
@@ -367,7 +367,24 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 
 ### In flight (start here)
 
-Nothing right now: the next items are below.
+**The first production release, v1.0.0.** In this order:
+
+1. **Merge #130** (V1 on its own update channel, ADR-0056). It changes a workflow file, so `gh`
+   needs the `workflow` scope (`gh auth refresh -s workflow`), or merge it on GitHub. Without it,
+   V1 would publish `latest*.yml` and every v0 install would be moved to V1 as a plain update.
+2. **Publish v0.41.0, the bridge,** from `main` the way v0 always shipped: on Windows,
+   `npm run publish:prod` (electron-builder, `GH_TOKEN` in v0's `.env`). The release must be
+   published and marked Latest, not left a draft: step 4 copies the newest published `v0.*`.
+3. **Tag `v1.0.0`** on an up-to-date `v1` and push the tag. `release.yml` builds the four
+   installers (with macOS x64 on tags only), signs the engine's file list with
+   `SELFHOST_RELEASE_KEY` (the `production` environment), and `walkthrough.yml` runs the full
+   walkthrough on macOS and Ubuntu.
+4. **Check the draft** it leaves: an installer for Windows x64, macOS arm64 and x64, and Linux
+   x64 (AppImage, deb, rpm); `v1.yml`, `v1-mac.yml`, `v1-linux.yml`; v0.41's `latest.yml` and
+   `.exe` carried over; `SHA256SUMS.txt`. Then publish it, marked Latest.
+5. After publishing: a v0.41 install offers V1 (the bridge reads
+   `releases/latest/download/v1.yml`), and Upgrade installs V1 over v0, which offers to import
+   v0's apps.
 
 ### Next up (small, finishes what's there)
 
@@ -415,7 +432,11 @@ Nothing right now: the next items are below.
       with our Ed25519 key (`SELFHOST_RELEASE_KEY`), and the app refuses to start an engine
       whose files or list don't match
     - unsigned distribution (ADR-0018), including the macOS flow
-13. **Auto-update** of the client and daemon (16).
+13. **Auto-update:** done. The installed app checks 10 s after start and every 6 hours
+    (electron-updater, on the `v1` channel of ADR-0056). Windows and AppImage installs download
+    in the background and install on quit. macOS (unsigned, so Squirrel.Mac can't install) and
+    deb/rpm installs say a new version is out and open its release page. The engine from before
+    an update is swapped for the app's own, with apps kept running (ADR-0058).
 14. **v0 → V1 bridge release** (ADR-0017): the v0.41 update on `main` that backs v0's data up
     and offers V1 or staying on v0. V1's importer is done; v0's still-running apps aren't adopted
     (v0 stops them when it quits for the update, and the importer starts the ones that started
