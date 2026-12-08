@@ -3,9 +3,10 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, nativeTheme, shell } from "electron";
-import { defaultLocalPipePath } from "@selfhost/client-sdk/node";
+import { createLocalDaemonClient, defaultLocalPipePath } from "@selfhost/client-sdk/node";
 import { bundledEngine, bundledEnginePrepare, createAppBroker } from "./broker/setup.js";
 import { EngineLauncher, launchPlan } from "./engine/engine-launcher.js";
+import { swapOlderEngine } from "./engine/engine-swap.js";
 import { START_ENGINE_FLAG, pipeAnswers, registerLoginAgent } from "./engine/login-agent.js";
 import { serveBrokerPorts } from "./ipc/broker-port.js";
 import { serveFolderPicker } from "./ipc/folder-picker.js";
@@ -84,8 +85,8 @@ async function start(): Promise<void> {
   lockPermissions(allowedOrigin);
 
   // The main process owns every daemon connection; the renderer gets a port to the broker.
-  const { broker, handler, engine } = await createAppBroker();
-  void startEngineIfNeeded(broker, engine);
+  const { broker, handler, engine, localEndpoint } = await createAppBroker();
+  void startEngineIfNeeded(broker, engine, localEndpoint);
   const isOurWindow = (sender: Electron.WebContents, origin: string) =>
     sender === mainWindow?.webContents && origin === allowedOrigin;
   serveBrokerPorts(handler, isOurWindow);
@@ -146,6 +147,7 @@ async function start(): Promise<void> {
 async function startEngineIfNeeded(
   broker: Awaited<ReturnType<typeof createAppBroker>>["broker"],
   engine: Awaited<ReturnType<typeof createAppBroker>>["engine"],
+  localEndpoint: string,
 ): Promise<void> {
   if (process.env.SELFHOST_NO_ENGINE_START === "1" || !engine.canStart) return;
   const connections = broker.list();
@@ -158,11 +160,35 @@ async function startEngineIfNeeded(
     void ensureLoginAgent().catch((error: unknown) =>
       console.error("Couldn't register the engine to start at login:", error),
     );
-    if (await broker.localRunning()) return;
+    if (await broker.localRunning()) {
+      // After an update the engine from before keeps running: swap it (ADR-0058).
+      if (bundledEngine()) await swapAfterUpdate(localEndpoint, broker, engine);
+      return;
+    }
     await engine.start();
   } catch (error) {
     // The start screen shows the engine as stopped and can try again with the reason.
     console.error(error instanceof Error ? error.message : error);
+  }
+}
+
+/** Stop an engine older than this app's and start the new one; apps keep running (ADR-0058). */
+async function swapAfterUpdate(
+  endpoint: string,
+  broker: Awaited<ReturnType<typeof createAppBroker>>["broker"],
+  engine: Awaited<ReturnType<typeof createAppBroker>>["engine"],
+): Promise<void> {
+  const client = createLocalDaemonClient(endpoint);
+  const result = await swapOlderEngine({
+    appVersion: app.getVersion(),
+    hello: () => client.system.hello(),
+    shutdown: () => client.system.shutdown(),
+    running: () => broker.localRunning(),
+    start: () => engine.start(),
+  });
+  if (result.swapped) console.log(`Swapped the engine from ${result.from} for ${app.getVersion()}`);
+  else if (result.reason === "too-old-to-ask") {
+    console.log("The running engine can't be asked to stop; the new one starts at the next login.");
   }
 }
 

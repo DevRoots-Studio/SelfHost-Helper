@@ -24,8 +24,9 @@ All releases ship SHA-256 checksums, SBOM, and GitHub provenance attestations (A
 
 - **Client:** `electron-updater` (Windows, Linux AppImage); custom download-and-replace flow on macOS (unsigned).
 - **Bundled daemon:** runs from a copy per version outside the app (ADR-0057), so installing an
-  update never stops it or the supervisor. Updated by the client after the client updates: start new daemon → it reconnects to the supervisor →
-  old daemon exits. Apps keep running (ADR-0013).
+  update never stops it or the supervisor. Updated by the client after the client updates
+  (ADR-0058: the app asks an older engine to stop over the local pipe and starts its own; the
+  supervisor keeps running, and the new engine reconnects to it). Apps keep running (ADR-0013).
 - **Server daemon:** `selfhost update` (binary), `docker pull` + restart (container), or package manager. The client shows
   "update available" for remote daemons to users with `DAEMON_UPDATE`.
 - **Compatibility:** client supports daemon API current + previous major (see [05](05-api-and-transport.md)).

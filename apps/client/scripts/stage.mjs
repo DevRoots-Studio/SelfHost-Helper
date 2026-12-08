@@ -98,6 +98,13 @@ execFileSync(
   { cwd: root, stdio: "inherit", shell: process.platform === "win32" },
 );
 prune(path.join(engine, "daemon"));
+// The engine reports this version (system.hello); the app compares it to its own after an update
+// to swap an older engine for this one (ADR-0058).
+const daemonPackage = path.join(engine, "daemon", "package.json");
+fs.writeFileSync(
+  daemonPackage,
+  `${JSON.stringify({ ...JSON.parse(fs.readFileSync(daemonPackage, "utf8")), version }, null, 2)}\n`,
+);
 fs.copyFileSync(
   process.execPath,
   path.join(engine, process.platform === "win32" ? "node.exe" : "node"),

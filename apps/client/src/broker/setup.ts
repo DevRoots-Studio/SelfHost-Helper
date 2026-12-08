@@ -179,5 +179,5 @@ export async function createAppBroker() {
     call: (connectionId, procedurePath, input) => broker.call(connectionId, procedurePath, input),
   });
   const handler = new RPCHandler(createBrokerRouter(broker, v0));
-  return { broker, handler, engine };
+  return { broker, handler, engine, localEndpoint };
 }
