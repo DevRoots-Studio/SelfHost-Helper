@@ -93,6 +93,9 @@ func (s *Service) Check(ctx context.Context, c Caller, id string) error {
 	return err
 }
 
+// ToDeployment is a deployment as the API returns it.
+func ToDeployment(d db.DeploymentRow) *contract.Deployment { return toDeployment(d) }
+
 func toDeployment(d db.DeploymentRow) *contract.Deployment {
 	out := &contract.Deployment{ID: d.ID, ServiceID: d.ServiceID, Number: d.Number, Trigger: d.Trigger,
 		Revision: d.Revision, State: d.State, CreatedAt: d.CreatedAt}

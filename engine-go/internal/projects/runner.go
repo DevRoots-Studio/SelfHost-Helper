@@ -140,13 +140,18 @@ func (r *Runner) Busy() map[string]bool {
 
 // Deploy creates a deployment and starts it.
 func (r *Runner) Deploy(s *db.ServiceRow, trigger, userID string) (*db.DeploymentRow, error) {
+	return r.DeployRevision(s, trigger, userID, nil)
+}
+
+// DeployRevision deploys, recording the commit it was made from (push-to-deploy).
+func (r *Runner) DeployRevision(s *db.ServiceRow, trigger, userID string, revision *contract.CommitRef) (*db.DeploymentRow, error) {
 	if s.Plan == nil {
 		return nil, errors.New("this service has no plan to deploy yet")
 	}
 	r.cancel(s.ID)
 	ctx := context.Background()
 	d := &db.DeploymentRow{
-		ID: ids.UUIDv7(), WorkspaceID: s.WorkspaceID, ServiceID: s.ID, Trigger: trigger,
+		ID: ids.UUIDv7(), WorkspaceID: s.WorkspaceID, ServiceID: s.ID, Trigger: trigger, Revision: revision,
 		Plan: *s.Plan, State: "queued", CreatedAt: nowMs(),
 		CreatedByUserID: sql.NullString{String: userID, Valid: userID != ""},
 	}

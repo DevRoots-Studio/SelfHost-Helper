@@ -130,6 +130,21 @@ try {
     throw new Error(`console: ${JSON.stringify(output)}`);
   }
   console.log(`console: ${output.find((l) => l.stream === "stdout").text}`);
+
+  // Automatic deployments: a schedule's next run, then cleared.
+  const scheduled = await owner.automation.setSchedule({
+    id: appService.id,
+    schedule: { kind: "weekly", day: 1, time: "03:30" },
+  });
+  const next = new Date(scheduled.schedule.nextRunAt);
+  if (next.getDay() !== 1 || next.getHours() !== 3 || next.getMinutes() !== 30) {
+    throw new Error(`schedule: ${JSON.stringify(scheduled.schedule)}`);
+  }
+  const cleared = await owner.automation.setSchedule({ id: appService.id, schedule: null });
+  if (cleared.schedule.nextRunAt !== null || cleared.git.mode !== "off") {
+    throw new Error(`automation: ${JSON.stringify(cleared)}`);
+  }
+  console.log(`automation: next run ${next.toISOString()}`);
   await until("a deployment's events", () =>
     seen.some((e) => e.type === "deployment.state_changed" && e.state === "running"),
   );

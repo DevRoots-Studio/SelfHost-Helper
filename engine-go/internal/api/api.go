@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/auth"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/automation"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/contract"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/events"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/onboarding"
@@ -111,6 +112,7 @@ type Server struct {
 	Toolchain  *toolchain.Service
 	Stats      *stats.Service
 	Terminal   *projects.Terminal
+	Automation *automation.Service
 	Shutdown   func()
 	Log        func(string)
 
@@ -130,6 +132,10 @@ func (s *Server) Handler(t Transport) http.Handler {
 	}
 	if s.Terminal != nil {
 		all = append(all, s.terminalRoutes()...)
+	}
+	if s.Automation != nil {
+		all = append(all, s.automationRoutes()...)
+		mux.HandleFunc("POST /hooks/{id}", s.webhook)
 	}
 	if s.Stats != nil {
 		all = append(all,

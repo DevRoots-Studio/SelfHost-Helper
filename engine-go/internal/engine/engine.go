@@ -20,9 +20,11 @@ import (
 
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/api"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/auth"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/automation"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/db"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/events"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/gitcli"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/jobs"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/keychain"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/native"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/onboarding"
@@ -207,28 +209,35 @@ func Serve(version string, self []string) error {
 	// The app console: commands in an app's folder, stopped with the engine.
 	terminal := &projects.Terminal{Projects: service, BaseEnv: native.BaseEnv}
 	defer terminal.Shutdown()
+	git := gitcli.System(func() []string { return envList(native.BaseEnv()) })
+	// Durable background work (ADR-0023), on the same table as the TypeScript engine.
+	queue := &jobs.Queue{DB: database, Events: bus, Log: say}
+	// Push-to-deploy (ADR-0034) and scheduled redeploys (ADR-0048).
+	automations := &automation.Service{DB: database, Runner: runner, Secrets: box, Events: bus,
+		Remote: &automation.Remote{Git: git}, Jobs: queue, Log: say}
 	service.Removed = func(ctx context.Context, ids []string) {
 		statsService.Forget(ctx, ids)
 		terminal.Forget(ids)
+		automations.Forget(ids)
 	}
 
 	stop := make(chan struct{})
 	var once sync.Once
 	shutdown := func() { once.Do(func() { close(stop) }) }
 	server := &api.Server{
-		Version:   version,
-		Auth:      authService,
-		Projects:  service,
-		Events:    bus,
-		Team:      &team.Service{DB: database, Auth: authService, Events: bus},
-		Toolchain: toolchainService,
-		Stats:     statsService,
-		Terminal:  terminal,
-		Onboarding: &onboarding.Service{DB: database, Projects: service, Home: home,
-			Git: gitcli.System(func() []string { return envList(native.BaseEnv()) })},
-		LogsDir:  runner.LogDir,
-		Shutdown: shutdown,
-		Log:      say,
+		Version:    version,
+		Auth:       authService,
+		Projects:   service,
+		Events:     bus,
+		Team:       &team.Service{DB: database, Auth: authService, Events: bus},
+		Toolchain:  toolchainService,
+		Stats:      statsService,
+		Terminal:   terminal,
+		Automation: automations,
+		Onboarding: &onboarding.Service{DB: database, Projects: service, Home: home, Git: git},
+		LogsDir:    runner.LogDir,
+		Shutdown:   shutdown,
+		Log:        say,
 	}
 
 	var listener net.Listener
@@ -252,6 +261,17 @@ func Serve(version string, self []string) error {
 		if err := runner.Reconcile(authService.WorkspaceID); err != nil {
 			say("Reconciling apps failed: " + err.Error())
 		}
+	}()
+
+	if err := automations.Start(context.Background(), authService.WorkspaceID); err != nil {
+		say("Starting automatic deployments failed: " + err.Error())
+	}
+	if err := queue.Start(context.Background()); err != nil {
+		say("Starting background jobs failed: " + err.Error())
+	}
+	defer func() {
+		automations.Stop()
+		queue.Stop(5 * time.Second)
 	}()
 
 	// The host's tools, checked in the background (never delays starting).
