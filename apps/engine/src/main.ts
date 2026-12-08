@@ -5,10 +5,15 @@
  *   selfhost serve                  the engine
  *   selfhost supervisor             the supervisor, started by the engine (ADR-0013)
  *   selfhost static-server <root>   a static site's server, started by the supervisor
+ *   selfhost start | stop           the engine in the background, or stopped
+ *   selfhost install | uninstall    installed for this user, started at login (or removed)
  *   selfhost status | pair | tools  the command line (ADR-0026)
+ *
+ * Opened on Windows without a command (double-clicked after downloading), it installs itself.
  *
  * The engine runs itself for the other two, so nothing else ships beside it.
  */
+import fs from "node:fs";
 import path from "node:path";
 
 /** Set by the compile script (`--define`); unset when this file runs any other way. */
@@ -35,6 +40,48 @@ switch (command) {
     const { runStaticServer } = await import("@selfhost/driver-native");
     const code = runStaticServer(rest[0]);
     if (code !== undefined) process.exit(code);
+    break;
+  }
+  case "start":
+  case "stop":
+  case "install":
+  case "uninstall": {
+    const commands = await import("./install/commands.js");
+    try {
+      if (command === "install") await commands.install(version);
+      else if (command === "uninstall") await commands.uninstall();
+      else if (command === "stop") {
+        console.log((await commands.stopEngine()) ? "Stopped." : "The engine isn't running.");
+      } else {
+        const { exe, logFile } = commands.thisLayout();
+        // The installed copy when there is one, so the login start and this agree.
+        const program = fs.existsSync(exe) ? exe : process.execPath;
+        const started = await commands.startEngine({ exe: program, logFile });
+        console.log(started ? "The engine is running." : "The engine was already running.");
+      }
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exitCode = 1;
+    }
+    break;
+  }
+  case undefined: {
+    const commands = await import("./install/commands.js");
+    const installed = path.resolve(commands.thisLayout().exe) === path.resolve(process.execPath);
+    if (process.platform === "win32" && !installed) {
+      // Double-clicked after downloading: install, and keep the window open to read it.
+      try {
+        await commands.install(version);
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exitCode = 1;
+      }
+      console.log("\nPress Enter to close this window.");
+      await new Promise((resolve) => process.stdin.once("data", resolve));
+      process.exit();
+    }
+    const { runCli } = await import("@selfhost/cli/run");
+    process.exitCode = await runCli([], version);
     break;
   }
   default: {

@@ -560,6 +560,12 @@ importers:
       '@selfhost/cli':
         specifier: workspace:*
         version: link:../cli
+      '@selfhost/client-sdk':
+        specifier: workspace:*
+        version: link:../../packages/client-sdk
+      '@selfhost/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@selfhost/daemon':
         specifier: workspace:*
         version: link:../daemon
@@ -573,9 +579,6 @@ importers:
         specifier: workspace:*
         version: link:../supervisor
     devDependencies:
-      '@selfhost/client-sdk':
-        specifier: workspace:*
-        version: link:../../packages/client-sdk
       '@selfhost/config':
         specifier: workspace:*
         version: link:../../packages/config

@@ -38,3 +38,6 @@ async function start(build: Pick<DaemonConfig, "version" | "selfLaunch">): Promi
     );
   });
 }
+
+/** The engine's settings from the environment (its data folder, pipes), for the installer. */
+export { loadDaemonConfig } from "./core/config.js";
