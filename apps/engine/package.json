@@ -9,9 +9,12 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "compile": "node scripts/compile.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "install-check": "node scripts/install-check.mjs"
   },
   "dependencies": {
+    "@selfhost/client-sdk": "workspace:*",
+    "@selfhost/contracts": "workspace:*",
     "@selfhost/cli": "workspace:*",
     "@selfhost/daemon": "workspace:*",
     "@selfhost/db": "workspace:*",
@@ -19,7 +22,6 @@
     "@selfhost/supervisor": "workspace:*"
   },
   "devDependencies": {
-    "@selfhost/client-sdk": "workspace:*",
     "@selfhost/config": "workspace:*",
     "@types/node": "24.19.4",
     "bun": "1.4.5"

@@ -31,12 +31,15 @@ const optional = [
   "class-validator",
 ];
 
-// The migrations go in beside the entry, so they're embedded as `migrations/` under the
+// The sources and the migrations go in beside the entry, so they're embedded as `migrations/` under the
 // executable's folder (src/main.ts reads them from there).
 const work = path.join(engine, ".compile");
 fs.rmSync(work, { recursive: true, force: true });
 fs.mkdirSync(work, { recursive: true });
-fs.copyFileSync(path.join(engine, "src", "main.ts"), path.join(work, "main.ts"));
+fs.cpSync(path.join(engine, "src"), work, {
+  recursive: true,
+  filter: (file) => !file.endsWith(".test.ts"),
+});
 fs.cpSync(path.join(root, "packages", "db", "migrations"), path.join(work, "migrations"), {
   recursive: true,
 });

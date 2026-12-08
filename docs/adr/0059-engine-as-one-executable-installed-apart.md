@@ -49,10 +49,18 @@ servers too (04-client, 03-daemon).
 ## Steps
 
 1. The single-file engine, compiled and checked by CI on every OS (this ADR's first PR).
-2. `selfhost install`, `uninstall` and `update`: the executable installs itself per user, starts
-   at login (the Run key on Windows, a LaunchAgent on macOS, a `systemd --user` unit on Linux),
-   and updates itself from GitHub Releases, checking the download against the release key
-   (ADR-0032's key, now signing one file).
+2. `selfhost install`, `uninstall`, `start` and `stop`. Installing copies the executable to
+   `%LOCALAPPDATA%\Programs\SelfHost Engine\selfhost.exe` on Windows (added to the user's PATH
+   and to Settings → Apps) or `~/.local/bin/selfhost` elsewhere, registers the login start and
+   starts it. Double-clicking the downloaded `.exe` on Windows installs it. The login start is
+   the Run key on Windows, running `selfhost start` inside `conhost.exe --headless` so the
+   console program opens no window; a launchd agent on macOS and a `systemd --user` unit on
+   Linux run `selfhost serve`. Where there's no user session (a container), installing says it
+   won't start at login and goes on. Uninstalling stops the engine, then each app through the
+   supervisor, then the supervisor, removes the login start and the executable, and keeps the
+   data. CI installs and uninstalls it on every OS.
+2b. `selfhost update`: updates itself from GitHub Releases, checking the download against the
+   release key (ADR-0032's key, now signing one file).
 3. The desktop app stops shipping the engine: it finds the local engine, offers to install it,
    and the engine copies (ADR-0057), the file list check (ADR-0032) and the swap after an update
    (ADR-0058) move into or are replaced by the engine's own updater.
