@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/backups"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/domains"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/tunnels"
 	"io/fs"
 	"log"
 	"net"
@@ -229,10 +230,13 @@ func Serve(version string, self []string) error {
 			Log: func(line string) { say("Caddy: " + line) }}.Run(ctx)
 	}}
 	domainService := &domains.Service{DB: database, Caddy: caddy, DataDir: dataDir}
+	// Public addresses through Cloudflare's tunnels.
+	tunnelService := &tunnels.Service{DB: database, Secrets: box, Events: bus, Log: say, Cloudflared: &tunnels.Cloudflared{DataDir: dataDir}}
 	service.Removed = func(ctx context.Context, ids []string) {
 		statsService.Forget(ctx, ids)
 		terminal.Forget(ids)
 		automations.Forget(ids)
+		tunnelService.Forget(ids)
 		if err := domainService.Forget(ctx, ids); err != nil {
 			say("Couldn't drop removed apps' domains: " + err.Error())
 		}
@@ -257,6 +261,7 @@ func Serve(version string, self []string) error {
 		Git:        &workbench.Git{Service: bench, Git: git},
 		Backups:    backupService,
 		Domains:    domainService,
+		Tunnels:    tunnelService,
 		Onboarding: &onboarding.Service{DB: database, Projects: service, Home: home, Git: git},
 		LogsDir:    runner.LogDir,
 		Shutdown:   shutdown,
@@ -299,6 +304,10 @@ func Serve(version string, self []string) error {
 		}
 	}()
 	defer caddy.Shutdown()
+	if err := tunnelService.Resume(context.Background(), authService.WorkspaceID); err != nil {
+		say("Starting tunnels failed: " + err.Error())
+	}
+	defer tunnelService.Shutdown()
 	defer func() {
 		backupService.Stop()
 		automations.Stop()

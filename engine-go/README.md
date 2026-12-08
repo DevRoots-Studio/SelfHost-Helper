@@ -39,6 +39,7 @@ Set the version with `-ldflags "-X main.version=1.2.0"`.
 | `internal/backups`    | workspace backups (ADR-0051), opened by either engine               |
 | `internal/domains`    | apps' domains with automatic HTTPS, through a managed Caddy         |
 | `internal/download`   | managed downloads: checked against a pinned digest, then unpacked   |
+| `internal/tunnels`    | public addresses through Cloudflare's tunnels (cloudflared)         |
 | `internal/platform`   | the data folder, pipe names and owner-only pipes per OS             |
 | `internal/contract`   | the JSON shapes of `packages/contracts` this engine serves          |
 
