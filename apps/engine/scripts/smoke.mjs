@@ -1,6 +1,7 @@
 // Runs the compiled engine (bin/selfhost) the way a user's computer does, and checks it works:
 // it starts, a Node app and a static site deploy and answer (the supervisor and the static file
-// server are the same executable), and the command line talks to it. CI runs this on Windows,
+// server are the same executable), the desktop app's everyday calls and live events work, and the
+// command line talks to it. CI runs this on Windows,
 // macOS and Linux after `compile` (ADR-0059). It stops everything it started.
 //
 // SELFHOST_SMOKE_ENGINE=<path> checks another build of the engine instead, such as the Go one
@@ -88,8 +89,73 @@ try {
   fs.mkdirSync(site);
   fs.writeFileSync(path.join(site, "index.html"), "<h1>static site</h1>\n");
 
-  await deploy(app, "hello smoke");
+  // Live events, as the desktop app follows them (ADR-0023).
+  const seen = [];
+  const watching = new AbortController();
+  const stream = await owner.events.stream(undefined, { signal: watching.signal });
+  const reading = (async () => {
+    try {
+      for await (const event of stream) seen.push(event);
+    } catch {
+      // Stopped below.
+    }
+  })();
+
+  const nodeApp = await deploy(app, "hello smoke");
   await deploy(site, "<h1>static site</h1>");
+  await until("a deployment's events", () =>
+    seen.some((e) => e.type === "deployment.state_changed" && e.state === "running"),
+  );
+
+  // What the desktop app does with an app: group it, rename it, change its settings, delete it.
+  const group = await owner.categories.create({ name: "Smoke", color: "indigo" });
+  const moved = await owner.projects.update({
+    id: nodeApp.id,
+    name: "Renamed",
+    categoryId: group.id,
+  });
+  if (moved.name !== "Renamed" || moved.categoryId !== group.id)
+    throw new Error("update didn't stick");
+  const serviceId = moved.services[0].id;
+  await owner.services
+    .setEnv({
+      id: serviceId,
+      vars: [
+        { key: "GREETING", value: null, secret: false },
+        { key: "TOKEN", value: "s3cret", secret: true },
+      ],
+    })
+    .then(
+      () => {
+        throw new Error("a plain setting sent without a value was accepted");
+      },
+      () => {},
+    );
+  await owner.services.setEnv({
+    id: serviceId,
+    vars: [{ key: "TOKEN", value: "s3cret", secret: true }],
+  });
+  const env = await owner.services.env({ id: serviceId });
+  if (env.length !== 1 || env[0].value !== "s3cret")
+    throw new Error(`settings: ${JSON.stringify(env)}`);
+  await owner.categories.delete({ id: group.id });
+  if ((await owner.projects.get({ id: nodeApp.id })).categoryId !== null) {
+    throw new Error("deleting a group didn't ungroup its apps");
+  }
+  await owner.projects.delete({ id: nodeApp.id });
+  deployed.splice(deployed.indexOf(serviceId), 1);
+  if ((await owner.projects.list()).some((p) => p.id === nodeApp.id))
+    throw new Error("not deleted");
+  await until(
+    "the group and project events",
+    () =>
+      ["created", "removed"].every((change) =>
+        seen.some((e) => e.type === "category.changed" && e.change === change),
+      ) && seen.some((e) => e.type === "project.changed" && e.change === "removed"),
+  );
+  watching.abort();
+  await reading;
+  console.log(`groups, edits, settings, delete and ${seen.length} live events: ok`);
 
   const status = execFileSync(bin, ["status", "--pipe", enginePipe], { encoding: "utf8" });
   if (!/running/.test(status)) throw new Error(`selfhost status said:\n${status}`);
@@ -123,11 +189,20 @@ async function deploy(folder, expected) {
       const text = (await (await fetch(service.url)).text()).trim();
       if (text !== expected) throw new Error(`${service.url} answered ${JSON.stringify(text)}`);
       console.log(`${found.plan.detector}: ${service.url} answered`);
-      return;
+      return project;
     }
     await sleep(1000);
   }
   throw new Error(`${found.plan.detector} didn't run in 5 minutes`);
+}
+
+/** Wait (up to 30 s) until the check passes. */
+async function until(what, check) {
+  const end = Date.now() + 30_000;
+  while (!check()) {
+    if (Date.now() > end) throw new Error(`No ${what} in 30 s`);
+    await sleep(100);
+  }
 }
 
 /** Stop the apps, the engine, then the supervisor: every process run from this copy. */

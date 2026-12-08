@@ -21,6 +21,7 @@ import (
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/api"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/auth"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/db"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/events"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/native"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/platform"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/projects"
@@ -158,7 +159,9 @@ func Serve(version string, self []string) error {
 		}
 	})
 	defer link.Close()
+	bus := events.NewBus()
 	runner = &projects.Runner{
+		Events:     bus,
 		DB:         database,
 		Driver:     &native.Driver{Supervisor: link, BaseEnv: native.BaseEnv(), Self: self},
 		Secrets:    box,
@@ -166,7 +169,7 @@ func Serve(version string, self []string) error {
 		StartWait:  60 * time.Second,
 		SettleWait: 3 * time.Second,
 	}
-	service := &projects.Service{DB: database, Runner: runner, Secrets: box, Ports: parsePorts(platform.Env("SELFHOST_APP_PORTS"))}
+	service := &projects.Service{DB: database, Runner: runner, Secrets: box, Ports: parsePorts(platform.Env("SELFHOST_APP_PORTS")), Events: bus}
 
 	stop := make(chan struct{})
 	var once sync.Once
@@ -175,6 +178,7 @@ func Serve(version string, self []string) error {
 		Version:  version,
 		Auth:     authService,
 		Projects: service,
+		Events:   bus,
 		LogsDir:  runner.LogDir,
 		Shutdown: shutdown,
 		Log:      say,

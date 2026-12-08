@@ -12,6 +12,7 @@ import (
 
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/auth"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/db"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/events"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/native"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/projects"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/secretbox"
@@ -25,6 +26,11 @@ type call struct {
 }
 
 func setup(t *testing.T) (local, network http.Handler) {
+	s := newServer(t)
+	return s.Handler(Local), s.Handler(Network)
+}
+
+func newServer(t *testing.T) *Server {
 	dir := t.TempDir()
 	database, err := db.Open(filepath.Join(dir, "db.sqlite"))
 	if err != nil {
@@ -39,9 +45,11 @@ func setup(t *testing.T) (local, network http.Handler) {
 	// No supervisor runs: statuses are "unknown", as when it can't be reached.
 	link := supervisor.NewLink(supervisor.Launch{PipePath: filepath.Join(dir, "none.sock"), Command: filepath.Join(dir, "missing")}, nil)
 	runner := &projects.Runner{DB: database, Driver: &native.Driver{Supervisor: link, Self: []string{"x"}}, Secrets: box, LogsDir: dir}
-	s := &Server{Version: "9.9.9", Auth: a, Projects: &projects.Service{DB: database, Runner: runner, Secrets: box, Ports: projects.DefaultPorts},
-		LogsDir: runner.LogDir, Shutdown: func() {}, Log: func(string) {}}
-	return s.Handler(Local), s.Handler(Network)
+	bus := events.NewBus()
+	runner.Events = bus
+	return &Server{Version: "9.9.9", Auth: a, Events: bus,
+		Projects: &projects.Service{DB: database, Runner: runner, Secrets: box, Ports: projects.DefaultPorts, Events: bus},
+		LogsDir:  runner.LogDir, Shutdown: func() {}, Log: func(string) {}}
 }
 
 func do(t *testing.T, h http.Handler, method, path, body, token string) call {
@@ -99,10 +107,10 @@ func TestProceduresAndAccess(t *testing.T) {
 	if c := do(t, network, "GET", "/projects/nope", "", token); c.status != 404 || c.body["code"] != "NOT_FOUND" {
 		t.Fatal(c)
 	}
-	if c := do(t, network, "GET", "/no/such/route", "", ""); c.status != 404 {
+	if c := do(t, network, "GET", "/no/such/route", "", ""); c.status != 501 || c.body["code"] != "NOT_IMPLEMENTED" {
 		t.Fatal(c)
 	}
-	if c := do(t, network, "GET", "/events", "", token); c.status != 501 {
+	if c := do(t, network, "GET", "/events", "", ""); c.status != 401 {
 		t.Fatal(c)
 	}
 

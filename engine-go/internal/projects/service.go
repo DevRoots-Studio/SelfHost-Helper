@@ -15,6 +15,7 @@ import (
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/contract"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/db"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/detect"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/events"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/ids"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/secretbox"
 )
@@ -81,6 +82,7 @@ type Service struct {
 	Runner  *Runner
 	Secrets *secretbox.Box
 	Ports   PortRange
+	Events  *events.Bus
 }
 
 func toDeployment(d db.DeploymentRow) *contract.Deployment {
@@ -288,6 +290,7 @@ func (s *Service) Create(ctx context.Context, c Caller, in CreateInput) (contrac
 	if err != nil {
 		return contract.Project{}, err
 	}
+	s.changed(c, "project.changed", "projectId", project.ID, "created")
 	if in.Deploy == nil || *in.Deploy {
 		if _, err := s.Runner.Deploy(&service, "manual", c.UserID); err != nil {
 			return contract.Project{}, err

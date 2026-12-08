@@ -14,6 +14,7 @@ import (
 
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/contract"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/db"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/events"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/ids"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/logs"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/native"
@@ -56,6 +57,7 @@ type Runner struct {
 	LogsDir    string
 	StartWait  time.Duration
 	SettleWait time.Duration
+	Events     *events.Bus
 
 	mu      sync.Mutex
 	running map[string]*job // by service id
@@ -76,7 +78,33 @@ func (r *Runner) setState(d *db.DeploymentRow, state string, patch func(*db.Depl
 	if patch != nil {
 		patch(d)
 	}
-	return db.UpdateDeployment(context.Background(), r.DB, d)
+	if err := db.UpdateDeployment(context.Background(), r.DB, d); err != nil {
+		return err
+	}
+	r.emitDeployment(d)
+	return nil
+}
+
+func (r *Runner) projectOf(workspaceID, serviceID string) string {
+	row, err := db.GetService(context.Background(), r.DB, workspaceID, serviceID)
+	if err != nil || row == nil {
+		return ""
+	}
+	return row.ProjectID
+}
+
+func (r *Runner) emitDeployment(d *db.DeploymentRow) {
+	if r.Events == nil {
+		return
+	}
+	var errText any
+	if d.Error.Valid {
+		errText = d.Error.String
+	}
+	r.Events.Emit("deployment.state_changed", d.WorkspaceID, map[string]any{
+		"projectId": r.projectOf(d.WorkspaceID, d.ServiceID), "serviceId": d.ServiceID, "deploymentId": d.ID,
+		"number": d.Number, "state": d.State, "error": errText,
+	})
 }
 
 func finished(errText string) func(*db.DeploymentRow) {
@@ -133,6 +161,7 @@ func (r *Runner) Deploy(s *db.ServiceRow, trigger, userID string) (*db.Deploymen
 	if err != nil {
 		return nil, err
 	}
+	r.emitDeployment(d)
 	jobCtx, cancel := context.WithCancel(context.Background())
 	j := &job{cancel: cancel, done: make(chan struct{})}
 	r.mu.Lock()
@@ -199,6 +228,17 @@ func (r *Runner) Statuses() map[string]string {
 
 // OnProcessState records crashes the supervisor reports.
 func (r *Runner) OnProcessState(workspaceID string, state supervisor.State) {
+	if r.Events != nil {
+		if projectID := r.projectOf(workspaceID, state.ID); projectID != "" {
+			status := state.State
+			if status == "exited" {
+				status = "stopped"
+			}
+			r.Events.Emit("service.status_changed", workspaceID, map[string]any{
+				"projectId": projectID, "serviceId": state.ID, "status": status,
+			})
+		}
+	}
 	if state.State != "crashed" || r.Busy()[state.ID] {
 		return
 	}

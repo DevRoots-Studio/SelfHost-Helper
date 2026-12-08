@@ -266,3 +266,12 @@ type WhoAmI struct {
 
 // Trim mirrors zod's .trim().
 func Trim(s string) string { return strings.TrimSpace(s) }
+
+// Category is a sidebar group.
+type Category struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Color     *string `json:"color"`
+	SortOrder int     `json:"sortOrder"`
+	CreatedAt int64   `json:"createdAt"`
+}

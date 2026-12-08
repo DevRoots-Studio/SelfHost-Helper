@@ -18,6 +18,7 @@ import (
 
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/auth"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/contract"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/events"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/logs"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/projects"
 )
@@ -95,6 +96,7 @@ type Server struct {
 	Version  string
 	Auth     *auth.Service
 	Projects *projects.Service
+	Events   *events.Bus
 	LogsDir  func(serviceID string) string
 	Shutdown func()
 	Log      func(string)
@@ -103,14 +105,16 @@ type Server struct {
 // Handler serves the API for one transport.
 func (s *Server) Handler(t Transport) http.Handler {
 	mux := http.NewServeMux()
-	for _, rt := range s.routes() {
+	for _, rt := range append(s.routes(), s.manageRoutes()...) {
 		rt := rt
 		mux.HandleFunc(rt.method+" "+rt.pattern, func(w http.ResponseWriter, req *http.Request) {
 			s.serve(w, req, t, rt)
 		})
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, req *http.Request) {
-		writeError(w, fail("NOT_FOUND", "Not found"))
+		// Every path a client calls is in the contract: one this engine doesn't serve yet answers
+		// plainly (ADR-0060's milestones) rather than "not found".
+		writeError(w, fail("NOT_IMPLEMENTED", "This engine doesn't do that yet"))
 	})
 	return mux
 }
@@ -160,6 +164,10 @@ func (s *Server) serve(w http.ResponseWriter, req *http.Request, t Transport, rt
 	out, err := rt.handle(r)
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if _, ok := out.(*eventStream); ok {
+		s.streamEvents(w, req, r)
 		return
 	}
 	w.Header().Set("content-type", "application/json")
@@ -253,10 +261,6 @@ func str(r *Request, key string) string {
 	return s
 }
 
-func notYet(r *Request) (any, error) {
-	return nil, fail("NOT_IMPLEMENTED", "This engine doesn't do that yet")
-}
-
 func (s *Server) routes() []route {
 	return []route{
 		{"GET", "/system/hello", Access{Kind: "public"}, s.hello},
@@ -310,8 +314,6 @@ func (s *Server) routes() []route {
 			return s.Projects.Deployments(r.Ctx, *r.Caller, str(r, "id"), limit)
 		}},
 		{"GET", "/services/{id}/logs", perm(contract.LogsView), s.serviceLogs},
-		// Procedures this engine doesn't serve yet answer plainly rather than "not found".
-		{"GET", "/events", perm(contract.ViewWorkspace), notYet},
 	}
 }
 
