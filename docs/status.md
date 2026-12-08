@@ -1,7 +1,7 @@
 # V1 status and roadmap
 
 Where the V1 rebuild stands, what's left, and what to do next. **Living document:** update it in
-the same PR as the work it describes. Last updated 2026-12-07.
+the same PR as the work it describes. Last updated 2026-12-08.
 
 The design itself is in the [architecture docs](architecture/) and [ADRs](adr/README.md). This
 page only tracks progress against them.
@@ -307,7 +307,9 @@ not only through the API or CLI.
   or the supervisor (Windows' installer stops every program running from the app's folder), and
   an AppImage's engine doesn't vanish with its mount. The copy is made once per version, before
   the login agent is pointed at it. The current copy and the one before it are kept; older ones
-  go once nothing runs from them.
+  go once nothing runs from them. When the updated app opens and finds the engine from before
+  still running, it **swaps it** (ADR-0058): `system.shutdown` over the local pipe, then its own
+  copy starts. The supervisor and its apps keep running, and a newer engine is left alone.
   Before the engine first starts, the app **checks the copy's files** (ADR-0032) against the
   signed list the installer ships, about 0.2 s. A damaged copy is made again once; if the app's
   own engine is damaged, it refuses, naming the file and asking to reinstall.
@@ -365,7 +367,24 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 
 ### In flight (start here)
 
-Nothing right now: the next items are below.
+**The first production release, v1.0.0.** In this order:
+
+1. **Merge #130** (V1 on its own update channel, ADR-0056). It changes a workflow file, so `gh`
+   needs the `workflow` scope (`gh auth refresh -s workflow`), or merge it on GitHub. Without it,
+   V1 would publish `latest*.yml` and every v0 install would be moved to V1 as a plain update.
+2. **Publish v0.41.0, the bridge,** from `main` the way v0 always shipped: on Windows,
+   `npm run publish:prod` (electron-builder, `GH_TOKEN` in v0's `.env`). The release must be
+   published and marked Latest, not left a draft: step 4 copies the newest published `v0.*`.
+3. **Tag `v1.0.0`** on an up-to-date `v1` and push the tag. `release.yml` builds the four
+   installers (with macOS x64 on tags only), signs the engine's file list with
+   `SELFHOST_RELEASE_KEY` (the `production` environment), and `walkthrough.yml` runs the full
+   walkthrough on macOS and Ubuntu.
+4. **Check the draft** it leaves: an installer for Windows x64, macOS arm64 and x64, and Linux
+   x64 (AppImage, deb, rpm); `v1.yml`, `v1-mac.yml`, `v1-linux.yml`; v0.41's `latest.yml` and
+   `.exe` carried over; `SHA256SUMS.txt`. Then publish it, marked Latest.
+5. After publishing: a v0.41 install offers V1 (the bridge reads
+   `releases/latest/download/v1.yml`), and Upgrade installs V1 over v0, which offers to import
+   v0's apps.
 
 ### Next up (small, finishes what's there)
 
@@ -405,21 +424,27 @@ Nothing right now: the next items are below.
     - client installers with the daemon bundled, declaring the `selfhost://` link type (Linux
       `.desktop` `x-scheme-handler/selfhost`, macOS `CFBundleURLTypes`, Windows registry)
     - a setting for ADR-0014's other modes (only while the app runs, or a system service), and
-      removing the login agent on uninstall. The per-user login agent is done (ADR-0055)
+      removing the login agent on uninstall on macOS and Linux (Windows' uninstaller does it,
+      ADR-0057). The per-user login agent is done (ADR-0055)
     - integrity checks, the rest: the engine checking itself when it starts (the loader, with
       V8 bytecode), so the login agents' starts are checked too. The app's check is done: the
       stage script lists every engine file's SHA-256 in `manifest.json`, release builds sign it
       with our Ed25519 key (`SELFHOST_RELEASE_KEY`), and the app refuses to start an engine
       whose files or list don't match
     - unsigned distribution (ADR-0018), including the macOS flow
-13. **Auto-update** of the client and daemon (16). V1 updates on the `v1` channel (`v1*.yml`),
-    and each V1 release carries v0's newest release as `latest*.yml`, so v0 installs are never
-    offered V1 by surprise (ADR-0056).
+13. **Auto-update:** done. The installed app checks 10 s after start and every 6 hours
+    (electron-updater). V1 updates on the `v1` channel (`v1*.yml`), and each V1 release carries
+    v0's newest release as `latest*.yml`, so v0 installs are never offered V1 by surprise
+    (ADR-0056). Windows and AppImage installs download in the background and install on quit.
+    macOS (unsigned, so Squirrel.Mac can't install) and deb/rpm installs say a new version is out
+    and open its release page. The engine from before an update is swapped for the app's own,
+    with apps kept running (ADR-0058).
 14. **v0 → V1 bridge release** (ADR-0017): the v0.41 update on `main` (merged, #131) reads
     `v1.yml` from the Latest release and offers Upgrade (backs v0's data up and switches its
     updater to the `v1` channel) or Stay on v0. Left: release v0.41.0 before the first V1
-    release. V1's importer is done; v0's still-running apps aren't adopted (v0 stops them when it
-    quits for the update, and the importer starts the ones that started with v0).
+    release (In flight, above). V1's importer is done; v0's still-running apps aren't adopted (v0
+    stops them when it quits for the update, and the importer starts the ones that started with
+    v0).
 15. **Onboarding, the rest:** sample apps with a database, and a guide for people who join a
     workspace (they can't add apps). The first-run guide and the examples repo are done.
 16. **Tray** with live controls for every workspace (16). Start minimized and launch at login.
@@ -430,6 +455,13 @@ Nothing right now: the next items are below.
 ## 4. Suggestions
 
 Things I noticed along the way that aren't in any doc yet.
+
+- **Ruby gems with native code on Windows.** The managed Ruby there is RubyInstaller's archive
+  without the DevKit, so a gem that compiles C (Puma, so most Sinatra and Rails apps) can't
+  install. The deployment's error now says what to install (MSYS2's UCRT64 toolchain) or to use
+  Docker. Bringing that compiler ourselves the first time a gem needs it (`ridk install`, a large
+  download) would remove the step. Until then the full walkthrough runs in CI on macOS and Ubuntu
+  only (PR #120).
 
 - **A UI end-to-end suite in CI.** The walkthrough scripts already drive Electron reliably. A
   trimmed version (add an app, run it, open settings) on the Ubuntu runner under `xvfb` would

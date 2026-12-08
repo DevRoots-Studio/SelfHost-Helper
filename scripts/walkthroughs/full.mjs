@@ -34,6 +34,8 @@ const supPipe = pipeFor(`selfhost-full-${process.pid}-supervisor`);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "selfhost-full-"));
 const dataDir = path.join(tmp, "daemon");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** The shortcut key (CDP modifier bits): Cmd on macOS, Ctrl elsewhere, as the app expects. */
+const MOD = process.platform === "darwin" ? 4 : 2;
 // The engine's Git sees none of this computer's own Git settings (name, hooks, …).
 const emptyGitConfig = path.join(tmp, "empty.gitconfig");
 fs.writeFileSync(emptyGitConfig, "");
@@ -329,7 +331,42 @@ const results = [];
 const check = (name, ok, detail = "") => {
   results.push({ name, ok });
   console.log(`${ok ? "PASS" : "FAIL"} ${name} ${ok ? "" : detail}`.trimEnd());
+  // A launch that failed: what the app and its install printed says why (the page doesn't).
+  if (!ok && / launched\b/.test(name)) console.log(recentAppLogs());
 };
+
+/** The end of the app logs the engine wrote in the last few minutes. */
+function recentAppLogs(sinceMs = 15 * 60_000, lines = 40) {
+  const logs = path.join(dataDir, "logs");
+  const found = [];
+  const walk = (dir) => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (Date.now() - fs.statSync(full).mtimeMs < sinceMs) found.push(full);
+    }
+  };
+  walk(logs);
+  if (found.length === 0) return `(no app logs in ${logs} from the last few minutes)`;
+  return found
+    .map((file) => {
+      const text = fs
+        .readFileSync(file, "utf8")
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((line) => {
+          try {
+            const entry = JSON.parse(line);
+            return `${entry.stream}: ${entry.text}`;
+          } catch {
+            return line;
+          }
+        });
+      return `--- ${path.relative(logs, file)} (last ${lines} lines) ---\n${text.slice(-lines).join("\n")}`;
+    })
+    .join("\n");
+}
 const step = (title, s) => console.log(`\n=== ${title} ===\n${String(s).trim().slice(0, 700)}`);
 
 /** The engine this run's app started: its pid is in the data folder's lock file. */
@@ -481,6 +518,9 @@ async function openApp(name, extraEnv = {}) {
     // A window behind others may get no frames, so the closing animation never ends and the
     // empty popup stays, catching clicks: finish it, as a visible window would.
     for (let i = 0; i < 20 && (await evaluate(`!!document.querySelector("[role=dialog]")`)); i++) {
+      // Still open after a while (the click landed while a toast held focus): press Escape, as
+      // a person would, rather than run every next step inside the stale dialog.
+      if (i === 6) await key("Escape", "Escape", 27);
       await evaluate(
         `document.getAnimations().forEach((a) => { if (a.effect?.getTiming().iterations !== Infinity) a.finish(); })`,
       );
@@ -555,7 +595,13 @@ async function openApp(name, extraEnv = {}) {
     ws.close();
     if (child.exitCode !== null) return;
     const exited = new Promise((r) => child.once("exit", r));
-    child.kill(); // SIGTERM: Electron quits cleanly
+    if (process.platform === "win32") {
+      // kill() ends the process at once on Windows, before Chromium writes localStorage to
+      // disk. taskkill without /F closes the window instead, and the app quits with it.
+      spawnSync("taskkill", ["/PID", String(child.pid)], { stdio: "ignore" });
+    } else {
+      child.kill(); // SIGTERM: Electron quits cleanly
+    }
     await Promise.race([exited, sleep(8000)]);
     if (child.exitCode === null) child.kill("SIGKILL");
   };
@@ -612,7 +658,7 @@ const httpGet = async (url) => {
   try {
     return await (await fetch(url)).text();
   } catch (e) {
-    return `ERROR ${e.message}`;
+    return `ERROR ${e.message}${e.cause ? ` (${e.cause.code ?? e.cause.message})` : ""}`;
   }
 };
 const appPort = (s) => Number(/127\.0\.0\.1:(\d+)|localhost:(\d+)/.exec(s)?.slice(1).find(Boolean));
@@ -681,7 +727,13 @@ try {
   const exampleUrl = await app.evaluate(
     `document.querySelector("[role=dialog] a[href^='http']")?.href ?? ""`,
   );
-  const exampleBody = exampleUrl ? await httpGet(exampleUrl) : "no link";
+  let exampleBody = exampleUrl ? await httpGet(exampleUrl) : "no link";
+  // Says how long after "It's live" it answered, if not at once: a person may click right away.
+  for (let i = 1; i <= 30 && exampleUrl && !exampleBody.includes("It works"); i++) {
+    console.log(`example not answering yet (try ${i}): ${exampleBody.slice(0, 200)}`);
+    await sleep(500);
+    exampleBody = await httpGet(exampleUrl);
+  }
   check(
     "the example answers at its address",
     exampleBody.includes("It works"),
@@ -694,6 +746,10 @@ try {
   // It goes to the example's page, then closes.
   await app.waitFor(/\/p\//, 15000, () => app.evaluate("location.pathname"));
   const done = await app.waitFor("A web page", 15000, app.main);
+  // Then the guide closes.
+  await app.waitFor("closed", 10000, async () =>
+    (await app.text()).includes("Your way around") ? "" : "closed",
+  );
   check(
     "the guide ends on the example's page",
     ok(done) && !(await app.text()).includes("Your way around"),
@@ -759,7 +815,9 @@ try {
   await app.click("Commands", "[aria-label='Console view'] button, [role=radio], button");
   await sleep(500);
   console.log("focus console:", await app.focus("input[aria-label='Run a command']"));
-  await app.typeText("echo console-works-$((6*7))");
+  // The console's shell is cmd.exe on Windows and sh elsewhere: node -e reads the same in both,
+  // and the answer (42) isn't in the command, so it only shows up when the command really ran.
+  await app.typeText(`node -e "console.log('console-works-' + 6 * 7)"`);
   await app.key("Enter", "Enter", 13);
   // textContent: the log rows aren't all in innerText (they render lazily).
   const consoleLog = () => app.evaluate(`document.querySelector("main")?.textContent ?? ""`);
@@ -783,8 +841,8 @@ try {
   check("editor opens a file", ok(editor), editor);
   await app.shot("06-code");
 
-  // Search in files (Ctrl+Shift+F): results by file, and a result opens the file at the match.
-  await app.key("F", "KeyF", 70, 2 /* Ctrl */ | 8 /* Shift */);
+  // Search in files (Ctrl+Shift+F, Cmd on macOS): results by file, a result opens the file at the match.
+  await app.key("F", "KeyF", 70, MOD | 8 /* Shift */);
   await sleep(400);
   const searchFocused = await app.evaluate(
     `document.activeElement?.getAttribute("aria-label") ?? ""`,
@@ -1683,7 +1741,7 @@ try {
 
   // 6m. Motion (plans/animations): what animates and how, then a slow-motion recording.
   if (!process.env.SKIP_MOTION) {
-    const CTRL = 2;
+    const CTRL = MOD;
     const style = (sel, props) =>
       app.evaluate(
         `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return "missing"; const cs = getComputedStyle(el); return ${JSON.stringify(props)}.map((p) => p.startsWith("--") ? cs.getPropertyValue(p).trim() : cs[p]).join(" | "); })()`,
@@ -1715,7 +1773,17 @@ try {
       "transitionProperty",
       "transitionDuration",
     ]);
-    check("the sidebar slides from the button", button === "margin | 0.2s", button);
+    // With the system's Reduce motion on (as on some CI Macs), it doesn't slide at all.
+    const systemReduced = await app.evaluate(
+      `matchMedia("(prefers-reduced-motion: reduce)").matches`,
+    );
+    check(
+      systemReduced
+        ? "the sidebar doesn't slide (Reduce motion is on)"
+        : "the sidebar slides from the button",
+      button === (systemReduced ? "none | 0.2s" : "margin | 0.2s"),
+      button,
+    );
     await sleep(300);
     await app.evaluate(`document.querySelector("[aria-label='Toggle sidebar']").click()`);
     await sleep(400);

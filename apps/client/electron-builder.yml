@@ -50,6 +50,8 @@ nsis:
   perMachine: false
   allowToChangeInstallationDirectory: false
   deleteAppDataOnUninstall: false
+  # Uninstalling also stops and removes the engine's copies and its login item (ADR-0057).
+  include: build/installer.nsh
 
 mac:
   target: [dmg, zip]

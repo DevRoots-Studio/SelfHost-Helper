@@ -2,7 +2,9 @@
 
 Scripts that drive the real desktop app (Electron, over the Chrome DevTools protocol) against a
 throwaway daemon. They check each step and take the screenshots used in pull requests. They are
-dev tooling, not tests: CI doesn't run them.
+dev tooling, not unit tests. `full.mjs` runs in CI on Windows, macOS and Linux
+(`.github/workflows/walkthrough.yml`) when the walkthroughs change, on release tags, and by hand;
+its screenshots are uploaded with the run.
 
 Build first: `pnpm run build`.
 

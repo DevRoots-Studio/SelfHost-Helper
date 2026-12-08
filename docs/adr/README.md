@@ -70,3 +70,4 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0055](0055-engine-login-agents.md) | How the engine starts at login on each system | Accepted |
 | [0056](0056-update-channels-v0-and-v1.md) | v0 and V1 share the GitHub releases, on separate update channels | Accepted |
 | [0057](0057-engine-runs-from-a-copy-per-version.md) | The engine runs from a copy per version, outside the app | Accepted |
+| [0058](0058-swapping-the-engine-after-an-update.md) | The app swaps an older engine for its own after an update | Accepted |
