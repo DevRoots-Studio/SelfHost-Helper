@@ -1,6 +1,6 @@
 # ADR-0057: The engine runs from a copy per version, outside the app
 
-- **Status:** Accepted (changes where ADR-0055's agents start the engine from)
+- **Status:** Superseded by ADR-0059 (the engine is one executable, installed apart)
 - **Date:** 2026-12-07
 - **Deciders:** Dead Signal
 

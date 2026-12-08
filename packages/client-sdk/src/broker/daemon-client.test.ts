@@ -29,8 +29,13 @@ const router = os.router({
       connectionId: null,
       starting: false,
       canStart: false,
+      canInstall: false,
+      installing: false,
     })),
     start: os.local.start.handler(() => {
+      throw new ORPCError("NOT_IMPLEMENTED");
+    }),
+    install: os.local.install.handler(() => {
       throw new ORPCError("NOT_IMPLEMENTED");
     }),
     claim: os.local.claim.handler(() => {

@@ -6,16 +6,11 @@ import {
   createLocalDaemonClient,
   createRemoteDaemonClient,
   defaultLocalPipePath,
+  installLayout,
 } from "@selfhost/client-sdk/node";
 import { app, safeStorage } from "electron";
-import {
-  defaultEngineHome,
-  prepareEngineCopy,
-  pruneEngineCopies,
-  versionFolder,
-} from "../engine/engine-copy.js";
-import { EngineLauncher, EngineStartError, launchPlan } from "../engine/engine-launcher.js";
-import { verifyEngine } from "../engine/integrity.js";
+import { EngineInstaller } from "../engine/engine-install.js";
+import { EngineLauncher, launchPlan } from "../engine/engine-launcher.js";
 import { V0Bridge } from "../v0/v0-bridge.js";
 import { V0ImportStore } from "../v0/v0-import-state.js";
 import { Broker } from "./broker.js";
@@ -52,74 +47,50 @@ function keychainBox(): SecretBox {
 const require = createRequire(import.meta.url);
 
 /**
- * The engine an installed app runs: its own pinned Node and the daemon, shipped in the app
- * (`resources/selfhost`, see electron-builder.yml) and run from a copy for this version outside
- * the app's folder (ADR-0057), which {@link bundledEnginePrepare} makes. Undefined in development.
+ * The engine an installed app uses: installed apart from it, for this user (ADR-0059). Undefined
+ * in development, which runs the monorepo's daemon.
  */
-export function bundledEngine():
-  | { root: string; entry: string; node: string; source: string; home: string; version: string }
-  | undefined {
+export function installedEngine() {
   if (!app.isPackaged) return undefined;
-  const home = defaultEngineHome({
-    platform: process.platform,
-    env: process.env,
-    homedir: os.homedir(),
-  });
-  const version = versionFolder(app.getVersion());
-  const root = path.join(home, version);
-  return {
-    root,
-    entry: path.join(root, "daemon", "dist", "main.js"),
-    node: path.join(root, process.platform === "win32" ? "node.exe" : "node"),
-    source: path.join(process.resourcesPath, "selfhost"),
-    home,
-    version,
-  };
+  return installLayout({ platform: process.platform, env: process.env, homedir: os.homedir() });
 }
 
 /**
- * The release key's public half, built into installed apps by the stage script (ADR-0032). Empty
- * in builds made without it: the engine's files are then checked against an unsigned list.
+ * The release key's public half, built into installed apps by the stage script (ADR-0032): the
+ * engine is only installed from a release list it signed. Empty in builds made without it.
  */
 const RELEASE_PUBLIC_KEY = process.env.SELFHOST_RELEASE_PUBLIC_KEY ?? "";
 
-/**
- * Copies the bundled engine for this version out of the app's folder unless it's there already,
- * checks its files, and removes older copies (installed apps only). Resolves with what's wrong.
- */
-export function bundledEnginePrepare(): (() => Promise<string | undefined>) | undefined {
-  const bundled = bundledEngine();
-  if (!bundled) return undefined;
-  return async () => {
-    let result: Awaited<ReturnType<typeof prepareEngineCopy>>;
-    try {
-      result = await prepareEngineCopy({
-        source: bundled.source,
-        home: bundled.home,
-        version: bundled.version,
-        verify: async (root) => {
-          const check = await verifyEngine(root, RELEASE_PUBLIC_KEY || undefined);
-          return check.ok ? undefined : check.problem;
-        },
-      });
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      throw new EngineStartError(`Couldn't set up the engine in ${bundled.home}: ${reason}`);
-    }
-    if (!result.ok) return result.problem;
-    try {
-      pruneEngineCopies(bundled.home, bundled.version);
-    } catch {
-      // Old copies only take space; the next start tries again.
-    }
-    return undefined;
-  };
+/** The engine's launcher (its log is the engine's own, in an installed app). */
+export function engineLauncher(
+  localEndpoint: string,
+  defaultEndpoint: string,
+  probe: () => Promise<boolean>,
+): EngineLauncher {
+  const installed = installedEngine();
+  return new EngineLauncher({
+    plan: () =>
+      launchPlan({
+        env: process.env,
+        localEndpoint,
+        defaultEndpoint,
+        engineExe: installed?.exe,
+        daemonEntry: installed ? undefined : daemonEntry(),
+      }),
+    logFile: installed?.logFile ?? path.join(app.getPath("logs"), "engine.log"),
+    probe,
+  });
 }
 
-/** The built daemon: the bundled one in an installed app, else the monorepo's. */
+/** Installs the engine (installed apps only). */
+export function engineInstaller(): EngineInstaller | undefined {
+  const installed = installedEngine();
+  if (!installed) return undefined;
+  return new EngineInstaller({ releaseKey: RELEASE_PUBLIC_KEY, exe: installed.exe });
+}
+
+/** The monorepo's built daemon (development). */
 function daemonEntry(): string | undefined {
-  const bundled = bundledEngine();
-  if (bundled) return bundled.entry;
   try {
     return path.join(
       path.dirname(require.resolve("@selfhost/daemon/package.json")),
@@ -137,19 +108,8 @@ export async function createAppBroker() {
   const localEndpoint = process.env.SELFHOST_LOCAL_PIPE ?? defaultEndpoint;
   // Set below, once the broker exists: the launcher asks it whether the engine answers.
   let probe: () => Promise<boolean> = async () => false;
-  const engine = new EngineLauncher({
-    plan: launchPlan({
-      env: process.env,
-      localEndpoint,
-      defaultEndpoint,
-      daemonEntry: daemonEntry(),
-      node: bundledEngine()?.node,
-      preparedEntry: bundledEngine() !== undefined,
-    }),
-    logFile: path.join(app.getPath("logs"), "engine.log"),
-    probe: () => probe(),
-    prepare: bundledEnginePrepare(),
-  });
+  const engine = engineLauncher(localEndpoint, defaultEndpoint, () => probe());
+  const installer = engineInstaller();
   const broker = new Broker({
     vault: new ConnectionVault(
       path.join(app.getPath("userData"), "connections.json"),
@@ -167,6 +127,7 @@ export async function createAppBroker() {
     },
     deviceInfo: { name: os.hostname(), platform: process.platform },
     engine,
+    ...(installer ? { installer } : {}),
   });
   probe = () => broker.localRunning();
   await broker.init();
@@ -179,5 +140,5 @@ export async function createAppBroker() {
     call: (connectionId, procedurePath, input) => broker.call(connectionId, procedurePath, input),
   });
   const handler = new RPCHandler(createBrokerRouter(broker, v0));
-  return { broker, handler, engine, localEndpoint };
+  return { broker, handler, engine, installer, localEndpoint };
 }

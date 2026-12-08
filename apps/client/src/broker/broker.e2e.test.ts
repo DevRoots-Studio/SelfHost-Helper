@@ -363,17 +363,18 @@ describe("broker starting the local engine (ADR-0014)", () => {
 
   it("starts the built daemon, which then answers on the pipe", async () => {
     const engine: EngineLauncher = new EngineLauncher({
-      plan: launchPlan({
-        env: {
-          ...process.env,
-          SELFHOST_DATA_DIR: path.join(dir, "daemon"),
-          SELFHOST_SUPERVISOR_PIPE: `${endpoint}-supervisor`,
-          SELFHOST_DAEMON_NODE: process.execPath,
-        },
-        localEndpoint: endpoint,
-        defaultEndpoint: "not-this-one",
-        daemonEntry: daemonMain,
-      }),
+      plan: () =>
+        launchPlan({
+          env: {
+            ...process.env,
+            SELFHOST_DATA_DIR: path.join(dir, "daemon"),
+            SELFHOST_SUPERVISOR_PIPE: `${endpoint}-supervisor`,
+            SELFHOST_DAEMON_NODE: process.execPath,
+          },
+          localEndpoint: endpoint,
+          defaultEndpoint: "not-this-one",
+          daemonEntry: daemonMain,
+        }),
       logFile: path.join(dir, "engine.log"),
       probe: (): Promise<boolean> => broker.localRunning(),
     });
@@ -390,6 +391,8 @@ describe("broker starting the local engine (ADR-0014)", () => {
       running: false,
       canStart: true,
       starting: false,
+      canInstall: false,
+      installing: false,
     });
     const status = await broker.startLocal();
     expect(status).toMatchObject({ running: true, ownerClaimed: false, starting: false });
@@ -407,5 +410,31 @@ describe("broker starting the local engine (ADR-0014)", () => {
     await broker.init();
     expect(await broker.localStatus()).toMatchObject({ canStart: false });
     await expect(broker.startLocal()).rejects.toThrow(/can't start the engine/);
+  });
+
+  it("offers to install the engine when there's none, and says why an install failed", async () => {
+    let installed = false;
+    const install = vi.fn(async () => {
+      throw new Error("Couldn't download the engine: offline");
+    });
+    const broker = new Broker({
+      vault: new ConnectionVault(path.join(dir, "client", "connections.json"), box),
+      localEndpoint: endpoint,
+      createClient: (target) => createLocalDaemonClient(target.endpoint),
+      deviceInfo: { name: "Test PC", platform: process.platform },
+      engine: {
+        get canStart() {
+          return installed;
+        },
+        starting: false,
+        start: async () => {},
+      },
+      installer: { canInstall: true, installing: false, install },
+    });
+    await broker.init();
+    expect(await broker.localStatus()).toMatchObject({ canStart: false, canInstall: true });
+    await expect(broker.installLocal()).rejects.toThrow(/offline/);
+    installed = true;
+    expect(await broker.localStatus()).toMatchObject({ canStart: true, canInstall: false });
   });
 });

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-/** How to run the engine: a Node binary and the daemon's entry script. */
+/** How to run the engine: the installed executable, or (development) Node and the daemon. */
 export interface EngineCommand {
   command: string;
   args: readonly string[];
@@ -10,20 +10,17 @@ export interface EngineCommand {
 }
 
 export interface EngineLauncherDeps {
-  /** How to start the engine, or undefined when this client can't (see {@link LaunchPlan}). */
-  plan: EngineCommand | undefined;
+  /**
+   * How to start the engine, or undefined when this client can't (see {@link launchPlan}). Asked
+   * each time: installing the engine makes a plan where there was none.
+   */
+  plan: () => EngineCommand | undefined;
   /** Where the engine's output goes, so a failed start can say why. */
   logFile: string;
   /** Resolves true once the engine answers on its local pipe. */
   probe(): Promise<boolean>;
   /** Give up waiting after this long (default 30 s: the first start runs migrations). */
   timeoutMs?: number;
-  /**
-   * Gets the engine ready before the first start: an installed app copies it out of the app's
-   * folder (ADR-0057) and checks its files (ADR-0032). Resolves with what's wrong, or undefined
-   * when it's ready. Only for the engine an installed app ships.
-   */
-  prepare?: (() => Promise<string | undefined>) | undefined;
   /** Test seam. */
   spawn?: typeof spawn;
 }
@@ -44,45 +41,22 @@ export function tail(file: string, lines = 8): string {
 
 /**
  * Starts the engine on this computer (ADR-0014). It is spawned detached with its output in a log
- * file, so it keeps running (and keeps apps running) after the client quits. Running it as a
- * per-user agent that starts at login comes with packaging; until then the client starts it.
+ * file, so it keeps running (and keeps apps running) after the client quits. The installed engine
+ * also starts itself at login (ADR-0059).
  */
 export class EngineLauncher {
   #pending: Promise<void> | undefined;
-  #prepared: Promise<void> | undefined;
 
   constructor(private readonly deps: EngineLauncherDeps) {}
 
-  /** Whether this client knows how to start the engine. */
+  /** Whether this client knows how to start the engine (in an installed app: it's installed). */
   get canStart(): boolean {
-    return this.deps.plan !== undefined;
+    return this.deps.plan() !== undefined;
   }
 
   /** Whether a start is in progress. */
   get starting(): boolean {
     return this.#pending !== undefined;
-  }
-
-  /**
-   * Get the engine ready to start (see {@link EngineLauncherDeps.prepare}), once: a failure is
-   * tried again on the next call. Also before anything else points at its files (the login agent).
-   */
-  prepare(): Promise<void> {
-    const prepare = this.deps.prepare;
-    if (!prepare) return Promise.resolve();
-    this.#prepared ??= (async () => {
-      const problem = await prepare();
-      if (problem) {
-        throw new EngineStartError(
-          `The engine in this installation is damaged or was changed (${problem}), so it wasn't ` +
-            "started. Reinstall SelfHost Helper.",
-        );
-      }
-    })().catch((error: unknown) => {
-      this.#prepared = undefined;
-      throw error;
-    });
-    return this.#prepared;
   }
 
   /** Start the engine and wait until it answers. Concurrent calls share one start. */
@@ -92,10 +66,9 @@ export class EngineLauncher {
   }
 
   async #start(): Promise<void> {
-    const plan = this.deps.plan;
-    if (!plan) throw new EngineStartError("This app doesn't know where the engine is installed.");
+    const plan = this.deps.plan();
+    if (!plan) throw new EngineStartError("The engine isn't installed on this computer.");
     if (await this.deps.probe()) return; // someone else started it meanwhile
-    await this.prepare();
 
     fs.mkdirSync(path.dirname(this.deps.logFile), { recursive: true });
     // For this user only: the engine prints the owner setup code before anyone claimed it.
@@ -178,9 +151,10 @@ export function withoutInheritedFds(
 }
 
 /**
- * Where the engine comes from. Development and the monorepo run the built daemon with the system
- * Node: Electron's own Node can't load the daemon's native modules (better-sqlite3 is built for
- * Node's ABI). Packaging will bundle a Node runtime and point these at it.
+ * Where the engine comes from. An installed app runs the engine installed for this user
+ * (`selfhost serve`, ADR-0059); without one, there's nothing to start until it's installed.
+ * Development and the monorepo run the built daemon with the system Node (Electron's own Node
+ * can't load the daemon's native modules).
  *
  * The client only starts an engine when it's sure which one it would get: the default pipe, or a
  * custom pipe together with an explicit data folder. A custom pipe alone (as in the walkthrough
@@ -191,21 +165,14 @@ export function launchPlan(options: {
   localEndpoint: string;
   /** The endpoint used when SELFHOST_LOCAL_PIPE is not set. */
   defaultEndpoint: string;
-  /** The daemon's built entry, if found. */
-  daemonEntry: string | undefined;
-  /** The Node that runs it; an installed app ships its own. Defaults to `node` on the PATH. */
-  node?: string;
-  /**
-   * The entry is made by the launcher's prepare step (an installed app's copy, ADR-0057), so it
-   * needn't exist yet.
-   */
-  preparedEntry?: boolean;
+  /** Development: the daemon's built entry, if found. */
+  daemonEntry?: string | undefined;
+  /** An installed app: where the engine's executable is installed. */
+  engineExe?: string | undefined;
+  exists?: (file: string) => boolean;
 }): EngineCommand | undefined {
   const { env, localEndpoint, defaultEndpoint } = options;
-  const override = env.SELFHOST_DAEMON_ENTRY;
-  const entry = override ?? options.daemonEntry;
-  if (!entry) return undefined;
-  if ((override || !options.preparedEntry) && !fs.existsSync(entry)) return undefined;
+  const exists = options.exists ?? fs.existsSync;
   const customPipe = localEndpoint !== defaultEndpoint;
   if (customPipe && !env.SELFHOST_DATA_DIR) return undefined;
 
@@ -216,9 +183,13 @@ export function launchPlan(options: {
   }
   // Always where this client looks, whatever SELFHOST_LISTEN the client inherited.
   childEnv.SELFHOST_LISTEN = `pipe:${localEndpoint}`;
-  return {
-    command: env.SELFHOST_DAEMON_NODE ?? options.node ?? "node",
-    args: [entry],
-    env: childEnv,
-  };
+
+  const override = env.SELFHOST_DAEMON_ENTRY;
+  if (options.engineExe && !override) {
+    if (!exists(options.engineExe)) return undefined;
+    return { command: options.engineExe, args: ["serve"], env: childEnv };
+  }
+  const entry = override ?? options.daemonEntry;
+  if (!entry || !exists(entry)) return undefined;
+  return { command: env.SELFHOST_DAEMON_NODE ?? "node", args: [entry], env: childEnv };
 }

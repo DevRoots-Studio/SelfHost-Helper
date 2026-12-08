@@ -28,12 +28,12 @@ function fakeSpawn() {
   return { spawn, child, calls: spawn as unknown as ReturnType<typeof vi.fn> };
 }
 
-const plan = { command: "node", args: ["main.js"], env: {} };
+const plan = () => ({ command: "node", args: ["main.js"], env: {} });
 
 describe("EngineLauncher", () => {
   it("can't start without a plan", async () => {
     const launcher = new EngineLauncher({
-      plan: undefined,
+      plan: () => undefined,
       logFile: path.join(dir, "engine.log"),
       probe: async () => false,
     });
@@ -51,32 +51,6 @@ describe("EngineLauncher", () => {
     });
     await launcher.start();
     expect(calls).not.toHaveBeenCalled();
-  });
-
-  it("won't start an engine whose files were changed, and checks only once", async () => {
-    const { spawn, calls } = fakeSpawn();
-    let problem: string | undefined = "daemon/dist/main.js was changed";
-    const prepare = vi.fn(async () => problem);
-    let up = false;
-    const launcher = new EngineLauncher({
-      plan,
-      logFile: path.join(dir, "engine.log"),
-      probe: async () => up,
-      prepare,
-      spawn,
-    });
-    await expect(launcher.start()).rejects.toThrow(/damaged or was changed.*main\.js.*Reinstall/s);
-    expect(calls).not.toHaveBeenCalled();
-    problem = undefined;
-    calls.mockImplementation(() => {
-      up = true;
-      return Object.assign(new EventEmitter(), { unref: vi.fn() });
-    });
-    await launcher.start();
-    up = false;
-    await launcher.start();
-    expect(prepare).toHaveBeenCalledTimes(2); // the failed check, then one that passed
-    expect(calls).toHaveBeenCalledTimes(2);
   });
 
   it("spawns once for concurrent starts and waits until the engine answers", async () => {
@@ -164,7 +138,7 @@ describe("EngineLauncher", () => {
       });
     const logFile = path.join(dir, "engine.log");
     const launcher = new EngineLauncher({
-      plan: { command: process.execPath, args: [script, sock, pidFile], env: process.env },
+      plan: () => ({ command: process.execPath, args: [script, sock, pidFile], env: process.env }),
       logFile,
       probe,
     });
@@ -201,25 +175,21 @@ describe("launchPlan", () => {
     });
   });
 
-  it("plans an installed app's engine before its copy is made", () => {
-    const missing = path.join(dir, "engine", "1.0.0", "daemon", "dist", "main.js");
+  it("runs an installed app's engine, once it's installed", () => {
+    const exe = path.join(dir, "selfhost");
     const base = { env: {}, localEndpoint: "/run/a.sock", defaultEndpoint: "/run/a.sock" };
-    expect(launchPlan({ ...base, daemonEntry: missing })).toBeUndefined();
-    expect(launchPlan({ ...base, daemonEntry: missing, preparedEntry: true })?.args).toEqual([
-      missing,
-    ]);
-  });
-
-  it("runs an installed app's engine on the Node it ships", () => {
-    const daemonEntry = entry();
-    const base = { localEndpoint: "/run/a.sock", defaultEndpoint: "/run/a.sock", daemonEntry };
-    expect(launchPlan({ ...base, env: {}, node: "/opt/app/selfhost/node" })?.command).toBe(
-      "/opt/app/selfhost/node",
-    );
+    expect(launchPlan({ ...base, engineExe: exe })).toBeUndefined();
+    fs.writeFileSync(exe, "");
+    expect(launchPlan({ ...base, engineExe: exe })).toEqual({
+      command: exe,
+      args: ["serve"],
+      env: { SELFHOST_LISTEN: "pipe:/run/a.sock" },
+    });
     // A developer's override still wins.
+    const daemonEntry = entry();
     expect(
-      launchPlan({ ...base, env: { SELFHOST_DAEMON_NODE: "/x/node" }, node: "/opt/n" })?.command,
-    ).toBe("/x/node");
+      launchPlan({ ...base, env: { SELFHOST_DAEMON_ENTRY: daemonEntry }, engineExe: exe })?.args,
+    ).toEqual([daemonEntry]);
   });
 
   it("is undefined when the daemon isn't built", () => {

@@ -25,6 +25,15 @@ export interface BrokerDeps {
   deviceInfo: { name: string; platform: string };
   /** Starts the engine on this computer (ADR-0014); absent when this client can't. */
   engine?: LocalEngine;
+  /** Installs the engine on this computer (ADR-0059); absent when this client can't. */
+  installer?: LocalInstaller;
+}
+
+/** What the broker needs from the engine installer. */
+export interface LocalInstaller {
+  readonly canInstall: boolean;
+  readonly installing: boolean;
+  install(): Promise<void>;
 }
 
 /** What the broker needs from the engine launcher. */
@@ -139,6 +148,9 @@ export class Broker {
         connectionId: saved?.id ?? null,
         starting: false,
         canStart: this.deps.engine?.canStart ?? false,
+        // It answers, so there's one to use, installed or not (a developer's, say).
+        canInstall: false,
+        installing: false,
       };
     } catch (error) {
       if (!isNetworkError(error)) throw error;
@@ -149,6 +161,9 @@ export class Broker {
         connectionId: saved?.id ?? null,
         starting: this.deps.engine?.starting ?? false,
         canStart: this.deps.engine?.canStart ?? false,
+        canInstall:
+          !(this.deps.engine?.canStart ?? false) && (this.deps.installer?.canInstall ?? false),
+        installing: this.deps.installer?.installing ?? false,
       };
     }
   }
@@ -178,6 +193,25 @@ export class Broker {
     } catch (error) {
       // Its own code: the UI shows this message as is (SERVICE_UNAVAILABLE gets a generic one).
       throw new ORPCError("ENGINE_START_FAILED", {
+        status: 503,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return this.localStatus();
+  }
+
+  /** Install the engine on this computer, which also starts it (ADR-0059). */
+  async installLocal(): Promise<LocalDaemonStatus> {
+    const installer = this.deps.installer;
+    if (!installer?.canInstall) {
+      throw new ORPCError("PRECONDITION_FAILED", {
+        message: "This app can't install the engine. Download it from the releases page.",
+      });
+    }
+    try {
+      await installer.install();
+    } catch (error) {
+      throw new ORPCError("ENGINE_INSTALL_FAILED", {
         status: 503,
         message: error instanceof Error ? error.message : String(error),
       });

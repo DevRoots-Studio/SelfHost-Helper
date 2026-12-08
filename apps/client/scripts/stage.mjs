@@ -1,18 +1,12 @@
 // Lays out what an installer ships, in apps/client/stage (electron-builder.yml packs it):
 //
-//   stage/app       the Electron main process, bundled into one file (no node_modules to collect)
-//                   plus the preload and a minimal package.json
-//   stage/selfhost  the engine: this machine's Node (the pinned one from .node-version, so the
-//                   native addons match it) and the daemon deployed with its production modules
-//   stage/ui        the built interface
+//   stage/app  the Electron main process, bundled into one file (no node_modules to collect)
+//              plus the preload and a minimal package.json
+//   stage/ui   the built interface
 //
-//   stage/selfhost/manifest.json  every engine file's SHA-256 (ADR-0032), and manifest.sig, its
-//                  Ed25519 signature when SELFHOST_RELEASE_KEY (the release key, PKCS#8 PEM) is set.
-//                  The key's public half is built into the main process, which checks the engine
-//                  before starting it.
-//
-// Run after `pnpm run build`, on the OS and architecture the installer is for.
-import { execFileSync } from "node:child_process";
+// The engine isn't in it: it's installed apart, per user (ADR-0059). SELFHOST_RELEASE_KEY (the
+// release key, PKCS#8 PEM) builds its public half into the main process, which installs the
+// engine only from a release list it signed.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,17 +16,7 @@ import crypto from "node:crypto";
 const client = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const root = path.resolve(client, "../..");
 const stage = path.join(client, "stage");
-const want = fs.readFileSync(path.join(root, ".node-version"), "utf8").trim().replace(/^v/, "");
-// The shipped Node is this one, and the daemon's native addons were installed for it.
-const major = (v) => v.split(".")[0];
-if (major(process.versions.node) !== major(want) && !process.env.SELFHOST_STAGE_ANY_NODE) {
-  throw new Error(
-    `Stage with Node ${want} (.node-version); this is ${process.versions.node}. ` +
-      "Set SELFHOST_STAGE_ANY_NODE=1 for a local test build.",
-  );
-}
-
-// The release key signs the engine's file list; its public half goes into the app.
+// The release key signs the engine's release list; its public half goes into the app.
 const releaseKey = process.env.SELFHOST_RELEASE_KEY?.trim() || undefined;
 const releasePublicKey = releaseKey
   ? crypto.createPublicKey(releaseKey).export({ type: "spki", format: "pem" }).toString()
@@ -40,8 +24,7 @@ const releasePublicKey = releaseKey
 if (releaseKey && crypto.createPrivateKey(releaseKey).asymmetricKeyType !== "ed25519") {
   throw new Error("SELFHOST_RELEASE_KEY must be an Ed25519 private key (PKCS#8 PEM)");
 }
-if (!releaseKey)
-  console.warn("SELFHOST_RELEASE_KEY isn't set: the engine's file list is unsigned.");
+if (!releaseKey) console.warn("SELFHOST_RELEASE_KEY isn't set: this app can't install the engine.");
 const version =
   process.env.SELFHOST_VERSION ||
   JSON.parse(fs.readFileSync(path.join(client, "package.json"), "utf8")).version;
@@ -90,76 +73,9 @@ fs.writeFileSync(
   ),
 );
 
-// 2. The engine.
-const engine = path.join(stage, "selfhost");
-execFileSync(
-  "pnpm",
-  ["--filter", "@selfhost/daemon", "deploy", "--prod", "--legacy", path.join(engine, "daemon")],
-  { cwd: root, stdio: "inherit", shell: process.platform === "win32" },
-);
-prune(path.join(engine, "daemon"));
-// The engine reports this version (system.hello); the app compares it to its own after an update
-// to swap an older engine for this one (ADR-0058).
-const daemonPackage = path.join(engine, "daemon", "package.json");
-fs.writeFileSync(
-  daemonPackage,
-  `${JSON.stringify({ ...JSON.parse(fs.readFileSync(daemonPackage, "utf8")), version }, null, 2)}\n`,
-);
-fs.copyFileSync(
-  process.execPath,
-  path.join(engine, process.platform === "win32" ? "node.exe" : "node"),
-);
-
-// The engine's file list, signed when there's a release key (ADR-0032).
-const { buildManifest, signManifest, MANIFEST_FILE, SIGNATURE_FILE } =
-  await import("../dist/engine/integrity.js");
-const manifest = Buffer.from(`${JSON.stringify(await buildManifest(engine, version), null, 1)}\n`);
-fs.writeFileSync(path.join(engine, MANIFEST_FILE), manifest);
-if (releaseKey)
-  fs.writeFileSync(path.join(engine, SIGNATURE_FILE), signManifest(manifest, releaseKey));
-
-// 3. The interface.
+// 2. The interface.
 fs.cpSync(path.join(root, "apps", "client-ui", "dist", "client"), path.join(stage, "ui"), {
   recursive: true,
 });
 
 console.log(`Staged in ${path.relative(root, stage)}`);
-
-/**
- * What the engine never loads: sources, type declarations, docs and source maps, the native
- * addons' C sources, and packages only pulled in as optional peers or for types.
- */
-function prune(dir) {
-  const unused = /^(@types\+|@electric-sql\+pglite@)/;
-  const store = path.join(dir, "node_modules", ".pnpm");
-  for (const name of fs.readdirSync(store)) {
-    if (unused.test(name)) fs.rmSync(path.join(store, name), { recursive: true, force: true });
-  }
-  fs.rmSync(path.join(dir, "src"), { recursive: true, force: true });
-  fs.rmSync(path.join(dir, ".turbo"), { recursive: true, force: true }); // build logs
-  const junk = /(\.d\.[cm]?ts|\.map|\.md|\.markdown|\.test\.[cm]?js|tsconfig.*\.json)$/i;
-  // electron-builder never copies these (builder-util's copyDir skips them by name), so they
-  // can't be in the engine's file list either: the installed engine would fail its check.
-  const neverPacked = new Set([".gitkeep", ".DS_Store"]);
-  const walk = (at) => {
-    for (const entry of fs.readdirSync(at, { withFileTypes: true })) {
-      const full = path.join(at, entry.name);
-      // pnpm links packages into each other; drop the links that pointed at what was pruned
-      // (Windows installers can't pack a junction to nowhere).
-      if (entry.isSymbolicLink()) {
-        if (!fs.existsSync(full)) fs.rmSync(full, { force: true });
-        continue;
-      }
-      if (entry.isDirectory()) {
-        // better-sqlite3 and friends ship their C/C++ sources next to the built addon.
-        const addonSources =
-          ["deps", "src"].includes(entry.name) && fs.existsSync(path.join(at, "binding.gyp"));
-        if (addonSources) fs.rmSync(full, { recursive: true, force: true });
-        else walk(full);
-      } else if (junk.test(entry.name) || neverPacked.has(entry.name)) {
-        fs.rmSync(full, { force: true });
-      }
-    }
-  };
-  walk(dir);
-}
