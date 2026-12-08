@@ -67,3 +67,24 @@ jobs:
       - name: Install and uninstall the engine
         timeout-minutes: 10
         run: pnpm --filter @selfhost/engine run install-check
+      # The Go engine (ADR-0060): its tests (detection is checked against the TypeScript engine
+      # built above), then the very smoke test the Bun engine passes.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: engine-go/go.mod
+          cache-dependency-path: engine-go/go.sum
+      - name: Test the Go engine
+        shell: bash
+        working-directory: engine-go
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "Run gofmt -w ."; exit 1; }
+          go vet ./...
+          go test ./...
+      - name: Run the Go engine
+        shell: bash
+        working-directory: engine-go
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          go build -trimpath -o "bin/selfhost$(go env GOEXE)" ./cmd/selfhost
+          SELFHOST_SMOKE_ENGINE="$PWD/bin/selfhost$(go env GOEXE)" pnpm --filter @selfhost/engine run smoke

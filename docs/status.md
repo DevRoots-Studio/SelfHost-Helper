@@ -384,8 +384,12 @@ becomes one executable, installed apart from the desktop app, in four steps (ADR
 4. Releases publish the engine per OS, each installed and run by CI first. Then V1 is released
    again, as 1.1.0.
 
-After that, an engine rewrite in a compiled language (Rust or another) is on the table, behind
-the same API.
+**The engine in Go (ADR-0060).** The engine is being rewritten in Go (`engine-go/`), a drop-in
+behind the same API, data folder, supervisor protocol and log format. Milestone 1, the core loop
+(pair, detect, deploy and run Node apps and static sites), is done: about 12 MB per build, and
+the same smoke test as the Bun engine passes on Linux and Windows. `go test ./...` in
+`engine-go/` also checks detection against the TypeScript engine. Milestones 2–5 (parity for the
+desktop app, other ecosystems and drivers, network, switch-over) are in the ADR.
 
 To release:
 

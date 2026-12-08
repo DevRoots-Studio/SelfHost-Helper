@@ -1,0 +1,243 @@
+// Package engine is `selfhost serve`: the engine process (03-daemon).
+package engine
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/api"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/auth"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/db"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/native"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/platform"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/projects"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/secretbox"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/supervisor"
+)
+
+// LockFile holds the pid of the engine serving a data folder.
+const LockFile = "daemon.lock"
+
+// ErrAlreadyRunning: another engine serves this data folder or pipe. Not a failure: the engine
+// that's wanted is running, so the process exits 0 and login agents don't restart it in a loop.
+var ErrAlreadyRunning = errors.New("already running")
+
+// Listen is where the engine listens: the per-user pipe (local), or 127.0.0.1:<port> for
+// development (network).
+type Listen struct {
+	Pipe string
+	TCP  int
+}
+
+// ParseListen reads SELFHOST_LISTEN: "pipe" (default), "pipe:<path>" or "tcp:<port>".
+func ParseListen(value string) (Listen, error) {
+	switch {
+	case value == "" || value == "pipe":
+		return Listen{Pipe: platform.EnginePipe()}, nil
+	case strings.HasPrefix(value, "pipe:"):
+		return Listen{Pipe: strings.TrimPrefix(value, "pipe:")}, nil
+	case strings.HasPrefix(value, "tcp:"):
+		port, err := strconv.Atoi(strings.TrimPrefix(value, "tcp:"))
+		if err != nil || port < 0 || port > 65535 {
+			return Listen{}, fmt.Errorf("invalid SELFHOST_LISTEN port: %q", value)
+		}
+		return Listen{TCP: port}, nil
+	}
+	return Listen{}, fmt.Errorf(`invalid SELFHOST_LISTEN value: %q (expected "pipe", "pipe:<path>" or "tcp:<port>")`, value)
+}
+
+// lockDataDir allows one engine per data folder; a lock left by a crashed engine is taken over.
+func lockDataDir(dir string) (func(), error) {
+	file := filepath.Join(dir, LockFile)
+	if err := platform.EnsurePrivateDir(dir); err != nil {
+		return nil, err
+	}
+	me := strconv.Itoa(os.Getpid())
+	for attempt := 0; attempt < 2; attempt++ {
+		f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil {
+			_, _ = f.WriteString(me)
+			_ = f.Close()
+			return func() {
+				if holder, _ := os.ReadFile(file); strings.TrimSpace(string(holder)) == me {
+					_ = os.Remove(file)
+				}
+			}, nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return nil, err
+		}
+		raw, _ := os.ReadFile(file)
+		if pid, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil && pid > 0 && pid != os.Getpid() && supervisor.Alive(pid) {
+			return nil, fmt.Errorf("%w: another SelfHost Helper engine (pid %d) is already using %s", ErrAlreadyRunning, pid, dir)
+		}
+		_ = os.Remove(file) // stale: its owner is gone
+	}
+	return nil, fmt.Errorf("could not lock %s", dir)
+}
+
+func parsePorts(value string) projects.PortRange {
+	first, last, ok := strings.Cut(value, "-")
+	a, err1 := strconv.Atoi(first)
+	b, err2 := strconv.Atoi(last)
+	if !ok || err1 != nil || err2 != nil || a < 1024 || b > 65535 || a > b {
+		return projects.DefaultPorts
+	}
+	return projects.PortRange{First: a, Last: b}
+}
+
+// Serve runs the engine until it's asked to stop. self is how to run this executable again
+// (for the supervisor and static sites).
+func Serve(version string, self []string) error {
+	logger := log.New(os.Stdout, "", log.LstdFlags)
+	say := func(s string) { logger.Println(s) }
+
+	listen, err := ParseListen(platform.Env("SELFHOST_LISTEN"))
+	if err != nil {
+		return err
+	}
+	if url := platform.Env("SELFHOST_DATABASE_URL"); url != "" {
+		return errors.New("this engine keeps its data in SQLite; SELFHOST_DATABASE_URL (Postgres) comes in a later milestone")
+	}
+	dataDir := platform.DataDir()
+	release, err := lockDataDir(dataDir)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if listen.Pipe != "" && platform.IsListening(listen.Pipe) {
+		return fmt.Errorf("%w: something already serves %s", ErrAlreadyRunning, listen.Pipe)
+	}
+
+	database, err := db.Open(filepath.Join(dataDir, "db.sqlite"))
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+
+	secretEnv := platform.Env("SELFHOST_SECRET_KEY")
+	key, err := secretbox.Load(dataDir, secretEnv, func() (bool, error) {
+		n, err := db.CountSecrets(context.Background(), database)
+		return n > 0, err
+	})
+	if err != nil {
+		return err
+	}
+	box, err := secretbox.New(key.Key)
+	if err != nil {
+		return err
+	}
+
+	authService := auth.New(database, dataDir, say)
+	if err := authService.Init(context.Background()); err != nil {
+		return err
+	}
+
+	logsDir := filepath.Join(dataDir, "logs")
+	var runner *projects.Runner
+	link := supervisor.NewLink(supervisor.Launch{
+		PipePath: platform.SupervisorPipe(),
+		Command:  self[0],
+		Args:     append(append([]string{}, self[1:]...), "supervisor"),
+	}, func(state supervisor.State) {
+		if runner != nil {
+			go runner.OnProcessState(authService.WorkspaceID, state)
+		}
+	})
+	defer link.Close()
+	runner = &projects.Runner{
+		DB:         database,
+		Driver:     &native.Driver{Supervisor: link, BaseEnv: native.BaseEnv(), Self: self},
+		Secrets:    box,
+		LogsDir:    logsDir,
+		StartWait:  60 * time.Second,
+		SettleWait: 3 * time.Second,
+	}
+	service := &projects.Service{DB: database, Runner: runner, Secrets: box, Ports: parsePorts(platform.Env("SELFHOST_APP_PORTS"))}
+
+	stop := make(chan struct{})
+	var once sync.Once
+	shutdown := func() { once.Do(func() { close(stop) }) }
+	server := &api.Server{
+		Version:  version,
+		Auth:     authService,
+		Projects: service,
+		LogsDir:  runner.LogDir,
+		Shutdown: shutdown,
+		Log:      say,
+	}
+
+	var listener net.Listener
+	transport := api.Local
+	if listen.Pipe != "" {
+		listener, err = platform.Listen(listen.Pipe)
+	} else {
+		listener, err = net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(listen.TCP)))
+		transport = api.Network
+	}
+	if err != nil {
+		return err
+	}
+	httpServer := &http.Server{Handler: server.Handler(transport), ReadHeaderTimeout: 30 * time.Second}
+	served := make(chan error, 1)
+	go func() { served <- httpServer.Serve(listener) }()
+	say(fmt.Sprintf("SelfHost Helper engine %s (Go) listening on %s", version, listener.Addr()))
+	say("Data: " + dataDir + " (secrets key: " + key.Source + ")")
+
+	go func() {
+		if err := runner.Reconcile(authService.WorkspaceID); err != nil {
+			say("Reconciling apps failed: " + err.Error())
+		}
+	}()
+
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	select {
+	case <-stop:
+		say("Stopping: asked to")
+	case sig := <-signals:
+		say("Stopping: " + sig.String())
+	case err := <-served:
+		return err
+	}
+	// Apps keep running under the supervisor (ADR-0013).
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = httpServer.Shutdown(ctx)
+	return nil
+}
+
+// RunSupervisor is `selfhost supervisor`, started by the engine.
+func RunSupervisor(version string) error {
+	pipe := platform.Env("SELFHOST_SUPERVISOR_PIPE")
+	if pipe == "" {
+		if os.PathSeparator == '\\' {
+			return errors.New("the supervisor is started by the engine, which passes its pipe in SELFHOST_SUPERVISOR_PIPE")
+		}
+		pipe = platform.SupervisorPipe()
+	}
+	srv, err := supervisor.Listen(pipe, version)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("selfhost-supervisor %s listening on %s\n", version, pipe)
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	<-signals
+	// Being stopped on purpose takes the apps down gracefully too.
+	srv.Close(true, 10*time.Second)
+	return nil
+}

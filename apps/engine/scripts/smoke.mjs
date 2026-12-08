@@ -2,6 +2,9 @@
 // it starts, a Node app and a static site deploy and answer (the supervisor and the static file
 // server are the same executable), and the command line talks to it. CI runs this on Windows,
 // macOS and Linux after `compile` (ADR-0059). It stops everything it started.
+//
+// SELFHOST_SMOKE_ENGINE=<path> checks another build of the engine instead, such as the Go one
+// (ADR-0060): both must pass the same script.
 import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -18,7 +21,7 @@ const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "selfho
 // Its own copy, so the processes it starts can be told apart by their executable.
 const bin = path.join(tmp, "bin", exe);
 fs.mkdirSync(path.dirname(bin));
-fs.copyFileSync(path.join(engine, "bin", exe), bin);
+fs.copyFileSync(process.env.SELFHOST_SMOKE_ENGINE ?? path.join(engine, "bin", exe), bin);
 
 const id = crypto.randomBytes(4).toString("hex");
 const pipe = (name) =>

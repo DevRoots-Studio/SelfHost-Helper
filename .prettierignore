@@ -12,5 +12,7 @@ docs/architecture/*.md
 /electron
 /MyToDo.md
 packages/db/migrations
+# A byte-for-byte copy of the above, embedded in the Go engine.
+engine-go/internal/db/migrations
 apps/client/stage
 apps/client/release

@@ -1,0 +1,37 @@
+# engine-go
+
+SelfHost Helper's engine in Go (ADR-0060): one executable, `selfhost`, with the engine, the
+supervisor, the static file server and the command line. A drop-in for the TypeScript engine
+(`apps/daemon`, compiled by `apps/engine`): the same API, data folder, supervisor protocol and
+log format. Milestone 1 (the core loop) is done; the ADR lists what follows.
+
+```sh
+go test ./...                              # unit tests; detection is compared with the
+                                           # TypeScript engine when `pnpm build` has run
+go build -o bin/selfhost ./cmd/selfhost    # this OS (bin/ is ignored)
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o bin/selfhost.exe ./cmd/selfhost
+
+# The smoke test the Bun engine passes, run on this build:
+SELFHOST_SMOKE_ENGINE="$PWD/bin/selfhost" pnpm --filter @selfhost/engine run smoke
+```
+
+Set the version with `-ldflags "-X main.version=1.2.0"`.
+
+| Package               | What it is                                                          |
+| --------------------- | ------------------------------------------------------------------- |
+| `cmd/selfhost`        | the entry point: `serve`, `supervisor`, `static-server`, the CLI    |
+| `internal/engine`     | `serve`: configuration, the data-folder lock, listening, shutdown   |
+| `internal/api`        | the API, served as oRPC's OpenAPI handler does; the access gate     |
+| `internal/auth`       | owner setup, sessions, refresh rotation, permissions                |
+| `internal/projects`   | projects and services, the deployment runner, ports and readiness   |
+| `internal/detect`     | folder detection (Node, static sites)                               |
+| `internal/native`     | the native driver: runtimes, install/build steps, the static server |
+| `internal/supervisor` | the supervisor, its protocol v1, and the engine's client for it     |
+| `internal/logs`       | log segments: NDJSON, rotated and zstd-compressed                   |
+| `internal/db`         | SQLite, migrated from a copy of `packages/db/migrations/sqlite`     |
+| `internal/secretbox`  | secrets at rest (AES-256-GCM) and the key file                      |
+| `internal/platform`   | the data folder, pipe names and owner-only pipes per OS             |
+| `internal/contract`   | the JSON shapes of `packages/contracts` this engine serves          |
+
+When a migration is added to `packages/db/migrations/sqlite`, copy it into
+`internal/db/migrations` too: a test fails until both match.
