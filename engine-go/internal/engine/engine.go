@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/backups"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/domains"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/remote"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/tunnels"
 	"io/fs"
 	"log"
@@ -121,6 +122,10 @@ func Serve(version string, self []string) error {
 	say := func(s string) { logger.Println(s) }
 
 	listen, err := ParseListen(platform.Env("SELFHOST_LISTEN"))
+	if err != nil {
+		return err
+	}
+	fixedRemote, err := remote.ParseListen(platform.Env("SELFHOST_REMOTE_LISTEN"))
 	if err != nil {
 		return err
 	}
@@ -284,6 +289,14 @@ func Serve(version string, self []string) error {
 	go func() { served <- httpServer.Serve(listener) }()
 	say(fmt.Sprintf("SelfHost Helper engine %s (Go) listening on %s", version, listener.Addr()))
 	say("Data: " + dataDir + " (secrets key: " + key.Source + ")")
+
+	// Remote access (ADR-0010), after the local listener: the same API over HTTPS, never "local".
+	remoteService := &remote.Service{DB: database, DataDir: dataDir, Fixed: fixedRemote, Handler: server.Handler(api.Network), Log: say}
+	server.Remote = remoteService
+	if err := remoteService.Resume(context.Background()); err != nil {
+		say("Starting remote access failed: " + err.Error())
+	}
+	defer remoteService.Shutdown()
 
 	go func() {
 		if err := runner.Reconcile(authService.WorkspaceID); err != nil {

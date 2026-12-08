@@ -127,13 +127,22 @@ func (s *Server) teamRoutes() []route {
 					return nil, invalid("expiresInHours must be 1–720")
 				}
 			}
+			address := ""
 			if _, ok := r.Input["address"]; ok {
-				if a := contract.Trim(str(r, "address")); a == "" || utf16Len(a) > 300 {
+				if address = contract.Trim(str(r, "address")); address == "" || utf16Len(address) > 300 {
 					return nil, invalid("address must be 1–300 characters")
 				}
 			}
-			// Links carry remote access's address and key (ADR-0010): none until it lands here.
-			return s.Team.CreateInvite(r.Ctx, r.teamCaller(), ids, hours)
+			invite, err := s.Team.CreateInvite(r.Ctx, r.teamCaller(), ids, hours)
+			if err != nil || s.Remote == nil {
+				return invite, err
+			}
+			// With remote access on, the link carries where to connect and the key to pin (ADR-0010).
+			link, err := s.Remote.InviteLink(r.Ctx, invite.Code, address)
+			if link != "" {
+				invite.Link = &link
+			}
+			return invite, err
 		}},
 		{"GET", "/invites", perm(contract.ManageMembers), func(r *Request) (any, error) {
 			return s.Team.ListInvites(r.Ctx, r.teamCaller())
