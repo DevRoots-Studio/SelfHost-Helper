@@ -36,12 +36,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: Windows x64, os: windows-latest, args: --win --x64 }
-          - { name: macOS arm64, os: macos-latest, args: --mac --arm64 }
-          # Native addons are built for the runner: x64 needs an Intel machine.
-          - { name: macOS x64, os: macos-15-intel, args: --mac --x64 }
-          - { name: Linux x64, os: ubuntu-latest, args: --linux --x64 }
+        # Native addons are built for the runner, so macOS x64 needs an Intel machine. GitHub has
+        # few of those and pull requests waited hours for one; macOS arm64 already proves the
+        # packaging, so only tags and manual runs build for Intel.
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"name":"Windows x64","os":"windows-latest","args":"--win --x64"},{"name":"macOS arm64","os":"macos-latest","args":"--mac --arm64"},{"name":"Linux x64","os":"ubuntu-latest","args":"--linux --x64"}]' || '[{"name":"Windows x64","os":"windows-latest","args":"--win --x64"},{"name":"macOS arm64","os":"macos-latest","args":"--mac --arm64"},{"name":"macOS x64","os":"macos-15-intel","args":"--mac --x64"},{"name":"Linux x64","os":"ubuntu-latest","args":"--linux --x64"}]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
