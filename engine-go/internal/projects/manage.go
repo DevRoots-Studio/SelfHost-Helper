@@ -275,8 +275,13 @@ func (s *Service) Delete(ctx context.Context, c Caller, id string) (map[string]s
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]string, 0, len(services))
 	for _, svc := range services {
 		_ = os.RemoveAll(s.Runner.LogDir(svc.ID))
+		ids = append(ids, svc.ID)
+	}
+	if s.Removed != nil {
+		s.Removed(ctx, ids)
 	}
 	s.changed(c, "project.changed", "projectId", id, "removed")
 	return map[string]string{"id": id}, nil

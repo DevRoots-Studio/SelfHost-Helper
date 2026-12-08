@@ -23,6 +23,7 @@ import (
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/events"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/onboarding"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/projects"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/stats"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/team"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/toolchain"
 )
@@ -108,6 +109,7 @@ type Server struct {
 	// Onboarding is the first-run guide; nil leaves its procedures unserved.
 	Onboarding *onboarding.Service
 	Toolchain  *toolchain.Service
+	Stats      *stats.Service
 	Shutdown   func()
 	Log        func(string)
 
@@ -124,6 +126,29 @@ func (s *Server) Handler(t Transport) http.Handler {
 	}
 	if s.Onboarding != nil {
 		all = append(all, s.onboardingRoutes()...)
+	}
+	if s.Stats != nil {
+		all = append(all,
+			route{"GET", "/services/{id}/stats", perm(contract.MetricsView), func(r *Request) (any, error) {
+				id := str(r, "id")
+				if err := s.Projects.Check(r.Ctx, *r.Caller, id); err != nil {
+					return nil, err
+				}
+				return s.Stats.Get(r.Caller.WorkspaceID, id), nil
+			}},
+			route{"GET", "/services/{id}/stats/history", perm(contract.MetricsView), func(r *Request) (any, error) {
+				id, rng := str(r, "id"), str(r, "range")
+				if _, ok := stats.Ranges[rng]; !ok {
+					return nil, invalid("range must be 1h, 24h, 7d or 30d")
+				}
+				if err := s.Projects.Check(r.Ctx, *r.Caller, id); err != nil {
+					return nil, err
+				}
+				if s.Stats.Recorder == nil {
+					return stats.History{Range: rng, Resolution: "minute", Points: []stats.Point{}}, nil
+				}
+				return s.Stats.Recorder.Read(r.Ctx, r.Caller.WorkspaceID, id, rng)
+			}})
 	}
 	if s.Toolchain != nil {
 		// Read-only facts about this computer: members who can view the workspace, or this

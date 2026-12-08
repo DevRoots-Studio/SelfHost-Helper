@@ -1,0 +1,313 @@
+// Package stats is CPU and memory of each app (ADR-0030, ADR-0050): a native app's process tree
+// from the machine's process table. Running apps are sampled every 10 s for their history; an
+// app someone is looking at, every few seconds.
+package stats
+
+import (
+	"context"
+	"math"
+	"runtime"
+	"sync"
+	"time"
+
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/supervisor"
+)
+
+const (
+	keep     = 150              // live samples kept per app
+	idle     = 30 * time.Second // stop watching an app this long after the last time it was asked for
+	recordMs = 10 * time.Second
+)
+
+// Interval is how often a watched app is sampled (reading processes is slower on Windows).
+var Interval = func() time.Duration {
+	if runtime.GOOS == "windows" {
+		return 3 * time.Second
+	}
+	return 2 * time.Second
+}()
+
+// Sample is one reading: CPU in percent of one core (over 100 on several), memory in bytes.
+type Sample struct {
+	T      int64   `json:"t"`
+	CPU    float64 `json:"cpu"`
+	Memory int64   `json:"memory"`
+}
+
+// Host is the computer's size.
+type Host struct {
+	Cores      int   `json:"cores"`
+	Memory     int64 `json:"memory"`
+	FreeMemory int64 `json:"freeMemory"`
+}
+
+// Stats is an app's CPU and memory now and over the last minutes.
+type Stats struct {
+	Running    bool     `json:"running"`
+	Pid        *int     `json:"pid"`
+	StartedAt  *int64   `json:"startedAt"`
+	Restarts   int      `json:"restarts"`
+	Processes  int      `json:"processes"`
+	CPU        *float64 `json:"cpu"`
+	Memory     *int64   `json:"memory"`
+	History    []Sample `json:"history"`
+	IntervalMs int64    `json:"intervalMs"`
+	Host       Host     `json:"host"`
+}
+
+type track struct {
+	workspaceID string
+	lastAsked   time.Time
+	recording   bool
+	history     []Sample
+	previous    map[int]float64 // CPU time of each process in the tree at the previous sample
+	previousAt  int64
+	processes   int
+}
+
+// Running is an app the supervisor runs, to record.
+type Running struct{ ID, WorkspaceID string }
+
+// Service samples apps.
+type Service struct {
+	// States are the supervisor's process states by service id; nil when it isn't running.
+	States func() map[string]supervisor.State
+	// Running lists the apps to record.
+	Running   func() []Running
+	ReadTable func() (ProcessTable, error)
+	Recorder  *Recorder
+	Log       func(string)
+
+	mu       sync.Mutex
+	tracks   map[string]*track
+	listedAt time.Time
+	wake     chan struct{}
+	sampling sync.Mutex
+}
+
+func (s *Service) init() {
+	if s.tracks == nil {
+		s.tracks = map[string]*track{}
+		s.wake = make(chan struct{}, 1)
+	}
+}
+
+func (s *Service) watched() bool {
+	for _, t := range s.tracks {
+		if time.Since(t.lastAsked) <= idle {
+			return true
+		}
+	}
+	return false
+}
+
+// Get is an app's stats; asking makes it watched (sampled every Interval for a while).
+func (s *Service) Get(workspaceID, id string) Stats {
+	s.mu.Lock()
+	s.init()
+	t := s.tracks[id]
+	if t == nil {
+		t = &track{workspaceID: workspaceID, previous: map[int]float64{}}
+		s.tracks[id] = t
+	}
+	before := s.watched()
+	t.lastAsked = time.Now()
+	empty := len(t.history) == 0
+	s.mu.Unlock()
+	if !before {
+		// Someone started watching: sample at the watching rate from now on.
+		select {
+		case s.wake <- struct{}{}:
+		default:
+		}
+	}
+	if empty {
+		s.Sample()
+	}
+	cores, total, free := hostMemory()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := Stats{History: append([]Sample{}, t.history...), IntervalMs: Interval.Milliseconds(),
+		Host: Host{Cores: cores, Memory: total, FreeMemory: free}}
+	var state *supervisor.State
+	if s.States != nil {
+		if all := s.States(); all != nil {
+			if st, ok := all[id]; ok {
+				state = &st
+			}
+		}
+	}
+	if state != nil {
+		out.Restarts = state.Restarts
+		out.Running = state.State == "running" || state.State == "starting"
+	}
+	if out.Running {
+		out.Pid, out.StartedAt, out.Processes = state.Pid, state.StartedAt, t.processes
+		if n := len(t.history); n > 0 {
+			last := t.history[n-1]
+			out.CPU, out.Memory = &last.CPU, &last.Memory
+		}
+	}
+	return out
+}
+
+// refreshRecording updates which apps are recorded, every minute.
+func (s *Service) refreshRecording() {
+	if s.Running == nil || time.Since(s.listedAt) < time.Minute {
+		return
+	}
+	s.listedAt = time.Now()
+	running := s.Running()
+	ids := map[string]bool{}
+	for _, r := range running {
+		ids[r.ID] = true
+		t := s.tracks[r.ID]
+		if t == nil {
+			t = &track{workspaceID: r.WorkspaceID, previous: map[int]float64{}}
+			s.tracks[r.ID] = t
+		}
+		t.recording = true
+	}
+	for id, t := range s.tracks {
+		if !ids[id] {
+			t.recording = false
+		}
+	}
+}
+
+// Sample reads every watched or recorded app once.
+func (s *Service) Sample() {
+	if !s.sampling.TryLock() {
+		return
+	}
+	defer s.sampling.Unlock()
+	s.mu.Lock()
+	s.init()
+	s.refreshRecording()
+	for id, t := range s.tracks {
+		if !t.recording && time.Since(t.lastAsked) > idle {
+			delete(s.tracks, id)
+		}
+	}
+	ids := make([]string, 0, len(s.tracks))
+	for id := range s.tracks {
+		ids = append(ids, id)
+	}
+	s.mu.Unlock()
+	if len(ids) == 0 {
+		return
+	}
+	var states map[string]supervisor.State
+	if s.States != nil {
+		states = s.States()
+	}
+	livePid := func(id string) int {
+		st, ok := states[id]
+		if !ok || st.State == "exited" || st.State == "crashed" || st.Pid == nil {
+			return 0
+		}
+		return *st.Pid
+	}
+	table := ProcessTable{}
+	for _, id := range ids {
+		if livePid(id) != 0 {
+			read := s.ReadTable
+			if read == nil {
+				read = ReadProcessTable
+			}
+			var err error
+			if table, err = read(); err != nil {
+				if s.Log != nil {
+					s.Log("Couldn't read process stats: " + err.Error())
+				}
+				return
+			}
+			break
+		}
+	}
+	at := time.Now().UnixMilli()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range ids {
+		t := s.tracks[id]
+		if t == nil {
+			continue
+		}
+		pid := livePid(id)
+		var tree []int
+		if pid != 0 {
+			tree = Tree(table, pid)
+		}
+		var memory int64
+		var cpuDelta float64
+		current := map[int]float64{}
+		for _, p := range tree {
+			info := table[p]
+			memory += info.Memory
+			current[p] = info.CPUMs
+			// A process new since the last sample counts from zero only after its first sample.
+			if before, ok := t.previous[p]; ok {
+				cpuDelta += math.Max(0, info.CPUMs-before)
+			}
+		}
+		cpu := 0.0
+		if t.previousAt > 0 && at > t.previousAt {
+			cpu = math.Floor(cpuDelta/float64(at-t.previousAt)*1000+0.5) / 10
+		}
+		t.previous, t.previousAt, t.processes = current, at, len(tree)
+		sample := Sample{T: at, CPU: cpu, Memory: memory}
+		t.history = append(t.history, sample)
+		if len(t.history) > keep {
+			t.history = t.history[len(t.history)-keep:]
+		}
+		// Only a running app's samples are history: a stopped one leaves a gap, not zeros.
+		if pid != 0 && t.recording && s.Recorder != nil {
+			s.Recorder.Add(id, t.workspaceID, sample)
+		}
+	}
+}
+
+// Run samples until ctx ends: at the watching rate while someone looks at an app, else at the
+// recording rate. The minutes under way are written when it stops.
+func (s *Service) Run(ctx context.Context) {
+	s.mu.Lock()
+	s.init()
+	wake := s.wake
+	s.mu.Unlock()
+	for {
+		s.mu.Lock()
+		next := recordMs
+		if s.watched() {
+			next = Interval
+		}
+		s.mu.Unlock()
+		timer := time.NewTimer(next)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			if s.Recorder != nil {
+				s.Recorder.Flush()
+			}
+			return
+		case <-wake:
+			timer.Stop()
+		case <-timer.C:
+		}
+		s.Sample()
+		if s.Recorder != nil {
+			s.Recorder.Tick(ctx)
+		}
+	}
+}
+
+// Forget stops tracking removed apps and drops their history.
+func (s *Service) Forget(ctx context.Context, ids []string) {
+	s.mu.Lock()
+	for _, id := range ids {
+		delete(s.tracks, id)
+	}
+	s.mu.Unlock()
+	if s.Recorder != nil {
+		s.Recorder.Forget(ctx, ids)
+	}
+}

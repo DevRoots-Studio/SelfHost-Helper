@@ -103,6 +103,18 @@ try {
 
   const nodeApp = await deploy(app, "hello smoke");
   await deploy(site, "<h1>static site</h1>");
+
+  // The app's CPU and memory, from its process tree (ADR-0030), and the host's tools.
+  const appService = (await owner.projects.get({ id: nodeApp.id })).services[0];
+  const stats = await owner.stats.get({ id: appService.id });
+  if (!stats.running || !stats.pid || !(stats.memory > 0) || stats.host.cores < 1) {
+    throw new Error(`stats: ${JSON.stringify(stats)}`);
+  }
+  const tools = await owner.toolchain.get();
+  if (tools.capabilities.find((c) => c.id === "runtime.node")?.state !== "available") {
+    throw new Error("the toolchain didn't find Node.js");
+  }
+  console.log(`stats: ${Math.round(stats.memory / 1048576)} MiB; toolchain: ok`);
   await until("a deployment's events", () =>
     seen.some((e) => e.type === "deployment.state_changed" && e.state === "running"),
   );

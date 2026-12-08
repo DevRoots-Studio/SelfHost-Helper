@@ -83,6 +83,14 @@ type Service struct {
 	Secrets *secretbox.Box
 	Ports   PortRange
 	Events  *events.Bus
+	// Removed is told which services a deleted project took with it (their stats history goes).
+	Removed func(ctx context.Context, serviceIDs []string)
+}
+
+// Check fails with NOT_FOUND unless the service exists in the caller's workspace.
+func (s *Service) Check(ctx context.Context, c Caller, id string) error {
+	_, err := s.service(ctx, c, id)
+	return err
 }
 
 func toDeployment(d db.DeploymentRow) *contract.Deployment {

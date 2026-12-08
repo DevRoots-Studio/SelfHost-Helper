@@ -28,6 +28,7 @@ import (
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/platform"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/projects"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/secretbox"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/stats"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/supervisor"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/team"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/toolchain"
@@ -180,6 +181,22 @@ func Serve(version string, self []string) error {
 		SettleWait: 3 * time.Second,
 	}
 	service := &projects.Service{DB: database, Runner: runner, Secrets: box, Ports: parsePorts(platform.Env("SELFHOST_APP_PORTS")), Events: bus}
+	// CPU and memory of the apps (ADR-0030), recorded while they run (ADR-0050).
+	statsService := &stats.Service{
+		States:   runner.Driver.Statuses,
+		Recorder: &stats.Recorder{DB: database, Log: say},
+		Log:      say,
+		Running: func() []stats.Running {
+			var out []stats.Running
+			for id, st := range runner.Driver.Statuses() {
+				if st.State == "running" || st.State == "starting" {
+					out = append(out, stats.Running{ID: id, WorkspaceID: authService.WorkspaceID})
+				}
+			}
+			return out
+		},
+	}
+	service.Removed = statsService.Forget
 
 	stop := make(chan struct{})
 	var once sync.Once
@@ -191,6 +208,7 @@ func Serve(version string, self []string) error {
 		Events:    bus,
 		Team:      &team.Service{DB: database, Auth: authService, Events: bus},
 		Toolchain: toolchainService,
+		Stats:     statsService,
 		Onboarding: &onboarding.Service{DB: database, Projects: service, Home: home,
 			Git: gitcli.System(func() []string { return envList(native.BaseEnv()) })},
 		LogsDir:  runner.LogDir,
@@ -225,6 +243,16 @@ func Serve(version string, self []string) error {
 	toolsCtx, stopTools := context.WithCancel(context.Background())
 	defer stopTools()
 	toolchainService.Start(toolsCtx)
+	statsDone := make(chan struct{})
+	go func() {
+		defer close(statsDone)
+		statsService.Run(toolsCtx)
+	}()
+	// The minutes of stats under way are written before the database closes.
+	defer func() {
+		stopTools()
+		<-statsDone
+	}()
 
 	// Log retention (ADR-0028): a first sweep soon after starting, then every 10 minutes.
 	go func() {
