@@ -21,8 +21,10 @@ import (
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/auth"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/contract"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/events"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/onboarding"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/projects"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/team"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/toolchain"
 )
 
 // APIVersion is the contract version this engine serves (packages/contracts api/version.ts).
@@ -103,8 +105,11 @@ type Server struct {
 	Events   *events.Bus
 	LogsDir  func(serviceID string) string
 	Team     *team.Service
-	Shutdown func()
-	Log      func(string)
+	// Onboarding is the first-run guide; nil leaves its procedures unserved.
+	Onboarding *onboarding.Service
+	Toolchain  *toolchain.Service
+	Shutdown   func()
+	Log        func(string)
 
 	limiterOnce sync.Once
 	limiter     *attemptLimiter
@@ -116,6 +121,17 @@ func (s *Server) Handler(t Transport) http.Handler {
 	all := append(s.routes(), s.manageRoutes()...)
 	if s.Team != nil {
 		all = append(all, s.teamRoutes()...)
+	}
+	if s.Onboarding != nil {
+		all = append(all, s.onboardingRoutes()...)
+	}
+	if s.Toolchain != nil {
+		// Read-only facts about this computer: members who can view the workspace, or this
+		// computer's user over the local pipe.
+		access := Access{Kind: "permission", Permissions: contract.ViewWorkspace, AllowLocal: true}
+		all = append(all,
+			route{"GET", "/toolchain", access, func(r *Request) (any, error) { return s.Toolchain.Get(r.Ctx), nil }},
+			route{"POST", "/toolchain/refresh", access, func(r *Request) (any, error) { return s.Toolchain.Refresh(r.Ctx), nil }})
 	}
 	for _, rt := range all {
 		rt := rt

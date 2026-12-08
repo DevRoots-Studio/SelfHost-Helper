@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/contract"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/onboarding"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/team"
 )
 
@@ -201,4 +202,22 @@ func (s *Server) redeemInvite(r *Request) (any, error) {
 		s.Events.Emit("team.changed", session.WorkspaceID, map[string]any{"change": "invites"})
 	}
 	return session, err
+}
+
+func (s *Server) onboardingRoutes() []route {
+	return []route{
+		{"GET", "/onboarding", Access{Kind: "authenticated"}, func(r *Request) (any, error) {
+			return s.Onboarding.Get(r.Ctx, r.Caller.UserID)
+		}},
+		{"POST", "/onboarding/start", perm(contract.ProjectCreate), func(r *Request) (any, error) {
+			example := str(r, "example")
+			if _, ok := onboarding.Examples[example]; !ok {
+				return nil, invalid("example must be one of the guide's examples")
+			}
+			return s.Onboarding.Start(r.Ctx, *r.Caller, example)
+		}},
+		{"POST", "/onboarding/complete", Access{Kind: "authenticated"}, func(r *Request) (any, error) {
+			return s.Onboarding.Complete(r.Ctx, r.Caller.UserID)
+		}},
+	}
 }

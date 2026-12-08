@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -180,8 +182,16 @@ func TestLocalSignInAndServiceUpdate(t *testing.T) {
 	created := do(t, h, "POST", "/projects", `{"name":"Site","path":`+quote(site)+`,"plan":`+string(plan)+`,"deploy":false}`, token)
 	svc := created.body["services"].([]any)[0].(map[string]any)
 	id := svc["id"].(string)
-	updated := do(t, h, "PATCH", "/services/"+id, `{"restartPolicy":"always","autoStart":false,"port":45123}`, token)
-	if updated.body["restartPolicy"] != "always" || updated.body["autoStart"] != false || updated.body["port"] != 45123.0 || updated.body["url"] != "http://127.0.0.1:45123" {
+	// A port this computer has free (Windows reserves whole ranges for Hyper-V and WSL).
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	updated := do(t, h, "PATCH", "/services/"+id, fmt.Sprintf(`{"restartPolicy":"always","autoStart":false,"port":%d}`, port), token)
+	if updated.body["restartPolicy"] != "always" || updated.body["autoStart"] != false || updated.body["port"] != float64(port) ||
+		updated.body["url"] != fmt.Sprintf("http://127.0.0.1:%d", port) {
 		t.Fatal(updated)
 	}
 	if c := do(t, h, "PATCH", "/services/"+id, `{"limits":{"cpus":1,"memoryMb":null}}`, token); c.status != 400 {

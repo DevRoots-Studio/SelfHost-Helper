@@ -22,12 +22,15 @@ import (
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/auth"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/db"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/events"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/gitcli"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/native"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/onboarding"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/platform"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/projects"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/secretbox"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/supervisor"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/team"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/toolchain"
 )
 
 // LockFile holds the pid of the engine serving a data folder.
@@ -161,6 +164,12 @@ func Serve(version string, self []string) error {
 	})
 	defer link.Close()
 	bus := events.NewBus()
+	toolchainService := &toolchain.Service{DataDir: dataDir, Log: say}
+	// The examples of the first-run guide go in the engine computer's home folder.
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = dataDir
+	}
 	runner = &projects.Runner{
 		Events:     bus,
 		DB:         database,
@@ -176,11 +185,14 @@ func Serve(version string, self []string) error {
 	var once sync.Once
 	shutdown := func() { once.Do(func() { close(stop) }) }
 	server := &api.Server{
-		Version:  version,
-		Auth:     authService,
-		Projects: service,
-		Events:   bus,
-		Team:     &team.Service{DB: database, Auth: authService, Events: bus},
+		Version:   version,
+		Auth:      authService,
+		Projects:  service,
+		Events:    bus,
+		Team:      &team.Service{DB: database, Auth: authService, Events: bus},
+		Toolchain: toolchainService,
+		Onboarding: &onboarding.Service{DB: database, Projects: service, Home: home,
+			Git: gitcli.System(func() []string { return envList(native.BaseEnv()) })},
 		LogsDir:  runner.LogDir,
 		Shutdown: shutdown,
 		Log:      say,
@@ -208,6 +220,11 @@ func Serve(version string, self []string) error {
 			say("Reconciling apps failed: " + err.Error())
 		}
 	}()
+
+	// The host's tools, checked in the background (never delays starting).
+	toolsCtx, stopTools := context.WithCancel(context.Background())
+	defer stopTools()
+	toolchainService.Start(toolsCtx)
 
 	// Log retention (ADR-0028): a first sweep soon after starting, then every 10 minutes.
 	go func() {
@@ -263,4 +280,13 @@ func RunSupervisor(version string) error {
 	// Being stopped on purpose takes the apps down gracefully too.
 	srv.Close(true, 10*time.Second)
 	return nil
+}
+
+// envList turns an environment map into KEY=value entries.
+func envList(env map[string]string) []string {
+	out := make([]string, 0, len(env))
+	for k, v := range env {
+		out = append(out, k+"="+v)
+	}
+	return out
 }
