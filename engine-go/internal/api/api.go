@@ -19,7 +19,6 @@ import (
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/auth"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/contract"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/events"
-	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/logs"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/projects"
 )
 
@@ -403,15 +402,10 @@ func (s *Server) createProject(r *Request) (any, error) {
 	if err := in.Plan.Validate(); err != nil {
 		return nil, invalid(err.Error())
 	}
-	if len(in.Env) > 200 {
-		return nil, invalid("too many settings")
-	}
-	seen := map[string]bool{}
-	for _, v := range in.Env {
-		if !contract.ValidEnvKey(v.Key) || seen[v.Key] || (v.Value != nil && len(*v.Value) > 65536) {
-			return nil, invalid("invalid or duplicate setting " + v.Key)
+	if in.Env != nil {
+		if err := checkEnv(in.Env); err != nil {
+			return nil, err
 		}
-		seen[v.Key] = true
 	}
 	return s.Projects.Create(r.Ctx, *r.Caller, in)
 }
@@ -422,18 +416,5 @@ func (s *Server) serviceLogs(r *Request) (any, error) {
 	if limit < 1 || limit > 2000 || len(cursor) > 100 {
 		return nil, invalid("limit must be 1–2000")
 	}
-	id := str(r, "id")
-	if _, err := s.Projects.Deployments(r.Ctx, *r.Caller, id, 1); err != nil {
-		return nil, err
-	}
-	dir := s.LogsDir(id)
-	var page logs.Page
-	if cursor == "" {
-		page = logs.Tail(dir, limit)
-	} else {
-		page = logs.After(dir, cursor, limit)
-	}
-	// Secrets are masked in logs for callers who may not read them (the TypeScript engine's
-	// masker) in a later milestone; owners — the only members this milestone has — may.
-	return page, nil
+	return s.Projects.Logs(r.Ctx, *r.Caller, str(r, "id"), cursor, limit)
 }

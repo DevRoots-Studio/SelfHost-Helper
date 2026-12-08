@@ -1,14 +1,20 @@
 package projects
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
+	"fmt"
 	"os"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/contract"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/db"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/ids"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/logs"
 )
 
 // Optional is a field a patch may set: absent, null, or a value.
@@ -356,4 +362,232 @@ func (s *Service) SetEnv(ctx context.Context, c Caller, serviceID string, vars [
 		return nil, err
 	}
 	return s.toEnv(c, rows)
+}
+
+// ServicePatch is services.update's input.
+type ServicePatch struct {
+	ID            string           `json:"id"`
+	RestartPolicy *string          `json:"restartPolicy"`
+	AutoStart     *bool            `json:"autoStart"`
+	Driver        *string          `json:"driver"`
+	Limits        *contract.Limits `json:"limits"`
+	Plan          *contract.Plan   `json:"plan"`
+	Port          *int             `json:"port"`
+}
+
+// UpdateService changes how a service runs. A new plan or port applies on the next start;
+// changing the plan's commands needs SERVICE_EDIT_COMMANDS as well.
+func (s *Service) UpdateService(ctx context.Context, c Caller, in ServicePatch) (contract.Service, error) {
+	row, err := s.service(ctx, c, in.ID)
+	if err != nil {
+		return contract.Service{}, err
+	}
+	if in.Plan != nil && (row.Plan == nil || commandsOf(in.Plan) != commandsOf(row.Plan)) &&
+		c.Permissions&contract.ServiceEditCommands == 0 {
+		return contract.Service{}, &Error{Code: "FORBIDDEN",
+			Message: "Changing how an app is installed, built or started needs the “Edit commands” permission",
+			Data:    map[string]any{"reason": "SERVICE_EDIT_COMMANDS"}}
+	}
+	plan := row.Plan
+	if in.Plan != nil {
+		plan = in.Plan
+	}
+	port, err := s.portFor(ctx, row, plan, in.Port)
+	if err != nil {
+		return contract.Service{}, err
+	}
+	if in.Driver != nil && *in.Driver != row.Driver {
+		// Docker comes with milestone 3 (ADR-0060).
+		return contract.Service{}, &Error{Code: "BAD_REQUEST", Message: "This engine runs apps natively only, for now."}
+	}
+	if in.Limits != nil && (in.Limits.Cpus != nil || in.Limits.MemoryMb != nil) {
+		// Limits are the container runtime's (ADR-0030): native apps can't have them.
+		return contract.Service{}, &Error{Code: "BAD_REQUEST", Message: "CPU and memory limits need Docker. Run this app in Docker to set them."}
+	}
+	patch := map[string]any{}
+	if in.RestartPolicy != nil {
+		row.RestartPolicy = *in.RestartPolicy
+		patch["restartPolicy"] = *in.RestartPolicy
+	}
+	if in.AutoStart != nil {
+		row.AutoStart = *in.AutoStart
+		patch["autoStart"] = *in.AutoStart
+	}
+	if in.Limits != nil {
+		row.Limits = nil
+		patch["limits"] = nil
+	}
+	if in.Plan != nil {
+		row.Plan = in.Plan
+		row.Kind = kindOf(*in.Plan)
+		patch["plan"] = in.Plan
+		patch["kind"] = row.Kind
+	}
+	if port != row.Port {
+		row.Port = port
+		if port.Valid {
+			patch["port"] = port.Int64
+		} else {
+			patch["port"] = nil
+		}
+	}
+	row.UpdatedAt = nowMs()
+	err = s.DB.Tx(ctx, func(tx *sql.Tx) error {
+		if err := db.UpdateService(ctx, tx, *row); err != nil {
+			return err
+		}
+		return s.audit(ctx, tx, c, "service.updated", row.ID, patch)
+	})
+	if err != nil {
+		return contract.Service{}, err
+	}
+	s.changed(c, "project.changed", "projectId", row.ProjectID, "updated")
+	return s.toService(ctx, *row, s.statuses())
+}
+
+// portFor is the port the service has after an update: the one asked for (checked), a new one
+// when a new plan starts serving and it had none, else the one it has.
+func (s *Service) portFor(ctx context.Context, row *db.ServiceRow, plan *contract.Plan, asked *int) (sql.NullInt64, error) {
+	serves := plan != nil && servesPort(*plan)
+	if asked == nil || (row.Port.Valid && int64(*asked) == row.Port.Int64) {
+		if serves && !row.Port.Valid {
+			taken, err := db.AllocatedPorts(ctx, s.DB)
+			if err != nil {
+				return row.Port, err
+			}
+			p, err := AllocatePort(taken, s.Ports)
+			if err != nil {
+				return row.Port, err
+			}
+			return sql.NullInt64{Int64: int64(p), Valid: true}, nil
+		}
+		return row.Port, nil
+	}
+	if !serves {
+		return row.Port, &Error{Code: "BAD_REQUEST", Message: "This app doesn't listen on a port, so it has none to change."}
+	}
+	taken, err := db.AllocatedPorts(ctx, s.DB)
+	if err != nil {
+		return row.Port, err
+	}
+	if taken[*asked] {
+		return row.Port, &Error{Code: "BAD_REQUEST", Message: fmt.Sprintf("Another app here already uses port %d. Pick a different one.", *asked)}
+	}
+	if !IsPortFree(*asked) {
+		return row.Port, &Error{Code: "BAD_REQUEST", Message: fmt.Sprintf("Something on this computer is already using port %d. Stop it or pick a different one.", *asked)}
+	}
+	return sql.NullInt64{Int64: int64(*asked), Valid: true}, nil
+}
+
+// --- logs -------------------------------------------------------------------------------
+
+// Mask replaces secret values in logs (12-observability).
+const Mask = "••••••"
+
+// masker hides the service's secret values (of 4 characters or more) from log text.
+func (s *Service) masker(ctx context.Context, c Caller, serviceID string) (func(string) string, error) {
+	rows, err := db.ListEnv(ctx, s.DB, c.WorkspaceID, serviceID)
+	if err != nil {
+		return nil, err
+	}
+	var secrets []string
+	for _, r := range rows {
+		if !r.Secret {
+			continue
+		}
+		v, err := s.Secrets.Decrypt(r.Value)
+		if err != nil {
+			return nil, err
+		}
+		if utf16Len(v) >= 4 {
+			secrets = append(secrets, v)
+		}
+	}
+	return func(text string) string {
+		for _, secret := range secrets {
+			text = strings.ReplaceAll(text, secret, Mask)
+		}
+		return text
+	}, nil
+}
+
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		if r >= 0x10000 {
+			n += 2
+		} else {
+			n++
+		}
+	}
+	return n
+}
+
+// Logs is recent log lines, or the ones after cursor, secrets masked.
+func (s *Service) Logs(ctx context.Context, c Caller, serviceID, cursor string, limit int) (logs.Page, error) {
+	if _, err := s.service(ctx, c, serviceID); err != nil {
+		return logs.Page{}, err
+	}
+	dir := s.Runner.LogDir(serviceID)
+	var page logs.Page
+	if cursor == "" {
+		page = logs.Tail(dir, limit)
+	} else {
+		page = logs.After(dir, cursor, limit)
+	}
+	mask, err := s.masker(ctx, c, serviceID)
+	if err != nil {
+		return logs.Page{}, err
+	}
+	for i := range page.Lines {
+		page.Lines[i].Text = mask(page.Lines[i].Text)
+	}
+	return page, nil
+}
+
+var ansi = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]")
+
+// ExportPage is one page of a log download.
+type ExportPage struct {
+	Text   string `json:"text"`
+	Cursor string `json:"cursor"`
+	Done   bool   `json:"done"`
+}
+
+// ExportLogs is one page of a log download (compressed and live segments, in order), secrets
+// masked: as text lines (colors removed) or NDJSON.
+func (s *Service) ExportLogs(ctx context.Context, c Caller, serviceID, format, cursor string, since int64, limit int) (ExportPage, error) {
+	if _, err := s.service(ctx, c, serviceID); err != nil {
+		return ExportPage{}, err
+	}
+	page := logs.AfterSince(s.Runner.LogDir(serviceID), cursor, limit, since)
+	mask, err := s.masker(ctx, c, serviceID)
+	if err != nil {
+		return ExportPage{}, err
+	}
+	var b strings.Builder
+	for _, l := range page.Lines {
+		clean := mask(l.Text)
+		if format == "ndjson" {
+			l.Text = clean
+			raw, _ := marshalLine(l)
+			b.Write(raw)
+		} else {
+			b.WriteString(time.UnixMilli(l.Ts).UTC().Format("2006-01-02T15:04:05.000Z"))
+			b.WriteString(" [" + l.Stream + "] " + ansi.ReplaceAllString(clean, ""))
+		}
+		b.WriteByte('\n')
+	}
+	return ExportPage{Text: b.String(), Cursor: page.Cursor, Done: len(page.Lines) < limit}, nil
+}
+
+// marshalLine encodes a line as JSON.stringify does (no HTML escaping).
+func marshalLine(l logs.Line) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(l); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(buf.Bytes(), "\n"), nil
 }

@@ -194,6 +194,69 @@ func (s *Service) RedeemSetup(ctx context.Context, code, displayName, deviceName
 	return s.session(Principal{workspaceID, userID, deviceID}, refresh, at), nil
 }
 
+// SignInLocally signs the owner back in on the engine's own computer (ADR-0039), for when the
+// app lost its saved token. The owner's device of that id gets a fresh session; a revoked one,
+// or another member's, is refused. Without an id, a new owner device is paired.
+func (s *Service) SignInLocally(ctx context.Context, deviceID, deviceName, platformName string) (contract.Session, bool, error) {
+	at := now()
+	refresh := Token("refresh")
+	var p Principal
+	refused, newDevice := false, false
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		ws, err := db.GetWorkspace(ctx, tx)
+		if err != nil || ws == nil || !ws.OwnerUserID.Valid {
+			return err
+		}
+		ownerID := ws.OwnerUserID.String
+		owner, err := db.GetUser(ctx, tx, ws.ID, ownerID)
+		if err != nil || owner == nil || owner.DisabledAt.Valid {
+			return err
+		}
+		var known *db.Device
+		if deviceID != "" {
+			if known, err = db.GetDevice(ctx, tx, ws.ID, deviceID); err != nil {
+				return err
+			}
+		}
+		if known != nil && (known.RevokedAt.Valid || known.UserID != ownerID) {
+			refused = true
+			return nil
+		}
+		p = Principal{ws.ID, ownerID, ids.UUIDv7()}
+		if known != nil {
+			p.DeviceID = known.ID
+			if err := db.ExpireRefreshTokens(ctx, tx, ws.ID, known.ID, at); err != nil {
+				return err
+			}
+		} else {
+			newDevice = true
+			if err := db.InsertDevice(ctx, tx, p.DeviceID, ws.ID, ownerID, deviceName, platformName, at); err != nil {
+				return err
+			}
+		}
+		if err := db.InsertRefreshToken(ctx, tx, ids.UUIDv7(), ws.ID, p.DeviceID, Hash(refresh), at, at+RefreshTokenTTL.Milliseconds()); err != nil {
+			return err
+		}
+		if err := db.TouchDevice(ctx, tx, ws.ID, p.DeviceID, at); err != nil {
+			return err
+		}
+		return db.AppendAudit(ctx, tx, db.Audit{ID: ids.UUIDv7(), WorkspaceID: ws.ID, ActorUserID: ownerID, ActorDevID: p.DeviceID,
+			Action: "device.signed_in_locally", Target: p.DeviceID,
+			Metadata: map[string]any{"device": deviceName, "newDevice": newDevice}, At: at})
+	})
+	if err != nil {
+		return contract.Session{}, false, err
+	}
+	if refused {
+		return contract.Session{}, false, &Error{"UNAUTHORIZED", "This device was signed out of the engine"}
+	}
+	if p.UserID == "" {
+		return contract.Session{}, false, &Error{"UNAUTHORIZED", "This engine has no owner to sign in as"}
+	}
+	s.log(`The owner signed in again on this computer (device "` + deviceName + `")`)
+	return s.session(p, refresh, at), newDevice, nil
+}
+
 // Refresh exchanges a refresh token for a new session; the refresh token rotates, and one used
 // twice means someone has a copy, so the device is cut off.
 func (s *Service) Refresh(ctx context.Context, refresh string) (contract.Session, error) {

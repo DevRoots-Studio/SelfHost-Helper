@@ -86,9 +86,23 @@ func utf16Len(s string) int {
 
 func (s *Server) manageRoutes() []route {
 	return []route{
+		{"POST", "/auth/local-sign-in", Access{Kind: "local"}, s.signInLocally},
 		{"PATCH", "/projects/{id}", perm(contract.ProjectEdit), s.updateProject},
 		{"DELETE", "/projects/{id}", perm(contract.ProjectDelete), func(r *Request) (any, error) {
 			return s.Projects.Delete(r.Ctx, *r.Caller, str(r, "id"))
+		}},
+		{"GET", "/logs/retention", perm(contract.ManageWorkspace), func(r *Request) (any, error) {
+			return s.Projects.Retention(r.Ctx)
+		}},
+		{"PUT", "/logs/retention", perm(contract.ManageWorkspace), func(r *Request) (any, error) {
+			var in projects.LogRetention
+			if err := r.Bind(&in); err != nil {
+				return nil, err
+			}
+			if !in.Valid() {
+				return nil, invalid("maxAgeDays must be 1–3650 and maxSizeMb 16–1048576")
+			}
+			return s.Projects.SetRetention(r.Ctx, in)
 		}},
 		{"GET", "/categories", perm(contract.ProjectView), func(r *Request) (any, error) {
 			return s.Projects.ListCategories(r.Ctx, *r.Caller)
@@ -139,6 +153,30 @@ func (s *Server) manageRoutes() []route {
 		{"DELETE", "/categories/{id}", perm(contract.ProjectEdit), func(r *Request) (any, error) {
 			return s.Projects.DeleteCategory(r.Ctx, *r.Caller, str(r, "id"))
 		}},
+		{"PATCH", "/services/{id}", perm(contract.ProjectEdit), s.updateService},
+		{"GET", "/services/{id}/logs/export", perm(contract.LogsView), func(r *Request) (any, error) {
+			format := "text"
+			if _, ok := r.Input["format"]; ok {
+				format = str(r, "format")
+			}
+			if format != "text" && format != "ndjson" {
+				return nil, invalid("format must be text or ndjson")
+			}
+			limit := intInput(r, "limit", 5000)
+			since := int64(-1)
+			if _, ok := r.Input["since"]; ok {
+				n := intInput(r, "since", -1)
+				if n < 0 {
+					return nil, invalid("since must be a time in ms")
+				}
+				since = int64(n)
+			}
+			cursor := str(r, "cursor")
+			if limit < 1 || limit > 20_000 || len(cursor) > 100 {
+				return nil, invalid("limit must be 1–20000")
+			}
+			return s.Projects.ExportLogs(r.Ctx, *r.Caller, str(r, "id"), format, cursor, since, limit)
+		}},
 		{"GET", "/services/{id}/env", perm(contract.EnvView), func(r *Request) (any, error) {
 			return s.Projects.Env(r.Ctx, *r.Caller, str(r, "id"))
 		}},
@@ -160,13 +198,13 @@ func (s *Server) manageRoutes() []route {
 	}
 }
 
-// checkEnv validates settings as the contract's EnvInput does: valid, unique keys, at most 500.
+// checkEnv validates settings as the contract's EnvInput does: valid, unique keys, at most 200.
 func checkEnv(vars []contract.EnvInput) error {
 	if vars == nil {
 		return invalid("vars is required")
 	}
-	if len(vars) > 500 {
-		return invalid("at most 500 settings")
+	if len(vars) > 200 {
+		return invalid("at most 200 settings")
 	}
 	seen := map[string]bool{}
 	for _, v := range vars {
@@ -177,7 +215,7 @@ func checkEnv(vars []contract.EnvInput) error {
 			return invalid("setting names must be unique")
 		}
 		seen[v.Key] = true
-		if v.Value != nil && utf16Len(*v.Value) > 32_768 {
+		if v.Value != nil && utf16Len(*v.Value) > 65_536 {
 			return invalid("a setting's value is too long")
 		}
 	}
@@ -305,4 +343,61 @@ func (s *Server) streamEvents(w http.ResponseWriter, req *http.Request, r *Reque
 			}
 		}
 	}
+}
+
+func (s *Server) signInLocally(r *Request) (any, error) {
+	var in struct {
+		DeviceID *string `json:"deviceId"`
+		Device   struct {
+			Name     string `json:"name"`
+			Platform string `json:"platform"`
+		} `json:"device"`
+	}
+	if err := r.Bind(&in); err != nil {
+		return nil, err
+	}
+	device, platform := contract.Trim(in.Device.Name), contract.Trim(in.Device.Platform)
+	if device == "" || utf16Len(device) > 100 || platform == "" || utf16Len(platform) > 40 {
+		return nil, invalid("device is required")
+	}
+	deviceID := ""
+	if in.DeviceID != nil {
+		if *in.DeviceID == "" || len(*in.DeviceID) > 64 {
+			return nil, invalid("deviceId must be an id")
+		}
+		deviceID = *in.DeviceID
+	}
+	session, newDevice, err := s.Auth.SignInLocally(r.Ctx, deviceID, device, platform)
+	if err == nil && newDevice && s.Events != nil {
+		s.Events.Emit("team.changed", session.WorkspaceID, map[string]any{"change": "members"})
+	}
+	return session, err
+}
+
+func (s *Server) updateService(r *Request) (any, error) {
+	var in projects.ServicePatch
+	if err := r.Bind(&in); err != nil {
+		return nil, err
+	}
+	if in.RestartPolicy != nil && *in.RestartPolicy != "never" && *in.RestartPolicy != "on-failure" && *in.RestartPolicy != "always" {
+		return nil, invalid("restartPolicy must be never, on-failure or always")
+	}
+	if in.Driver != nil && *in.Driver != "native" && *in.Driver != "docker" {
+		return nil, invalid("driver must be native or docker")
+	}
+	if l := in.Limits; l != nil {
+		if _, ok := r.Input["limits"]; ok && (l.Cpus != nil && (*l.Cpus < 0.1 || *l.Cpus > 256) ||
+			l.MemoryMb != nil && (*l.MemoryMb < 16 || *l.MemoryMb > 1_048_576)) {
+			return nil, invalid("limits are out of range")
+		}
+	}
+	if in.Plan != nil {
+		if err := in.Plan.Validate(); err != nil {
+			return nil, invalid(err.Error())
+		}
+	}
+	if in.Port != nil && (*in.Port < 1024 || *in.Port > 65535) {
+		return nil, invalid("port must be 1024–65535")
+	}
+	return s.Projects.UpdateService(r.Ctx, *r.Caller, in)
 }

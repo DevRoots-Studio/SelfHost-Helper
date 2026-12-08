@@ -207,6 +207,23 @@ func Serve(version string, self []string) error {
 		}
 	}()
 
+	// Log retention (ADR-0028): a first sweep soon after starting, then every 10 minutes.
+	go func() {
+		timer := time.NewTimer(30 * time.Second)
+		defer timer.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-timer.C:
+				if n := service.SweepLogs(context.Background(), time.Now()); n > 0 {
+					say(fmt.Sprintf("Removed %d old log segment(s)", n))
+				}
+				timer.Reset(10 * time.Minute)
+			}
+		}
+	}()
+
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	select {

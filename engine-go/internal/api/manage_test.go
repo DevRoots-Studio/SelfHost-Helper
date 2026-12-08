@@ -8,9 +8,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/logs"
 )
 
 // owner pairs the owner and returns their access token.
@@ -146,5 +149,90 @@ func TestEventStream(t *testing.T) {
 	}
 	if event != "message" || got["type"] != "category.changed" || got["categoryId"] != c.body["id"] || got["change"] != "created" || got["at"] == nil {
 		t.Fatal(event, got)
+	}
+}
+
+func TestLocalSignInAndServiceUpdate(t *testing.T) {
+	s := newServer(t)
+	local, h := s.Handler(Local), s.Handler(Network)
+	device := `"device":{"name":"pc","platform":"linux"}`
+	if c := do(t, local, "POST", "/auth/local-sign-in", `{`+device+`}`, ""); c.status != 401 || c.body["message"] != "This engine has no owner to sign in as" {
+		t.Fatal(c)
+	}
+	token := owner(t, local)
+	me := do(t, h, "GET", "/auth/me", "", token)
+	// Over the network it's refused; locally the owner's device gets a fresh session.
+	if c := do(t, h, "POST", "/auth/local-sign-in", `{`+device+`}`, ""); c.status != 403 {
+		t.Fatal(c)
+	}
+	again := do(t, local, "POST", "/auth/local-sign-in", `{"deviceId":"`+me.body["deviceId"].(string)+`",`+device+`}`, "")
+	if again.status != 200 || again.body["deviceId"] != me.body["deviceId"] || again.body["userId"] != me.body["userId"] {
+		t.Fatal(again)
+	}
+	fresh := do(t, local, "POST", "/auth/local-sign-in", `{`+device+`}`, "")
+	if fresh.status != 200 || fresh.body["deviceId"] == me.body["deviceId"] {
+		t.Fatal(fresh)
+	}
+
+	site := t.TempDir()
+	_ = os.WriteFile(filepath.Join(site, "index.html"), []byte("hi"), 0o644)
+	plan, _ := json.Marshal(do(t, h, "POST", "/projects/detect", `{"path":`+quote(site)+`}`, token).body["plan"])
+	created := do(t, h, "POST", "/projects", `{"name":"Site","path":`+quote(site)+`,"plan":`+string(plan)+`,"deploy":false}`, token)
+	svc := created.body["services"].([]any)[0].(map[string]any)
+	id := svc["id"].(string)
+	updated := do(t, h, "PATCH", "/services/"+id, `{"restartPolicy":"always","autoStart":false,"port":45123}`, token)
+	if updated.body["restartPolicy"] != "always" || updated.body["autoStart"] != false || updated.body["port"] != 45123.0 || updated.body["url"] != "http://127.0.0.1:45123" {
+		t.Fatal(updated)
+	}
+	if c := do(t, h, "PATCH", "/services/"+id, `{"limits":{"cpus":1,"memoryMb":null}}`, token); c.status != 400 {
+		t.Fatal(c)
+	}
+	if c := do(t, h, "PATCH", "/services/"+id, `{"restartPolicy":"sometimes"}`, token); c.status != 400 {
+		t.Fatal(c)
+	}
+	if c := do(t, h, "PATCH", "/services/"+id, `{"port":80}`, token); c.status != 400 {
+		t.Fatal(c)
+	}
+}
+
+func TestLogsMaskSecretsAndExport(t *testing.T) {
+	s := newServer(t)
+	local, h := s.Handler(Local), s.Handler(Network)
+	token := owner(t, local)
+	site := t.TempDir()
+	_ = os.WriteFile(filepath.Join(site, "index.html"), []byte("hi"), 0o644)
+	plan, _ := json.Marshal(do(t, h, "POST", "/projects/detect", `{"path":`+quote(site)+`}`, token).body["plan"])
+	created := do(t, h, "POST", "/projects", `{"name":"Site","path":`+quote(site)+`,"plan":`+string(plan)+`,"deploy":false,
+		"env":[{"key":"TOKEN","value":"hunter22","secret":true},{"key":"PIN","value":"123","secret":true}]}`, token)
+	id := created.body["services"].([]any)[0].(map[string]any)["id"].(string)
+
+	w := logs.NewWriter(s.LogsDir(id), "d1")
+	w.Line("stdout", "token is hunter22, pin 123")
+	w.Line("stderr", "\x1b[31mred\x1b[0m <ok>")
+	w.Flush()
+
+	page := do(t, h, "GET", "/services/"+id+"/logs", "", token)
+	lines := page.body["lines"].([]any)
+	if len(lines) != 2 || lines[0].(map[string]any)["text"] != "token is ••••••, pin 123" {
+		t.Fatal(page)
+	}
+	text := do(t, h, "GET", "/services/"+id+"/logs/export", "", token)
+	got := text.body["text"].(string)
+	if !strings.Contains(got, "Z [stdout] token is ••••••, pin 123\n") || !strings.HasSuffix(got, "Z [stderr] red <ok>\n") || text.body["done"] != true {
+		t.Fatal(got)
+	}
+	nd := do(t, h, "GET", "/services/"+id+"/logs/export?format=ndjson&limit=1", "", token)
+	first := strings.TrimSpace(nd.body["text"].(string))
+	var line map[string]any
+	if err := json.Unmarshal([]byte(first), &line); err != nil || line["text"] != "token is ••••••, pin 123" || line["deploymentId"] != "d1" || nd.body["done"] != false {
+		t.Fatal(nd)
+	}
+	next := do(t, h, "GET", "/services/"+id+"/logs/export?format=ndjson&cursor="+nd.body["cursor"].(string), "", token)
+	if !strings.Contains(next.body["text"].(string), `<ok>`) || next.body["done"] != true {
+		t.Fatal(next)
+	}
+	future := time.Now().Add(48 * time.Hour).UnixMilli()
+	if c := do(t, h, "GET", "/services/"+id+"/logs/export?since="+strconv.FormatInt(future, 10), "", token); c.body["text"] != "" {
+		t.Fatal(c)
 	}
 }

@@ -310,3 +310,19 @@ func UpdateDeployment(ctx context.Context, q Querier, d *DeploymentRow) error {
 		d.State, d.Error, d.StartedAt, d.FinishedAt, d.WorkspaceID, d.ID)
 	return err
 }
+
+// UpdateService writes a service's editable fields.
+func UpdateService(ctx context.Context, q Querier, s ServiceRow) error {
+	var plan, limits any
+	if s.Plan != nil {
+		raw, _ := json.Marshal(s.Plan)
+		plan = string(raw)
+	}
+	if s.Limits != nil {
+		raw, _ := json.Marshal(s.Limits)
+		limits = string(raw)
+	}
+	_, err := q.ExecContext(ctx, `UPDATE services SET kind = ?, driver = ?, plan = ?, restart_policy = ?, auto_start = ?, limits = ?, port = ?, updated_at = ?
+		WHERE workspace_id = ? AND id = ?`, s.Kind, s.Driver, plan, s.RestartPolicy, s.AutoStart, limits, s.Port, s.UpdatedAt, s.WorkspaceID, s.ID)
+	return err
+}

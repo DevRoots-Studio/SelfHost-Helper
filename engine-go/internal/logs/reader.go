@@ -58,10 +58,26 @@ func Tail(dir string, limit int) Page {
 
 // After returns complete lines written after `cursor` (from Tail or an earlier call), at most
 // `limit`. An unknown or empty cursor starts at the beginning.
-func After(dir, cursor string, limit int) Page {
+func After(dir, cursor string, limit int) Page { return AfterSince(dir, cursor, limit, -1) }
+
+// AfterSince is After, keeping only lines from `since` (ms) on when it's 0 or more. Without a
+// cursor it starts at the first segment of since's day (a segment is named for the day of its
+// first line and ends with that day).
+func AfterSince(dir, cursor string, limit int, since int64) Page {
 	files := ListSegments(dir)
 	index, offset := 0, 0
-	if m := cursorPattern.FindStringSubmatch(cursor); m != nil {
+	m := cursorPattern.FindStringSubmatch(cursor)
+	if m == nil && since >= 0 {
+		day := dayOf(since)
+		index = -1
+		for i, f := range files {
+			if len(f) >= 8 && f[:8] >= day {
+				index = i
+				break
+			}
+		}
+	}
+	if m != nil {
 		index = -1
 		for i, f := range files {
 			if f == m[1] {
@@ -95,7 +111,7 @@ func After(dir, cursor string, limit int) Page {
 				}
 				consumed += len(raw) + 1
 				var l Line
-				if len(raw) > 0 && json.Unmarshal(raw, &l) == nil {
+				if len(raw) > 0 && json.Unmarshal(raw, &l) == nil && (since < 0 || l.Ts >= since) {
 					lines = append(lines, l)
 				}
 			}

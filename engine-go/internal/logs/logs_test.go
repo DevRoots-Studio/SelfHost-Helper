@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestWriteTailAndFollow(t *testing.T) {
@@ -56,5 +57,26 @@ func TestRotatedSegmentsAreReadableByNode(t *testing.T) {
 		filepath.Join(dir, "20260101-0000.ndjson.zst")).Output()
 	if err != nil || !strings.Contains(string(out), `"old"`) {
 		t.Fatalf("%s %v", out, err)
+	}
+}
+
+func TestPruneKeepsTheNewestAndRespectsBothLimits(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	for i, name := range []string{"20260101-0001.ndjson.zst", "20260102-0001.ndjson.zst", "20260103-0001.ndjson", "20260104-0001.ndjson"} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, make([]byte, 1000), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		age := time.Duration(10-i) * 24 * time.Hour
+		_ = os.Chtimes(path, now.Add(-age), now.Add(-age))
+	}
+	// Age: everything older than 8 days goes (the first two), the rest stays.
+	if n := Prune(dir, 8*24*time.Hour, 1<<30, now); n != 2 || len(ListSegments(dir)) != 2 {
+		t.Fatal(n, ListSegments(dir))
+	}
+	// Size: the oldest go until the rest fits, but the newest always stays.
+	if n := Prune(dir, 365*24*time.Hour, 10, now); n != 1 || len(ListSegments(dir)) != 1 || ListSegments(dir)[0] != "20260104-0001.ndjson" {
+		t.Fatal(n, ListSegments(dir))
 	}
 }

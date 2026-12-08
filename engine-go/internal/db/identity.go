@@ -202,3 +202,61 @@ func nullable(s string) any {
 	}
 	return s
 }
+
+// Device is a row of `devices`.
+type Device struct {
+	ID, WorkspaceID, UserID, Name, Platform string
+	CreatedAt                               int64
+	LastSeenAt, RevokedAt                   sql.NullInt64
+}
+
+const deviceCols = `id, workspace_id, user_id, name, platform, created_at, last_seen_at, revoked_at`
+
+func scanDevice(s interface{ Scan(...any) error }) (*Device, error) {
+	var d Device
+	err := s.Scan(&d.ID, &d.WorkspaceID, &d.UserID, &d.Name, &d.Platform, &d.CreatedAt, &d.LastSeenAt, &d.RevokedAt)
+	return &d, err
+}
+
+func GetDevice(ctx context.Context, q Querier, workspaceID, id string) (*Device, error) {
+	d, err := scanDevice(q.QueryRowContext(ctx, `SELECT `+deviceCols+` FROM devices WHERE workspace_id = ? AND id = ?`, workspaceID, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return d, err
+}
+
+// ExpireRefreshTokens ends a device's unused refresh tokens.
+func ExpireRefreshTokens(ctx context.Context, q Querier, workspaceID, deviceID string, at int64) error {
+	_, err := q.ExecContext(ctx, `UPDATE refresh_tokens SET expires_at = ? WHERE workspace_id = ? AND device_id = ? AND rotated_at IS NULL`,
+		at, workspaceID, deviceID)
+	return err
+}
+
+// WorkspaceSettings is the workspace's settings object (JSON), keys this engine doesn't know
+// included, so writing one back keeps them.
+func WorkspaceSettings(ctx context.Context, q Querier) (string, map[string]json.RawMessage, error) {
+	var id string
+	var raw sql.NullString
+	err := q.QueryRowContext(ctx, `SELECT id, settings FROM workspaces LIMIT 1`).Scan(&id, &raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil, nil
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	out := map[string]json.RawMessage{}
+	if raw.Valid && raw.String != "" && raw.String != "null" {
+		_ = json.Unmarshal([]byte(raw.String), &out)
+	}
+	return id, out, nil
+}
+
+func SetWorkspaceSettings(ctx context.Context, q Querier, workspaceID string, settings map[string]json.RawMessage) error {
+	raw, err := json.Marshal(settings)
+	if err != nil {
+		return err
+	}
+	_, err = q.ExecContext(ctx, `UPDATE workspaces SET settings = ? WHERE id = ?`, string(raw), workspaceID)
+	return err
+}
