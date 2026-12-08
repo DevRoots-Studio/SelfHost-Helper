@@ -433,9 +433,10 @@ Things I noticed along the way that aren't in any doc yet.
 
 - **Ruby gems with native code on Windows.** The managed Ruby there is RubyInstaller's archive
   without the DevKit, so a gem that compiles C (Puma, so most Sinatra and Rails apps) can't
-  install. Either bring MSYS2's UCRT64 gcc the first time a gem needs it (`ridk install`, a large
-  download) or say what to install when `bundle install` fails that way. Until then the full
-  walkthrough runs in CI on macOS and Ubuntu only (PR #120).
+  install. The deployment's error now says what to install (MSYS2's UCRT64 toolchain) or to use
+  Docker. Bringing that compiler ourselves the first time a gem needs it (`ridk install`, a large
+  download) would remove the step. Until then the full walkthrough runs in CI on macOS and Ubuntu
+  only (PR #120).
 
 - **A UI end-to-end suite in CI.** The walkthrough scripts already drive Electron reliably. A
   trimmed version (add an app, run it, open settings) on the Ubuntu runner under `xvfb` would
