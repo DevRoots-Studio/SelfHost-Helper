@@ -86,6 +86,11 @@ jobs:
         run: node scripts/check-packaged.mjs
         env:
           SELFHOST_RELEASE_KEY: ${{ secrets.SELFHOST_RELEASE_KEY }}
+      # Both Mac jobs write v1-mac.yml; kept apart here, the release job merges them.
+      - name: Name the Mac update file by architecture
+        if: runner.os == 'macOS'
+        working-directory: apps/client/release
+        run: mv v1-mac.yml "v1-mac-${{ contains(matrix.args, '--x64') && 'x64' || 'arm64' }}.yml"
       - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ runner.os }}-${{ strategy.job-index }}
@@ -126,6 +131,32 @@ jobs:
             --pattern 'latest*.yml' --pattern '*.exe' --pattern '*.exe.blockmap' \
             --pattern '*.AppImage' --pattern '*.deb' --pattern '*.rpm'
           ls out/latest*.yml
+      # One v1-mac.yml listing both Macs' files (electron-updater picks its own architecture).
+      - name: One update file for both Macs
+        working-directory: out
+        shell: python3 {0}
+        run: |
+          import glob, os
+          parts = sorted(glob.glob("v1-mac-*.yml"))  # arm64, then x64
+          if not parts:
+              raise SystemExit("No v1-mac-*.yml from the Mac jobs")
+          texts = [open(p).read() for p in parts]
+          versions = {t.split("\n", 1)[0] for t in texts}
+          if len(versions) != 1:
+              raise SystemExit(f"The Mac update files disagree on the version: {versions}")
+
+          def entries(t):
+              start = t.index("files:\n") + len("files:\n")
+              return t[start : t.index("\npath:") + 1]
+
+          base = texts[0]
+          head = base[: base.index("files:\n") + len("files:\n")]
+          tail = base[base.index("\npath:") + 1 :]
+          with open("v1-mac.yml", "w") as f:
+              f.write(head + "".join(entries(t) for t in texts) + tail)
+          for p in parts:
+              os.remove(p)
+          print(open("v1-mac.yml").read())
       - name: Checksums
         working-directory: out
         run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
