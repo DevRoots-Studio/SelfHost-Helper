@@ -243,6 +243,9 @@ importers:
       '@selfhost/daemon':
         specifier: workspace:*
         version: link:../daemon
+      '@selfhost/driver-native':
+        specifier: workspace:*
+        version: link:../../plugins/drivers/native
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4

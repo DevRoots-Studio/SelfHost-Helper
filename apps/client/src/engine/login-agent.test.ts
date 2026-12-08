@@ -101,19 +101,6 @@ describe("registerLoginAgent", () => {
     expect(result).toMatchObject({ registered: false, reason: expect.stringMatching(/ENOENT/) });
   });
 
-  it("registers nothing for an AppImage, which runs from a temporary mount", async () => {
-    const home = path.join(tmp, "appimage");
-    const result = await registerLoginAgent({
-      platform: "linux",
-      home,
-      engine: engine(home),
-      appImage: "/home/abo/SelfHost-Helper.AppImage",
-      setWindowsLoginItem: never,
-    });
-    expect(result.registered).toBe(false);
-    expect(fs.existsSync(path.join(home, ".config"))).toBe(false);
-  });
-
   it("uses the app itself with --start-engine on Windows", async () => {
     let args: readonly string[] = [];
     const result = await registerLoginAgent({

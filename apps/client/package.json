@@ -27,6 +27,7 @@
     "@selfhost/client-ui": "workspace:*",
     "@selfhost/config": "workspace:*",
     "@selfhost/daemon": "workspace:*",
+    "@selfhost/driver-native": "workspace:*",
     "@types/node": "24.19.4",
     "concurrently": "10.0.7",
     "cross-env": "10.1.0",

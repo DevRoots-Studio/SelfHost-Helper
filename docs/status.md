@@ -298,9 +298,19 @@ not only through the API or CLI.
   detached, so apps keep running after the app quits. On macOS and Linux it starts with only
   stdin, stdout and stderr open, so it never holds on to Electron's files and sockets.
   The installed app also registers it to **start at login** (ADR-0055): a launchd user agent on
-  macOS, a `systemd --user` unit on Linux (not for AppImages), and the Run key on Windows, which
+  macOS, a `systemd --user` unit on Linux, and the Run key on Windows, which
   starts the engine through the app with `--start-engine` and no window. An engine that finds
   another one running exits with code 0, so the agents never restart it in a loop.
+  The installed app runs the engine from **a copy per version outside the app** (ADR-0057):
+  `%LOCALAPPDATA%\SelfHost Helper\engine\<version>` on Windows, and the same under Application
+  Support or `~/.local/share/selfhost-helper` elsewhere. That way an update never stops the engine
+  or the supervisor (Windows' installer stops every program running from the app's folder), and
+  an AppImage's engine doesn't vanish with its mount. The copy is made once per version, before
+  the login agent is pointed at it. The current copy and the one before it are kept; older ones
+  go once nothing runs from them.
+  Before the engine first starts, the app **checks the copy's files** (ADR-0032) against the
+  signed list the installer ships, about 0.2 s. A damaged copy is made again once; if the app's
+  own engine is damaged, it refuses, naming the file and asking to reinstall.
 - **Apps from v0** (ADR-0017): on a computer that had v0, the owner is offered v0's apps instead
   of the first-run guide, and Settings → About offers them again later. The main process reads
   v0's `data.json` (V1 installs over v0, so it's in the same Electron data folder), keeps a copy
@@ -396,7 +406,11 @@ Nothing right now: the next items are below.
       `.desktop` `x-scheme-handler/selfhost`, macOS `CFBundleURLTypes`, Windows registry)
     - a setting for ADR-0014's other modes (only while the app runs, or a system service), and
       removing the login agent on uninstall. The per-user login agent is done (ADR-0055)
-    - integrity checks
+    - integrity checks, the rest: the engine checking itself when it starts (the loader, with
+      V8 bytecode), so the login agents' starts are checked too. The app's check is done: the
+      stage script lists every engine file's SHA-256 in `manifest.json`, release builds sign it
+      with our Ed25519 key (`SELFHOST_RELEASE_KEY`), and the app refuses to start an engine
+      whose files or list don't match
     - unsigned distribution (ADR-0018), including the macOS flow
 13. **Auto-update** of the client and daemon (16). V1 updates on the `v1` channel (`v1*.yml`),
     and each V1 release carries v0's newest release as `latest*.yml`, so v0 installs are never

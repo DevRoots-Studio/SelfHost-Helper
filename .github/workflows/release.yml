@@ -12,6 +12,7 @@ on:
       - .github/workflows/release.yml
       - apps/client/electron-builder.yml
       - apps/client/scripts/stage.mjs
+      - apps/client/src/engine/integrity.ts
       - apps/client/build/**
   workflow_dispatch:
 
@@ -29,6 +30,9 @@ jobs:
   installers:
     name: Installers (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
+    # The release key is a secret of the "production" environment. Only tag builds use it, so
+    # pull request builds never see the key and make unsigned engines.
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'production' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -58,15 +62,29 @@ jobs:
           else v="0.0.0-pr.${{ github.run_number }}"; fi
           echo "value=$v" >> "$GITHUB_OUTPUT"
       - name: Stage
-        run: pnpm --filter @selfhost/client run stage
+        shell: bash
+        run: |
+          # A release's engine must be signed (ADR-0032); pull requests build unsigned ones.
+          if [[ "$GITHUB_REF" == refs/tags/v* && -z "$SELFHOST_RELEASE_KEY" ]]; then
+            echo "::error::Set the SELFHOST_RELEASE_KEY secret (the Ed25519 release key, PKCS#8 PEM) to release."
+            exit 1
+          fi
+          pnpm --filter @selfhost/client run stage
         env:
           SELFHOST_VERSION: ${{ steps.version.outputs.value }}
+          SELFHOST_RELEASE_KEY: ${{ secrets.SELFHOST_RELEASE_KEY }}
       - name: Package
         working-directory: apps/client
         run: pnpm exec electron-builder ${{ matrix.args }} --publish never
         env:
           # Unsigned (ADR-0018): don't look for certificates in the keychain.
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Check the packaged engine
+        working-directory: apps/client
+        # The installed app checks its engine against the file list before starting it (ADR-0032).
+        run: node scripts/check-packaged.mjs
+        env:
+          SELFHOST_RELEASE_KEY: ${{ secrets.SELFHOST_RELEASE_KEY }}
       - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ runner.os }}-${{ strategy.job-index }}
