@@ -36,10 +36,11 @@ func CreateWorkspace(ctx context.Context, q Querier, id, name string, at int64) 
 
 // Role is a row of `roles`; Permissions is the decimal bitfield (ADR-0009).
 type Role struct {
-	ID, WorkspaceID, Name, Color string
-	Position                     int
-	Permissions                  string
-	CreatedAt                    int64
+	ID, WorkspaceID, Name string
+	Color                 sql.NullString
+	Position              int
+	Permissions           string
+	CreatedAt             int64
 }
 
 func InsertRole(ctx context.Context, q Querier, r Role) error {

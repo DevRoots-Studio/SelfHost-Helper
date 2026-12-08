@@ -10,16 +10,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/auth"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/contract"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/events"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/projects"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/team"
 )
 
 // APIVersion is the contract version this engine serves (packages/contracts api/version.ts).
@@ -58,6 +61,8 @@ type Access struct {
 	Kind        string // public | local | authenticated | permission
 	Permissions uint64
 	AllowLocal  bool
+	// Guessable public procedures (codes) turn away network callers that keep getting them wrong.
+	Guessable bool
 }
 
 // Request is what a handler gets.
@@ -97,14 +102,22 @@ type Server struct {
 	Projects *projects.Service
 	Events   *events.Bus
 	LogsDir  func(serviceID string) string
+	Team     *team.Service
 	Shutdown func()
 	Log      func(string)
+
+	limiterOnce sync.Once
+	limiter     *attemptLimiter
 }
 
 // Handler serves the API for one transport.
 func (s *Server) Handler(t Transport) http.Handler {
 	mux := http.NewServeMux()
-	for _, rt := range append(s.routes(), s.manageRoutes()...) {
+	all := append(s.routes(), s.manageRoutes()...)
+	if s.Team != nil {
+		all = append(all, s.teamRoutes()...)
+	}
+	for _, rt := range all {
 		rt := rt
 		mux.HandleFunc(rt.method+" "+rt.pattern, func(w http.ResponseWriter, req *http.Request) {
 			s.serve(w, req, t, rt)
@@ -156,12 +169,30 @@ func (s *Server) serve(w http.ResponseWriter, req *http.Request, t Transport, rt
 		raw, _ := json.Marshal(req.PathValue(name[1]))
 		r.Input[name[1]] = raw
 	}
+	address := ""
+	if rt.access.Kind == "public" && rt.access.Guessable && t == Network {
+		s.limiterOnce.Do(func() { s.limiter = newAttemptLimiter(10, 10*time.Minute) })
+		address = req.RemoteAddr
+		if host, _, err := net.SplitHostPort(address); err == nil {
+			address = host
+		}
+		if wait := s.limiter.retryAfter(address); wait > 0 {
+			writeError(w, &Error{Code: "TOO_MANY_REQUESTS",
+				Message: fmt.Sprintf("Too many wrong codes from this address. Try again in %d min.", (wait+59)/60),
+				Data:    map[string]any{"retryAfterSeconds": wait}})
+			return
+		}
+	}
 	if err := s.authorize(r, req, t, rt.access); err != nil {
 		writeError(w, err)
 		return
 	}
 	out, err := rt.handle(r)
 	if err != nil {
+		// A wrong or malformed code, as opposed to e.g. a database error.
+		if code := codeOf(err); address != "" && (code == "UNAUTHORIZED" || code == "BAD_REQUEST") {
+			s.limiter.fail(address)
+		}
 		writeError(w, err)
 		return
 	}
@@ -221,11 +252,18 @@ type errorBody struct {
 	Data    any    `json:"data,omitempty"`
 }
 
-func writeError(w http.ResponseWriter, err error) {
-	body := errorBody{Code: "INTERNAL_SERVER_ERROR", Message: "Internal server error"}
+// codeOf is the oRPC error code of err.
+func codeOf(err error) string {
+	var body errorBody
+	describe(err, &body)
+	return body.Code
+}
+
+func describe(err error, body *errorBody) bool {
 	var ae *Error
 	var pe *projects.Error
 	var au *auth.Error
+	var te *team.Error
 	switch {
 	case errors.As(err, &ae):
 		body.Code, body.Message, body.Data = ae.Code, ae.Message, ae.Data
@@ -234,8 +272,23 @@ func writeError(w http.ResponseWriter, err error) {
 		if pe.Data != nil {
 			body.Data = pe.Data
 		}
+	case errors.As(err, &te):
+		body.Code, body.Message = te.Code, te.Message
+		if te.Data != nil {
+			body.Data = te.Data
+		}
 	case errors.As(err, &au):
 		body.Code, body.Message = au.Code, au.Message
+	default:
+		return false
+	}
+	return true
+}
+
+func writeError(w http.ResponseWriter, err error) {
+	body := errorBody{Code: "INTERNAL_SERVER_ERROR", Message: "Internal server error"}
+	switch {
+	case describe(err, &body):
 	default:
 		// Unexpected failures keep their message (the engine runs on the user's own computer;
 		// remote callers are members), as the deployment errors do.
@@ -272,7 +325,7 @@ func (s *Server) routes() []route {
 			claimed, code := s.Auth.SetupStatus()
 			return map[string]any{"ownerClaimed": claimed, "setupCode": code}, nil
 		}},
-		{"POST", "/auth/setup/redeem", Access{Kind: "public"}, s.redeemSetup},
+		{"POST", "/auth/setup/redeem", Access{Kind: "public", Guessable: true}, s.redeemSetup},
 		{"POST", "/auth/refresh", Access{Kind: "public"}, func(r *Request) (any, error) {
 			token := str(r, "refreshToken")
 			if token == "" {

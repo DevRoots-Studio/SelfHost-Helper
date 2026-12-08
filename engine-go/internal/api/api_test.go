@@ -17,6 +17,7 @@ import (
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/projects"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/secretbox"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/supervisor"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/team"
 )
 
 type call struct {
@@ -47,7 +48,7 @@ func newServer(t *testing.T) *Server {
 	runner := &projects.Runner{DB: database, Driver: &native.Driver{Supervisor: link, Self: []string{"x"}}, Secrets: box, LogsDir: dir}
 	bus := events.NewBus()
 	runner.Events = bus
-	return &Server{Version: "9.9.9", Auth: a, Events: bus,
+	return &Server{Version: "9.9.9", Auth: a, Events: bus, Team: &team.Service{DB: database, Auth: a, Events: bus},
 		Projects: &projects.Service{DB: database, Runner: runner, Secrets: box, Ports: projects.DefaultPorts, Events: bus},
 		LogsDir:  runner.LogDir, Shutdown: func() {}, Log: func(string) {}}
 }

@@ -153,9 +153,32 @@ try {
         seen.some((e) => e.type === "category.changed" && e.change === change),
       ) && seen.some((e) => e.type === "project.changed" && e.change === "removed"),
   );
+
+  // A teammate joins with an invite, is listed, and is removed again.
+  const viewer = (await owner.roles.list()).find((r) => r.name === "Viewer");
+  const invite = await owner.invites.create({ roleIds: [viewer.id] });
+  const member = await client.invites.redeem({
+    code: invite.code,
+    displayName: "Teammate",
+    device: { name: "smoke-2", platform: process.platform },
+  });
+  const team = await owner.members.list();
+  if (!team.some((m) => m.id === member.userId && m.roleIds.includes(viewer.id))) {
+    throw new Error(`members: ${JSON.stringify(team)}`);
+  }
+  await owner.members.remove({ userId: member.userId });
+  await until("the team events", () =>
+    ["members", "invites"].every((change) =>
+      seen.some((e) => e.type === "team.changed" && e.change === change),
+    ),
+  );
+  if ((await owner.audit.list({ limit: 1 }))[0]?.action !== "member.removed") {
+    throw new Error("the audit log missed the removal");
+  }
+
   watching.abort();
   await reading;
-  console.log(`groups, edits, settings, delete and ${seen.length} live events: ok`);
+  console.log(`groups, edits, settings, delete, team and ${seen.length} live events: ok`);
 
   const status = execFileSync(bin, ["status", "--pipe", enginePipe], { encoding: "utf8" });
   if (!/running/.test(status)) throw new Error(`selfhost status said:\n${status}`);

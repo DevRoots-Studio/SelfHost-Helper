@@ -27,6 +27,7 @@ import (
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/projects"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/secretbox"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/supervisor"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/team"
 )
 
 // LockFile holds the pid of the engine serving a data folder.
@@ -179,6 +180,7 @@ func Serve(version string, self []string) error {
 		Auth:     authService,
 		Projects: service,
 		Events:   bus,
+		Team:     &team.Service{DB: database, Auth: authService, Events: bus},
 		LogsDir:  runner.LogDir,
 		Shutdown: shutdown,
 		Log:      say,

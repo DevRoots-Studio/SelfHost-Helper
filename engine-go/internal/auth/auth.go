@@ -110,7 +110,7 @@ func (s *Service) Init(ctx context.Context) error {
 				return err
 			}
 			for _, r := range contract.DefaultRoles {
-				if err := db.InsertRole(ctx, tx, db.Role{ID: ids.UUIDv7(), WorkspaceID: id, Name: r.Name, Color: r.Color,
+				if err := db.InsertRole(ctx, tx, db.Role{ID: ids.UUIDv7(), WorkspaceID: id, Name: r.Name, Color: sql.NullString{String: r.Color, Valid: true},
 					Position: r.Position, Permissions: strconv.FormatUint(r.Permissions, 10), CreatedAt: at}); err != nil {
 					return err
 				}
@@ -192,6 +192,73 @@ func (s *Service) RedeemSetup(ctx context.Context, code, displayName, deviceName
 	_ = os.Remove(s.codeFile)
 	s.log(`Owner "` + displayName + `" paired device "` + deviceName + `"`)
 	return s.session(Principal{workspaceID, userID, deviceID}, refresh, at), nil
+}
+
+// RedeemInvite joins the workspace with an invite: creates the member with the invite's roles
+// (those still existing) and pairs their device (ADR-0008).
+func (s *Service) RedeemInvite(ctx context.Context, code, displayName, deviceName, platformName string) (contract.Session, error) {
+	at := now()
+	userID, deviceID, refresh := ids.UUIDv7(), ids.UUIDv7(), Token("refresh")
+	workspaceID := ""
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		inviteID, ws, roleIDs, err := db.ClaimInvite(ctx, tx, Hash(code), userID, at)
+		if err != nil || ws == "" {
+			return err
+		}
+		workspaceID = ws
+		roles, err := db.GetRoles(ctx, tx, ws, roleIDs)
+		if err != nil {
+			return err
+		}
+		if err := db.InsertUser(ctx, tx, userID, ws, displayName, at); err != nil {
+			return err
+		}
+		if err := db.InsertDevice(ctx, tx, deviceID, ws, userID, deviceName, platformName, at); err != nil {
+			return err
+		}
+		if err := db.InsertRefreshToken(ctx, tx, ids.UUIDv7(), ws, deviceID, Hash(refresh), at, at+RefreshTokenTTL.Milliseconds()); err != nil {
+			return err
+		}
+		if err := db.AppendAudit(ctx, tx, db.Audit{ID: ids.UUIDv7(), WorkspaceID: ws, ActorUserID: userID, ActorDevID: deviceID,
+			Action: "member.joined", Target: userID, Metadata: map[string]any{"inviteId": inviteID, "device": deviceName}, At: at}); err != nil {
+			return err
+		}
+		kept := make([]string, 0, len(roles))
+		for _, r := range roles {
+			kept = append(kept, r.ID)
+		}
+		return db.SetMemberRoles(ctx, tx, ws, userID, kept)
+	})
+	if err != nil {
+		return contract.Session{}, err
+	}
+	if workspaceID == "" {
+		return contract.Session{}, &Error{"UNAUTHORIZED", "This invite doesn't work anymore: it was already used, revoked, or it expired. Ask for a new link."}
+	}
+	s.log(`"` + displayName + `" joined with an invite on device "` + deviceName + `"`)
+	return s.session(Principal{workspaceID, userID, deviceID}, refresh, at), nil
+}
+
+// RevokeUser ends a removed member's access tokens now.
+func (s *Service) RevokeUser(userID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for h, e := range s.tokens {
+		if e.UserID == userID {
+			delete(s.tokens, h)
+		}
+	}
+}
+
+// RevokeDevice ends a revoked device's access tokens now.
+func (s *Service) RevokeDevice(deviceID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for h, e := range s.tokens {
+		if e.DeviceID == deviceID {
+			delete(s.tokens, h)
+		}
+	}
 }
 
 // SignInLocally signs the owner back in on the engine's own computer (ADR-0039), for when the
