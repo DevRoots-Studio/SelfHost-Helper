@@ -12,7 +12,9 @@ import { createLocalDaemonClient } from "@selfhost/client-sdk/node";
 
 const engine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const exe = process.platform === "win32" ? "selfhost.exe" : "selfhost";
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "selfhost-smoke-"));
+// The long form of the path: Windows' temp folder can come as a short 8.3 name (RUNNER~1), and
+// the processes' paths are long.
+const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "selfhost-smoke-")));
 // Its own copy, so the processes it starts can be told apart by their executable.
 const bin = path.join(tmp, "bin", exe);
 fs.mkdirSync(path.dirname(bin));
@@ -135,11 +137,11 @@ async function stopEverything() {
   }
   await sleep(1500);
   if (process.platform === "win32") {
-    const script = `Get-Process | Where-Object { $_.Path -eq '${bin}' } | Stop-Process -Force`;
+    const script = `Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith('${tmp}', 'OrdinalIgnoreCase') } | Stop-Process -Force`;
     execFileSync("powershell", ["-NoProfile", "-Command", script], { stdio: "ignore" });
   } else {
     try {
-      execFileSync("pkill", ["-f", bin], { stdio: "ignore" });
+      execFileSync("pkill", ["-f", tmp], { stdio: "ignore" });
     } catch {
       // Nothing left.
     }
