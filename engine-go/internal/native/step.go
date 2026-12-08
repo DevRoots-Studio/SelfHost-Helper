@@ -21,7 +21,7 @@ func (e *StepError) Error() string { return e.Message }
 
 // lineWriter hands complete lines to log; the rest waits for more output.
 type lineWriter struct {
-	mu      sync.Mutex
+	mu      *sync.Mutex // shared by a step's stdout and stderr: log is called one line at a time
 	partial string
 	stream  string
 	log     func(line, stream string)
@@ -57,8 +57,9 @@ func RunStep(ctx context.Context, command string, args []string, cwd string, env
 	cmd.Dir = cwd
 	// Nothing may wait for input; CI=1 also quiets progress bars in most tools.
 	cmd.Env = envList(merge(env, map[string]string{"CI": "1", "npm_config_yes": "true", "GIT_TERMINAL_PROMPT": "0"}))
-	stdout := &lineWriter{stream: "stdout", log: log}
-	stderr := &lineWriter{stream: "stderr", log: log}
+	var one sync.Mutex
+	stdout := &lineWriter{mu: &one, stream: "stdout", log: log}
+	stderr := &lineWriter{mu: &one, stream: "stderr", log: log}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	// A grandchild keeping the output open doesn't hold the step once the step itself exited.
 	cmd.WaitDelay = 2 * time.Second
