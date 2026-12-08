@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/backups"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/docker"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/domains"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/remote"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/tunnels"
@@ -201,7 +202,11 @@ func Serve(version string, self []string) error {
 		StartWait:  60 * time.Second,
 		SettleWait: 3 * time.Second,
 	}
-	service := &projects.Service{DB: database, Runner: runner, Secrets: box, Ports: parsePorts(platform.Env("SELFHOST_APP_PORTS")), Events: bus}
+	// Apps in containers (ADR-0012), through the docker command, also outside a reduced PATH.
+	runner.Docker = &docker.Driver{CLI: &docker.CLI{Binary: dockerBinary(), Env: func() []string { return envList(native.BaseEnv()) }}}
+	runner.DockerProblem = func(ctx context.Context) string { return toolchainService.CurrentDriverProblem(ctx, "docker") }
+	defer runner.Shutdown()
+	service := &projects.Service{DatabasesDir: filepath.Join(dataDir, "databases"), DB: database, Runner: runner, Secrets: box, Ports: parsePorts(platform.Env("SELFHOST_APP_PORTS")), Events: bus}
 	// CPU and memory of the apps (ADR-0030), recorded while they run (ADR-0050).
 	statsService := &stats.Service{
 		States:   runner.Driver.Statuses,
@@ -423,4 +428,12 @@ func ripgrep(dataDir string) func() string {
 		}
 		return tools.Find("rg")
 	}
+}
+
+// dockerBinary is docker where it was found ("docker" until it is).
+func dockerBinary() string {
+	if found := tools.Find("docker"); found != "" {
+		return found
+	}
+	return "docker"
 }

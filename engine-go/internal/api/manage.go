@@ -89,7 +89,11 @@ func (s *Server) manageRoutes() []route {
 		{"POST", "/auth/local-sign-in", Access{Kind: "local"}, s.signInLocally},
 		{"PATCH", "/projects/{id}", perm(contract.ProjectEdit), s.updateProject},
 		{"DELETE", "/projects/{id}", perm(contract.ProjectDelete), func(r *Request) (any, error) {
-			return s.Projects.Delete(r.Ctx, *r.Caller, str(r, "id"))
+			deleteData, err := flag(r, "deleteData")
+			if err != nil {
+				return nil, err
+			}
+			return s.Projects.Delete(r.Ctx, *r.Caller, str(r, "id"), deleteData)
 		}},
 		{"GET", "/logs/retention", perm(contract.ManageWorkspace), func(r *Request) (any, error) {
 			return s.Projects.Retention(r.Ctx)
@@ -176,6 +180,27 @@ func (s *Server) manageRoutes() []route {
 				return nil, invalid("limit must be 1–20000")
 			}
 			return s.Projects.ExportLogs(r.Ctx, *r.Caller, str(r, "id"), format, cursor, since, limit)
+		}},
+		{"POST", "/databases", perm(contract.ProjectCreate), func(r *Request) (any, error) {
+			engine, name := str(r, "engine"), contract.Trim(str(r, "name"))
+			known := false
+			for _, e := range projects.DatabaseEngines {
+				known = known || e.ID == engine
+			}
+			if !known {
+				return nil, invalid("engine must be postgres, mysql, mariadb, redis or mongodb")
+			}
+			if name == "" || len([]rune(name)) > 80 {
+				return nil, invalid("name must be 1–80 characters")
+			}
+			return s.Projects.CreateDatabase(r.Ctx, *r.Caller, engine, name)
+		}},
+		{"POST", "/services/{id}/database", perm(contract.EnvEdit), func(r *Request) (any, error) {
+			databaseID := str(r, "databaseId")
+			if databaseID == "" || len(databaseID) > 100 {
+				return nil, invalid("databaseId is required")
+			}
+			return s.Projects.ConnectDatabase(r.Ctx, *r.Caller, str(r, "id"), databaseID)
 		}},
 		{"GET", "/services/{id}/env", perm(contract.EnvView), func(r *Request) (any, error) {
 			return s.Projects.Env(r.Ctx, *r.Caller, str(r, "id"))

@@ -78,11 +78,13 @@ func kindOf(p contract.Plan) string {
 
 // Service is the projects API.
 type Service struct {
-	DB      *db.DB
-	Runner  *Runner
-	Secrets *secretbox.Box
-	Ports   PortRange
-	Events  *events.Bus
+	// DatabasesDir holds databases' (empty) project folders (ADR-0053).
+	DatabasesDir string
+	DB           *db.DB
+	Runner       *Runner
+	Secrets      *secretbox.Box
+	Ports        PortRange
+	Events       *events.Bus
 	// Removed is told which services a deleted project took with it (their stats history goes).
 	Removed func(ctx context.Context, serviceIDs []string)
 }
@@ -249,27 +251,48 @@ func (s *Service) Create(ctx context.Context, c Caller, in CreateInput) (contrac
 			Message: "Changing how an app is installed, built or started needs the “Edit commands” permission",
 			Data:    map[string]any{"reason": "SERVICE_EDIT_COMMANDS"}}
 	}
-	plan := *in.Plan
+	deploy := in.Deploy == nil || *in.Deploy
+	project, err := s.insert(ctx, c, insertInput{Name: in.Name, Folder: folder, Plan: *in.Plan, Env: in.Env,
+		Driver: "native", Deploy: deploy, Audit: map[string]any{"name": in.Name, "path": folder, "custom": custom}})
+	if err != nil {
+		return contract.Project{}, err
+	}
+	return s.Get(ctx, c, project)
+}
+
+type insertInput struct {
+	Name, Folder string
+	Plan         contract.Plan
+	Env          []contract.EnvInput
+	Driver       string
+	Deploy       bool
+	Audit        map[string]any
+}
+
+// insert adds an app's project and service (and settings), then deploys it if asked; the
+// project's id.
+func (s *Service) insert(ctx context.Context, c Caller, in insertInput) (string, error) {
+	plan, folder := in.Plan, in.Folder
 	at := nowMs()
 	var port sql.NullInt64
 	if servesPort(plan) {
 		taken, err := db.AllocatedPorts(ctx, s.DB)
 		if err != nil {
-			return contract.Project{}, err
+			return "", err
 		}
 		p, err := AllocatePort(taken, s.Ports)
 		if err != nil {
-			return contract.Project{}, err
+			return "", err
 		}
 		port = sql.NullInt64{Int64: int64(p), Valid: true}
 	}
 	project := db.ProjectRow{ID: ids.UUIDv7(), WorkspaceID: c.WorkspaceID, Name: in.Name, CreatedAt: at, UpdatedAt: at}
 	service := db.ServiceRow{ID: ids.UUIDv7(), WorkspaceID: c.WorkspaceID, ProjectID: project.ID, Name: "app",
-		Kind: kindOf(plan), Driver: "native", Source: contract.Source{Type: "localPath", Path: folder}, Plan: &plan,
+		Kind: kindOf(plan), Driver: in.Driver, Source: contract.Source{Type: "localPath", Path: folder}, Plan: &plan,
 		RestartPolicy: "on-failure", AutoStart: true, Port: port, CreatedAt: at, UpdatedAt: at}
 	envRows, err := s.envRows(c, service.ID, in.Env)
 	if err != nil {
-		return contract.Project{}, err
+		return "", err
 	}
 	err = s.DB.Tx(ctx, func(tx *sql.Tx) error {
 		base := Slugify(in.Name)
@@ -296,18 +319,18 @@ func (s *Service) Create(ctx context.Context, c Caller, in CreateInput) (contrac
 		}
 		return db.AppendAudit(ctx, tx, db.Audit{ID: ids.UUIDv7(), WorkspaceID: c.WorkspaceID, ActorUserID: c.UserID,
 			ActorDevID: c.DeviceID, Action: "project.created", Target: project.ID,
-			Metadata: map[string]any{"name": in.Name, "path": folder, "custom": custom}, At: nowMs()})
+			Metadata: in.Audit, At: nowMs()})
 	})
 	if err != nil {
-		return contract.Project{}, err
+		return "", err
 	}
 	s.changed(c, "project.changed", "projectId", project.ID, "created")
-	if in.Deploy == nil || *in.Deploy {
+	if in.Deploy {
 		if _, err := s.Runner.Deploy(&service, "manual", c.UserID); err != nil {
-			return contract.Project{}, err
+			return "", err
 		}
 	}
-	return s.Get(ctx, c, project.ID)
+	return project.ID, nil
 }
 
 func (s *Service) envRows(c Caller, serviceID string, vars []contract.EnvInput) ([]db.EnvRow, error) {

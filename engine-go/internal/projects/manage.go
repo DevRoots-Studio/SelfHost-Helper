@@ -251,7 +251,8 @@ func isSpace(r rune) bool {
 }
 
 // Delete stops the project's services and deletes it with their history, settings and logs.
-func (s *Service) Delete(ctx context.Context, c Caller, id string) (map[string]string, error) {
+// What a driver kept (a container, images) goes too; a database's data only when asked.
+func (s *Service) Delete(ctx context.Context, c Caller, id string, deleteData bool) (map[string]string, error) {
 	p, err := db.GetProject(ctx, s.DB, c.WorkspaceID, id)
 	if err != nil {
 		return nil, err
@@ -265,6 +266,11 @@ func (s *Service) Delete(ctx context.Context, c Caller, id string) (map[string]s
 	}
 	for i := range services {
 		_ = s.Runner.Stop(&services[i])
+	}
+	for _, svc := range services {
+		if svc.Driver == "docker" && s.Runner.Docker != nil {
+			s.Runner.Docker.Forget(ctx, svc.ID, deleteData)
+		}
 	}
 	err = s.DB.Tx(ctx, func(tx *sql.Tx) error {
 		if err := db.DeleteProject(ctx, tx, c.WorkspaceID, id); err != nil {
@@ -401,12 +407,25 @@ func (s *Service) UpdateService(ctx context.Context, c Caller, in ServicePatch) 
 	if err != nil {
 		return contract.Service{}, err
 	}
-	if in.Driver != nil && *in.Driver != row.Driver {
-		// Docker comes with milestone 3 (ADR-0060).
-		return contract.Service{}, &Error{Code: "BAD_REQUEST", Message: "This engine runs apps natively only, for now."}
+	driver := row.Driver
+	if in.Driver != nil {
+		driver = *in.Driver
 	}
-	if in.Limits != nil && (in.Limits.Cpus != nil || in.Limits.MemoryMb != nil) {
-		// Limits are the container runtime's (ADR-0030): native apps can't have them.
+	switching := driver != row.Driver
+	if switching {
+		if problem := s.Runner.DriverProblem(ctx, driver); problem != "" {
+			return contract.Service{}, &Error{Code: "BAD_REQUEST", Message: problem}
+		}
+	}
+	limits := row.Limits
+	if in.Limits != nil {
+		limits = in.Limits
+		if in.Limits.Cpus == nil && in.Limits.MemoryMb == nil {
+			limits = nil
+		}
+	}
+	// Limits are the container runtime's (ADR-0030): native apps can't have them.
+	if limits != nil && !s.Runner.SupportsLimits(driver) {
 		return contract.Service{}, &Error{Code: "BAD_REQUEST", Message: "CPU and memory limits need Docker. Run this app in Docker to set them."}
 	}
 	patch := map[string]any{}
@@ -418,9 +437,12 @@ func (s *Service) UpdateService(ctx context.Context, c Caller, in ServicePatch) 
 		row.AutoStart = *in.AutoStart
 		patch["autoStart"] = *in.AutoStart
 	}
+	if switching {
+		patch["driver"] = driver
+	}
 	if in.Limits != nil {
-		row.Limits = nil
-		patch["limits"] = nil
+		row.Limits = limits
+		patch["limits"] = limits
 	}
 	if in.Plan != nil {
 		row.Plan = in.Plan
@@ -435,6 +457,10 @@ func (s *Service) UpdateService(ctx context.Context, c Caller, in ServicePatch) 
 		} else {
 			patch["port"] = nil
 		}
+	}
+	if switching {
+		_ = s.Runner.StopWith(row, row.Driver)
+		row.Driver = driver
 	}
 	row.UpdatedAt = nowMs()
 	err = s.DB.Tx(ctx, func(tx *sql.Tx) error {

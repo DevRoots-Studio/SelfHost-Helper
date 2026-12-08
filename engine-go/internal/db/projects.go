@@ -150,6 +150,24 @@ func InsertService(ctx context.Context, q Querier, s ServiceRow) error {
 }
 
 // AllocatedPorts lists every port a service owns, in every workspace.
+// ServiceDrivers is what each service runs with ("native", "docker"), by service id.
+func ServiceDrivers(ctx context.Context, q Querier) (map[string]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, driver FROM services`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, driver string
+		if err := rows.Scan(&id, &driver); err != nil {
+			return nil, err
+		}
+		out[id] = driver
+	}
+	return out, rows.Err()
+}
+
 func AllocatedPorts(ctx context.Context, q Querier) (map[int]bool, error) {
 	rows, err := q.QueryContext(ctx, `SELECT port FROM services WHERE port IS NOT NULL`)
 	if err != nil {

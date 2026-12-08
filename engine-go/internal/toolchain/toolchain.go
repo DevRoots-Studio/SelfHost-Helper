@@ -432,3 +432,47 @@ func isFile(file string) bool {
 	st, err := os.Stat(file)
 	return err == nil && st.Mode().IsRegular()
 }
+
+// DriverProblem says why apps can't run with a driver on this computer, from the toolchain map
+// ("" when they can).
+func DriverProblem(id string, t Toolchain) string {
+	if id == "native" {
+		return ""
+	}
+	if id == "kubernetes" {
+		return "Running apps on Kubernetes isn't supported yet"
+	}
+	find := func(capability string) *Capability {
+		for i := range t.Capabilities {
+			if t.Capabilities[i].ID == capability {
+				return &t.Capabilities[i]
+			}
+		}
+		return nil
+	}
+	usable := func(capability string) bool {
+		c := find(capability)
+		return c != nil && (c.State == "available" || c.State == "degraded")
+	}
+	if !usable("docker") {
+		return "Docker isn't installed on this computer. Install Docker, or run this app natively."
+	}
+	if c := find("docker.engine"); c != nil && c.State == "error" {
+		if c.Detail != "" {
+			return c.Detail
+		}
+		return "Docker can't be used on this computer right now."
+	}
+	if !usable("docker.engine") {
+		return "Docker isn't running. Start Docker, then deploy again."
+	}
+	return ""
+}
+
+// CurrentDriverProblem checks the map again before saying no: Docker may have been started since.
+func (s *Service) CurrentDriverProblem(ctx context.Context, id string) string {
+	if DriverProblem(id, s.Get(ctx)) == "" {
+		return ""
+	}
+	return DriverProblem(id, s.Refresh(ctx))
+}

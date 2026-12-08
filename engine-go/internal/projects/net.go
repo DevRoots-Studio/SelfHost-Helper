@@ -78,6 +78,33 @@ const (
 // WaitUntilReady waits for an app (starting → running): with a port it must accept
 // connections; without one it must still be alive after a short settle time.
 func WaitUntilReady(ctx context.Context, port int, isAlive func() bool, timeout, settle time.Duration) string {
+	return waitReady(ctx, port, CanConnect, isAlive, timeout, settle)
+}
+
+// Answers reports whether something really serves the port: Docker's port proxy accepts a
+// connection before the app in the container listens, then closes it at once. A connection
+// that stays open (the app waits for the client) or that says something first counts.
+func Answers(port int, wait time.Duration) bool {
+	conn, err := net.DialTimeout("tcp", addr(port), wait)
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	if conn.LocalAddr().String() == conn.RemoteAddr().String() {
+		return false // connected to itself: nothing listens
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	n, err := conn.Read(make([]byte, 1))
+	var ne net.Error
+	return n > 0 || (errors.As(err, &ne) && ne.Timeout())
+}
+
+// WaitUntilAnswering is WaitUntilReady for apps behind Docker's port proxy.
+func WaitUntilAnswering(ctx context.Context, port int, isAlive func() bool, timeout, settle time.Duration) string {
+	return waitReady(ctx, port, Answers, isAlive, timeout, settle)
+}
+
+func waitReady(ctx context.Context, port int, probe func(int, time.Duration) bool, isAlive func() bool, timeout, settle time.Duration) string {
 	wait := timeout
 	if port == 0 {
 		wait = settle
@@ -87,7 +114,7 @@ func WaitUntilReady(ctx context.Context, port int, isAlive func() bool, timeout,
 		if ctx.Err() != nil {
 			return Cancelled
 		}
-		if port != 0 && CanConnect(port, time.Second) {
+		if port != 0 && probe(port, time.Second) {
 			return Ready
 		}
 		if !isAlive() {
