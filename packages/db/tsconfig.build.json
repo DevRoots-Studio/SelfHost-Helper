@@ -1,4 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "exclude": ["src/**/*.test.ts"]
+  // Test helpers (they import vitest) stay out of the build, and so out of the shipped engine.
+  "exclude": ["src/**/*.test.ts", "src/testing/**"]
 }

@@ -6,12 +6,18 @@
 //                   native addons match it) and the daemon deployed with its production modules
 //   stage/ui        the built interface
 //
+//   stage/selfhost/manifest.json  every engine file's SHA-256 (ADR-0032), and manifest.sig, its
+//                  Ed25519 signature when SELFHOST_RELEASE_KEY (the release key, PKCS#8 PEM) is set.
+//                  The key's public half is built into the main process, which checks the engine
+//                  before starting it.
+//
 // Run after `pnpm run build`, on the OS and architecture the installer is for.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import crypto from "node:crypto";
 
 const client = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const root = path.resolve(client, "../..");
@@ -26,6 +32,20 @@ if (major(process.versions.node) !== major(want) && !process.env.SELFHOST_STAGE_
   );
 }
 
+// The release key signs the engine's file list; its public half goes into the app.
+const releaseKey = process.env.SELFHOST_RELEASE_KEY?.trim() || undefined;
+const releasePublicKey = releaseKey
+  ? crypto.createPublicKey(releaseKey).export({ type: "spki", format: "pem" }).toString()
+  : "";
+if (releaseKey && crypto.createPrivateKey(releaseKey).asymmetricKeyType !== "ed25519") {
+  throw new Error("SELFHOST_RELEASE_KEY must be an Ed25519 private key (PKCS#8 PEM)");
+}
+if (!releaseKey)
+  console.warn("SELFHOST_RELEASE_KEY isn't set: the engine's file list is unsigned.");
+const version =
+  process.env.SELFHOST_VERSION ||
+  JSON.parse(fs.readFileSync(path.join(client, "package.json"), "utf8")).version;
+
 fs.rmSync(stage, { recursive: true, force: true });
 fs.mkdirSync(path.join(stage, "app", "preload"), { recursive: true });
 
@@ -38,6 +58,8 @@ await build({
   format: "esm",
   target: "node22",
   external: ["electron"],
+  // Built in, so changing the environment can't swap the key the engine is checked against.
+  define: { "process.env.SELFHOST_RELEASE_PUBLIC_KEY": JSON.stringify(releasePublicKey) },
   // Bundled CommonJS dependencies call require(); give the ES module one.
   banner: {
     js: 'import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);',
@@ -48,7 +70,6 @@ fs.copyFileSync(
   path.join(client, "dist", "preload", "preload.cjs"),
   path.join(stage, "app", "preload", "preload.cjs"),
 );
-const own = JSON.parse(fs.readFileSync(path.join(client, "package.json"), "utf8"));
 fs.writeFileSync(
   path.join(stage, "app", "package.json"),
   JSON.stringify(
@@ -56,7 +77,7 @@ fs.writeFileSync(
       name: "selfhost-helper",
       productName: "SelfHost Helper",
       // Releases pass the tag's version (release.yml); local builds keep package.json's.
-      version: process.env.SELFHOST_VERSION || own.version,
+      version,
       description: "Run and share the apps on your computer.",
       author: "DevRoots Studio",
       homepage: "https://github.com/DevRoots-Studio/SelfHost-Helper",
@@ -82,6 +103,14 @@ fs.copyFileSync(
   path.join(engine, process.platform === "win32" ? "node.exe" : "node"),
 );
 
+// The engine's file list, signed when there's a release key (ADR-0032).
+const { buildManifest, signManifest, MANIFEST_FILE, SIGNATURE_FILE } =
+  await import("../dist/engine/integrity.js");
+const manifest = Buffer.from(`${JSON.stringify(await buildManifest(engine, version), null, 1)}\n`);
+fs.writeFileSync(path.join(engine, MANIFEST_FILE), manifest);
+if (releaseKey)
+  fs.writeFileSync(path.join(engine, SIGNATURE_FILE), signManifest(manifest, releaseKey));
+
 // 3. The interface.
 fs.cpSync(path.join(root, "apps", "client-ui", "dist", "client"), path.join(stage, "ui"), {
   recursive: true,
@@ -100,7 +129,11 @@ function prune(dir) {
     if (unused.test(name)) fs.rmSync(path.join(store, name), { recursive: true, force: true });
   }
   fs.rmSync(path.join(dir, "src"), { recursive: true, force: true });
+  fs.rmSync(path.join(dir, ".turbo"), { recursive: true, force: true }); // build logs
   const junk = /(\.d\.[cm]?ts|\.map|\.md|\.markdown|\.test\.[cm]?js|tsconfig.*\.json)$/i;
+  // electron-builder never copies these (builder-util's copyDir skips them by name), so they
+  // can't be in the engine's file list either: the installed engine would fail its check.
+  const neverPacked = new Set([".gitkeep", ".DS_Store"]);
   const walk = (at) => {
     for (const entry of fs.readdirSync(at, { withFileTypes: true })) {
       const full = path.join(at, entry.name);
@@ -116,7 +149,7 @@ function prune(dir) {
           ["deps", "src"].includes(entry.name) && fs.existsSync(path.join(at, "binding.gyp"));
         if (addonSources) fs.rmSync(full, { recursive: true, force: true });
         else walk(full);
-      } else if (junk.test(entry.name)) {
+      } else if (junk.test(entry.name) || neverPacked.has(entry.name)) {
         fs.rmSync(full, { force: true });
       }
     }

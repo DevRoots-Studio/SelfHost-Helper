@@ -56,6 +56,7 @@ The desktop app reads a few of its own:
 | `SELFHOST_DAEMON_NODE`       | the Node used to start the engine (default `node` on the `PATH`) |
 | `SELFHOST_DAEMON_ENTRY`      | the engine's `main.js` (default: the monorepo build)             |
 | `SELFHOST_REGISTER_PROTOCOL` | `1`: register this dev build as the `selfhost://` handler        |
+| `SELFHOST_NO_LOGIN_AGENT`    | `1`: don't register the engine to start at login (ADR-0055)      |
 
 With a custom `SELFHOST_LOCAL_PIPE`, the app only starts an engine if `SELFHOST_DATA_DIR` is set
 too, so it never puts your real data behind a test pipe.
@@ -296,7 +297,30 @@ not only through the API or CLI.
   engine" button and show why a start failed (the end of the engine's log). The engine runs
   detached, so apps keep running after the app quits. On macOS and Linux it starts with only
   stdin, stdout and stderr open, so it never holds on to Electron's files and sockets.
-  Registering it as a per-user agent that starts at login is part of packaging.
+  The installed app also registers it to **start at login** (ADR-0055): a launchd user agent on
+  macOS, a `systemd --user` unit on Linux, and the Run key on Windows, which
+  starts the engine through the app with `--start-engine` and no window. An engine that finds
+  another one running exits with code 0, so the agents never restart it in a loop.
+  The installed app runs the engine from **a copy per version outside the app** (ADR-0057):
+  `%LOCALAPPDATA%\SelfHost Helper\engine\<version>` on Windows, and the same under Application
+  Support or `~/.local/share/selfhost-helper` elsewhere. That way an update never stops the engine
+  or the supervisor (Windows' installer stops every program running from the app's folder), and
+  an AppImage's engine doesn't vanish with its mount. The copy is made once per version, before
+  the login agent is pointed at it. The current copy and the one before it are kept; older ones
+  go once nothing runs from them.
+  Before the engine first starts, the app **checks the copy's files** (ADR-0032) against the
+  signed list the installer ships, about 0.2 s. A damaged copy is made again once; if the app's
+  own engine is damaged, it refuses, naming the file and asking to reinstall.
+- **Apps from v0** (ADR-0017): on a computer that had v0, the owner is offered v0's apps instead
+  of the first-run guide, and Settings → About offers them again later. The main process reads
+  v0's `data.json` (V1 installs over v0, so it's in the same Electron data folder), keeps a copy
+  (`data.v0-backup.json`) and never changes v0's files. Each app becomes a V1 app with what
+  detection finds in its folder, or v0's own start command when that's different (one nothing
+  recognised runs as a background program, without a port, as in v0). The runtime version v0
+  picked, settings (keys that name secrets stay hidden), group, notes and "start with the
+  computer" come along; a named tunnel is set up with v0's token through the broker, so the token
+  never reaches the page. `v0-import.json` remembers what became what: importing again skips
+  apps already there, also ones added by hand from the same folder.
 - **Live updates:** the broker relays each connection's event stream and reconnects on its own.
   Pages reload what an event touches, with polling as a fallback. Apps, deployments, members,
   roles, invites, devices and tunnels all have events; while the stream is up, idle polls slow to
@@ -367,7 +391,7 @@ Nothing right now: the next items are below.
    retention and download are done.
 7. **Health checks and alerts** (12-observability), and notifications in the app and on external
    channels. Metrics history is done (ADR-0050).
-8. **Backups, the rest:** per-app data snapshots (Docker volumes, app folders) and a v0 importer.
+8. **Backups, the rest:** per-app data snapshots (Docker volumes, app folders).
    Workspace backups and restore are done (ADR-0051).
 9. **LSP** in the code editor (16): language servers run on the engine's computer. Search in
    files is done.
@@ -380,11 +404,19 @@ Nothing right now: the next items are below.
 12. **Packaging** (ADR-0032, 13):
     - client installers with the daemon bundled, declaring the `selfhost://` link type (Linux
       `.desktop` `x-scheme-handler/selfhost`, macOS `CFBundleURLTypes`, Windows registry)
-    - running the daemon as a background agent or service
-    - integrity checks
+    - a setting for ADR-0014's other modes (only while the app runs, or a system service), and
+      removing the login agent on uninstall. The per-user login agent is done (ADR-0055)
+    - integrity checks, the rest: the engine checking itself when it starts (the loader, with
+      V8 bytecode), so the login agents' starts are checked too. The app's check is done: the
+      stage script lists every engine file's SHA-256 in `manifest.json`, release builds sign it
+      with our Ed25519 key (`SELFHOST_RELEASE_KEY`), and the app refuses to start an engine
+      whose files or list don't match
     - unsigned distribution (ADR-0018), including the macOS flow
 13. **Auto-update** of the client and daemon (16).
-14. **v0 → V1 bridge release** (ADR-0017): import v0 projects and settings.
+14. **v0 → V1 bridge release** (ADR-0017): the v0.41 update on `main` that backs v0's data up
+    and offers V1 or staying on v0. V1's importer is done; v0's still-running apps aren't adopted
+    (v0 stops them when it quits for the update, and the importer starts the ones that started
+    with v0).
 15. **Onboarding, the rest:** sample apps with a database, and a guide for people who join a
     workspace (they can't add apps). The first-run guide and the examples repo are done.
 16. **Tray** with live controls for every workspace (16). Start minimized and launch at login.

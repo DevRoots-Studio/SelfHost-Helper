@@ -6,7 +6,7 @@ import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fa
 import { AppModule } from "../app.module.js";
 import { RemoteAccessService } from "../modules/remote-access/remote-access.service.js";
 import type { DaemonConfig } from "./config.js";
-import { acquireDataDirLock, isListening } from "./instance-lock.js";
+import { EngineAlreadyRunningError, acquireDataDirLock, isListening } from "./instance-lock.js";
 import type { ListenAddress } from "./listen-address.js";
 
 export async function createDaemonApp(config: DaemonConfig): Promise<NestFastifyApplication> {
@@ -57,7 +57,7 @@ async function listenLocal(app: NestFastifyApplication, address: ListenAddress):
   if (fs.existsSync(address.path)) {
     // Never take over a socket another daemon is still serving; only clear a crashed one's.
     if (await isListening(address.path)) {
-      throw new Error(`Another daemon is already listening on ${address.path}`);
+      throw new EngineAlreadyRunningError(`Another daemon is already listening on ${address.path}`);
     }
     fs.rmSync(address.path);
   }

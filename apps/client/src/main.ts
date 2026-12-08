@@ -1,8 +1,12 @@
+import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, nativeTheme, shell } from "electron";
-import { createAppBroker } from "./broker/setup.js";
+import { defaultLocalPipePath } from "@selfhost/client-sdk/node";
+import { bundledEngine, bundledEnginePrepare, createAppBroker } from "./broker/setup.js";
+import { EngineLauncher, launchPlan } from "./engine/engine-launcher.js";
+import { START_ENGINE_FLAG, pipeAnswers, registerLoginAgent } from "./engine/login-agent.js";
 import { serveBrokerPorts } from "./ipc/broker-port.js";
 import { serveFolderPicker } from "./ipc/folder-picker.js";
 import { serveUpdates } from "./ipc/updates.js";
@@ -26,8 +30,13 @@ const devUrl = process.env.SELFHOST_UI_DEV_URL;
 // Clicked selfhost://join links (ADR-0008): the page takes them from here.
 const invites = new InviteLinkInbox();
 
+// ADR-0055: at login (Windows), the app only starts the engine and quits, with no window. Before
+// the single-instance lock, so someone opening the app meanwhile still gets their window.
+if (process.argv.includes(START_ENGINE_FLAG)) {
+  app.whenReady().then(startEngineAtLogin, () => app.exit(1));
+}
 // ADR-0029: exactly one client instance; a second launch focuses the first.
-if (!app.requestSingleInstanceLock()) {
+else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   registerAppScheme();
@@ -141,13 +150,72 @@ async function startEngineIfNeeded(
   if (process.env.SELFHOST_NO_ENGINE_START === "1" || !engine.canStart) return;
   const connections = broker.list();
   const remoteOnly = connections.length > 0 && connections.every((c) => c.kind === "remote");
-  if (remoteOnly || (await broker.localRunning())) return;
+  if (remoteOnly) return;
   try {
+    // The copy the login agent starts must exist first (ADR-0057), also while an engine runs.
+    await engine.prepare();
+    // This device runs its own engine: it starts at login from now on (ADR-0014, ADR-0055).
+    void ensureLoginAgent().catch((error: unknown) =>
+      console.error("Couldn't register the engine to start at login:", error),
+    );
+    if (await broker.localRunning()) return;
     await engine.start();
   } catch (error) {
     // The start screen shows the engine as stopped and can try again with the reason.
     console.error(error instanceof Error ? error.message : error);
   }
+}
+
+/**
+ * Register this user's login agent for the bundled engine (installed apps only). Idempotent, so
+ * an update that moved the engine brings it up to date. `SELFHOST_NO_LOGIN_AGENT=1` skips it.
+ */
+async function ensureLoginAgent(): Promise<void> {
+  const bundled = bundledEngine();
+  if (!bundled || process.env.SELFHOST_NO_LOGIN_AGENT === "1") return;
+  const result = await registerLoginAgent({
+    platform: process.platform,
+    home: os.homedir(),
+    engine: {
+      node: bundled.node,
+      entry: bundled.entry,
+      logFile: path.join(app.getPath("logs"), "engine.log"),
+      pathEnv: process.env.PATH ?? "",
+    },
+    setWindowsLoginItem: (args) =>
+      app.setLoginItemSettings({
+        openAtLogin: true,
+        path: process.execPath,
+        args: [...args],
+        name: "SelfHost Helper engine",
+      }),
+  });
+  if (!result.registered) console.log(`The engine won't start at login: ${result.reason}`);
+}
+
+/** `--start-engine` (the Windows login item): start the engine if it isn't running, then quit. */
+async function startEngineAtLogin(): Promise<void> {
+  const endpoint = defaultLocalPipePath();
+  const bundled = bundledEngine();
+  const engine = new EngineLauncher({
+    plan: launchPlan({
+      env: process.env,
+      localEndpoint: endpoint,
+      defaultEndpoint: endpoint,
+      daemonEntry: bundled?.entry,
+      node: bundled?.node,
+      preparedEntry: bundled !== undefined,
+    }),
+    logFile: path.join(app.getPath("logs"), "engine.log"),
+    probe: () => pipeAnswers(endpoint),
+    prepare: bundledEnginePrepare(),
+  });
+  try {
+    await engine.start();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+  }
+  app.exit(0);
 }
 
 app.on("window-all-closed", () => {

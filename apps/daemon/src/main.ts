@@ -1,6 +1,7 @@
 import { Logger } from "@nestjs/common";
 import { createDaemonApp, listen } from "./core/bootstrap.js";
 import { loadDaemonConfig } from "./core/config.js";
+import { EngineAlreadyRunningError } from "./core/instance-lock.js";
 
 async function main(): Promise<void> {
   const config = loadDaemonConfig();
@@ -10,6 +11,11 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
+  if (error instanceof EngineAlreadyRunningError) {
+    // The engine that's wanted is running: nothing failed (ADR-0055).
+    console.log(error.message);
+    process.exit(0);
+  }
   console.error(error);
   process.exit(1);
 });

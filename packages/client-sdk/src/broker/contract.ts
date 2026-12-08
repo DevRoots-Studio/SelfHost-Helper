@@ -44,6 +44,58 @@ export type LocalDaemonStatus = z.infer<typeof LocalDaemonStatusSchema>;
 
 const Id = z.string().min(1).max(64);
 
+/** A v0 app as the importer shows it (ADR-0017). Its tunnel token stays in the broker. */
+export const V0AppSchema = z.object({
+  uuid: z.string(),
+  name: z.string(),
+  path: z.string(),
+  /** The shell command v0 ran. */
+  script: z.string(),
+  autoStart: z.boolean(),
+  env: z.array(z.object({ key: z.string(), value: z.string() })),
+  /** Settings v0 kept as text it couldn't read. */
+  rawEnv: z.string().nullable(),
+  description: z.string().nullable(),
+  /** v0's group id. */
+  categoryId: z.string().nullable(),
+  type: z.string(),
+  nodeVersion: z.string().nullable(),
+  pythonVersion: z.string().nullable(),
+  tunnel: z.object({
+    mode: z.enum(["quick", "token"]),
+    autoStart: z.boolean(),
+    hasToken: z.boolean(),
+    tokenUnreadable: z.boolean(),
+  }),
+  /** The V1 app it already became, if it was imported. */
+  imported: z.object({ connectionId: z.string(), projectId: z.string() }).nullable(),
+});
+export type V0App = z.infer<typeof V0AppSchema>;
+
+export const V0DataSchema = z.discriminatedUnion("state", [
+  /** No v0 data on this computer. */
+  z.object({ state: z.literal("none") }),
+  /** Only v0's oldest format: opening v0 once converts it. */
+  z.object({ state: z.literal("legacy") }),
+  z.object({
+    state: z.literal("found"),
+    groups: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        /** The V1 group it already became, per connection. */
+        imported: z.object({ connectionId: z.string(), categoryId: z.string() }).nullable(),
+      }),
+    ),
+    apps: z.array(V0AppSchema),
+    /** What couldn't be read. */
+    skipped: z.array(z.string()),
+    /** The person said not to offer the import (it stays in Settings). */
+    dismissed: z.boolean(),
+  }),
+]);
+export type V0Data = z.infer<typeof V0DataSchema>;
+
 export const brokerContract = {
   connections: {
     list: oc.output(z.array(ConnectionSchema)),
@@ -98,6 +150,31 @@ export const brokerContract = {
     signIn: oc
       .input(z.object({ label: z.string().trim().min(1).max(60).optional() }))
       .output(ConnectionSchema),
+  },
+  /**
+   * Bringing over what SelfHost Helper v0 had on this computer (ADR-0017). The page does the
+   * import through `call`; the broker reads v0's files and remembers what became what.
+   */
+  v0: {
+    /** v0's apps and groups (backed up beside v0's data the first time). */
+    read: oc.output(V0DataSchema),
+    /** Remember that a v0 app became this V1 app, so importing again skips it. */
+    recordApp: oc
+      .input(z.object({ uuid: z.string().min(1).max(100), connectionId: Id, projectId: Id }))
+      .output(z.object({ ok: z.literal(true) })),
+    /** Remember that a v0 group became this V1 group. */
+    recordGroup: oc
+      .input(z.object({ id: z.string().min(1).max(100), connectionId: Id, categoryId: Id }))
+      .output(z.object({ ok: z.literal(true) })),
+    /**
+     * Set up an imported app's named tunnel with v0's saved token, which never reaches the page.
+     * Starts it now; it starts with the engine when v0 started it with the app.
+     */
+    startTunnel: oc
+      .input(z.object({ uuid: z.string().min(1).max(100), connectionId: Id, serviceId: Id }))
+      .output(z.object({ ok: z.literal(true) })),
+    /** Don't offer the import again (Settings still can). */
+    dismiss: oc.output(z.object({ ok: z.literal(true) })),
   },
   /**
    * Live events of one connection (ADR-0023). The broker keeps the daemon stream open, reconnects
