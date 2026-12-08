@@ -1,21 +1,26 @@
-import { createRequire } from "node:module";
 import { Controller, Inject } from "@nestjs/common";
 import { Implement, implement } from "@orpc/nest";
 import { API_VERSION, contract } from "@selfhost/contracts";
+import { DAEMON_CONFIG, type DaemonConfig } from "../../core/config.js";
 import { ShutdownRequests } from "../../core/shutdown-requests.js";
-
-const require = createRequire(import.meta.url);
-const { version: DAEMON_VERSION } = require("../../../package.json") as { version: string };
+import { engineVersion } from "../../core/version.js";
 
 @Controller()
 export class SystemController {
-  constructor(@Inject(ShutdownRequests) private readonly shutdowns: ShutdownRequests) {}
+  readonly #version: string;
+
+  constructor(
+    @Inject(ShutdownRequests) private readonly shutdowns: ShutdownRequests,
+    @Inject(DAEMON_CONFIG) config: DaemonConfig,
+  ) {
+    this.#version = engineVersion(config);
+  }
 
   @Implement(contract.system.hello)
   hello() {
     return implement(contract.system.hello).handler(() => ({
       product: "selfhost-helper" as const,
-      daemonVersion: DAEMON_VERSION,
+      daemonVersion: this.#version,
       apiVersion: { ...API_VERSION },
       minApiMajor: API_VERSION.major,
       platform: { os: process.platform, arch: process.arch },

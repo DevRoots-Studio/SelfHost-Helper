@@ -79,13 +79,15 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
       provide: SupervisorLink,
       inject: [DAEMON_CONFIG],
       useFactory: (config: DaemonConfig) =>
-        new SupervisorLink(bundledSupervisor(config.supervisorPipe)),
+        new SupervisorLink(bundledSupervisor(config.supervisorPipe, config.selfLaunch)),
     },
     { provide: ServiceRemovals, useValue: new ServiceRemovals() },
     {
       provide: Runtimes,
       inject: [DAEMON_CONFIG],
-      useFactory: (config: DaemonConfig) => new Runtimes(runtimeProviders(config.dataDir)),
+      useFactory: (config: DaemonConfig) =>
+        // The single-file engine isn't a Node that apps could fall back to.
+        new Runtimes(runtimeProviders(config.dataDir, { systemNode: !config.selfLaunch })),
     },
     {
       // Also outside a reduced PATH (10-toolchain); plain "docker" when not found yet.
@@ -121,6 +123,12 @@ class ProjectsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnAppli
           supervisor: () => link.get(),
           runtimes,
           baseEnv: appBaseEnv(),
+          ...(config.selfLaunch && {
+            staticServer: {
+              command: config.selfLaunch.command,
+              args: [...config.selfLaunch.args, "static-server"],
+            },
+          }),
         });
         return new DeploymentRunner({
           store,

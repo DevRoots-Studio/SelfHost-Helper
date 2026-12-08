@@ -7,3 +7,4 @@ export {
 } from "./supervisor/supervisor-client.js";
 export { StepError, runStep } from "./steps/run-step.js";
 export { definedEnv, withPath } from "./env/process-env.js";
+export { runStaticServer } from "./static/static-server.js";

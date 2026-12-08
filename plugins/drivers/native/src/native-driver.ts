@@ -37,8 +37,12 @@ export interface NativeDriverOptions {
   runtimes: RuntimeProvider;
   /** Environment steps and apps start from: the daemon's, minus its own settings. */
   baseEnv: Readonly<Record<string, string>>;
-  /** Node used to run the static file server (defaults to the daemon's own). */
-  nodeExecutable?: string;
+  /**
+   * How to run the static file server; the folder to serve is added as the last argument. By
+   * default the daemon's own Node runs {@link STATIC_SERVER_SCRIPT}; the single-file engine runs
+   * itself with `static-server`.
+   */
+  staticServer?: { command: string; args: readonly string[] };
 }
 
 /** What `prepare` hands to `start`, serialized into the artifact ref. */
@@ -143,10 +147,11 @@ export class NativeDriver implements Driver {
       if (plan.start.cwd) cwd = inside(workdir, plan.start.cwd);
     } else if (plan.staticOutput !== undefined) {
       const root = inside(workdir, plan.staticOutput);
-      launch = {
-        command: this.#opts.nodeExecutable ?? process.execPath,
-        args: [STATIC_SERVER_SCRIPT, root],
+      const server = this.#opts.staticServer ?? {
+        command: process.execPath,
+        args: [STATIC_SERVER_SCRIPT],
       };
+      launch = { command: server.command, args: [...server.args, root] };
     } else {
       throw new Error("The plan has no start command and no static files to serve");
     }

@@ -8,14 +8,22 @@ import { PythonRuntimeProvider } from "./python-runtime.js";
 import { RubyRuntimeProvider } from "./ruby-runtime.js";
 import { RustRuntimeProvider } from "./rust-runtime.js";
 
-/** The engine's language runtimes by plan name (`plan.runtime.name`); mirrors come from env. */
-export function runtimeProviders(dataDir: string): Record<string, RuntimeProvider> {
+/**
+ * The engine's language runtimes by plan name (`plan.runtime.name`); mirrors come from env. With
+ * `systemNode` (the default), Node apps fall back to the engine's own Node when offline.
+ */
+export function runtimeProviders(
+  dataDir: string,
+  opts: { systemNode?: boolean } = {},
+): Record<string, RuntimeProvider> {
   const config = { dataDir };
   return {
     node: new NodeRuntimeProvider({
       dataDir: config.dataDir,
       ...(process.env.SELFHOST_NODE_MIRROR && { mirror: process.env.SELFHOST_NODE_MIRROR }),
-      systemNode: { executable: process.execPath, version: process.versions.node },
+      ...(opts.systemNode !== false && {
+        systemNode: { executable: process.execPath, version: process.versions.node },
+      }),
     }),
     python: new PythonRuntimeProvider({
       dataDir: config.dataDir,

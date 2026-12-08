@@ -11,12 +11,16 @@ import postgres from "postgres";
 import * as pgSchema from "../schema/pg.js";
 import * as sqliteSchema from "../schema/sqlite.js";
 
-const migrationsRoot = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../migrations",
-);
-export const SQLITE_MIGRATIONS = path.join(migrationsRoot, "sqlite");
-export const PG_MIGRATIONS = path.join(migrationsRoot, "pg");
+/** The migrations ship beside the package, or wherever the single-file engine embeds them. */
+let migrationsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../migrations");
+
+/** Read migrations from `root` (with `sqlite/` and `pg/` in it). Call before opening a database. */
+export function useMigrationsFrom(root: string): void {
+  migrationsRoot = root;
+}
+
+export const sqliteMigrations = (): string => path.join(migrationsRoot, "sqlite");
+export const pgMigrations = (): string => path.join(migrationsRoot, "pg");
 
 export type SqliteDb = BetterSQLite3Database<typeof sqliteSchema>;
 /** Any Postgres driver (postgres.js in production, PGlite in tests). */
@@ -35,7 +39,7 @@ export type DatabaseConfig =
  * which schema-parity.test.ts keeps in step). Backups record it (ADR-0051).
  */
 export function schemaVersion(): number {
-  return journalCount(SQLITE_MIGRATIONS);
+  return journalCount(sqliteMigrations());
 }
 
 /** Number of migrations in the shipped journal. */
@@ -65,7 +69,7 @@ async function backupIfMigrationsPending(
     .get() as {
     applied: number;
   };
-  if (applied >= journalCount(SQLITE_MIGRATIONS)) return undefined;
+  if (applied >= journalCount(sqliteMigrations())) return undefined;
   const backupPath = `${file}.pre-migration-${Date.now()}.bak`;
   await sqlite.backup(backupPath);
   return backupPath;
@@ -81,12 +85,12 @@ export async function openDatabase(config: DatabaseConfig): Promise<Connection> 
     sqlite.pragma("foreign_keys = ON");
     if (config.file !== ":memory:") await backupIfMigrationsPending(sqlite, config.file);
     const db = drizzleSqlite(sqlite, { schema: sqliteSchema });
-    migrateSqlite(db, { migrationsFolder: SQLITE_MIGRATIONS });
+    migrateSqlite(db, { migrationsFolder: sqliteMigrations() });
     return { dialect: "sqlite", db, close: async () => void sqlite.close() };
   }
 
   const client = postgres(config.url, { max: 10, onnotice: () => {} });
   const db = drizzlePostgres(client, { schema: pgSchema });
-  await migratePostgres(db, { migrationsFolder: PG_MIGRATIONS });
+  await migratePostgres(db, { migrationsFolder: pgMigrations() });
   return { dialect: "pg", db: db as unknown as PgDb, close: () => client.end() };
 }

@@ -10,7 +10,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import type { TestProject } from "vitest/node";
-import { PG_MIGRATIONS } from "../core/connection.js";
+import { pgMigrations } from "../core/connection.js";
 import * as pgSchema from "../schema/pg.js";
 
 declare module "vitest" {
@@ -24,7 +24,7 @@ export default async function setup(project: TestProject): Promise<() => void> {
   const client = new PGlite();
   let dump: Blob;
   try {
-    await migrate(drizzle(client, { schema: pgSchema }), { migrationsFolder: PG_MIGRATIONS });
+    await migrate(drizzle(client, { schema: pgSchema }), { migrationsFolder: pgMigrations() });
     dump = await client.dumpDataDir("none");
   } finally {
     await client.close();

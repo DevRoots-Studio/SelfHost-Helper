@@ -4,9 +4,7 @@
     "rootDir": "src",
     "outDir": "dist",
     "experimentalDecorators": true,
-    "emitDecoratorMetadata": true,
-    "declaration": false,
-    "declarationMap": false
+    "emitDecoratorMetadata": true
   },
   "include": ["src"]
 }

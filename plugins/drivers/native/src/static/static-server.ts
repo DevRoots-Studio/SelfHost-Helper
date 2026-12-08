@@ -97,15 +97,27 @@ export function createStaticServer(root: string): http.Server {
   });
 }
 
-// Entry point when run as a process.
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) {
-  const root = process.argv[2];
+/** Serve `root` on 127.0.0.1:$PORT, as the app's process. Returns an exit code on bad input. */
+export function runStaticServer(root: string | undefined): number | undefined {
   const port = Number(process.env.PORT);
   if (!root || !Number.isInteger(port) || port <= 0) {
-    console.error("usage: PORT=<port> node static-server.js <root>");
-    process.exit(2);
+    console.error("usage: PORT=<port> static-server <root>");
+    return 2;
   }
   createStaticServer(root).listen(port, "127.0.0.1", () => {
     console.log(`Serving ${path.resolve(root)} on http://127.0.0.1:${port}`);
   });
+  return undefined;
+}
+
+// Entry point when Node runs this file. Bundled into the single-file engine, this module's
+// filename is the executable's, so the name check keeps it from running there.
+const self = path.resolve(import.meta.filename);
+if (
+  /static-server\.[jt]s$/.test(self) &&
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === self
+) {
+  const code = runStaticServer(process.argv[2]);
+  if (code !== undefined) process.exit(code);
 }
