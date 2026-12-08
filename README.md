@@ -1,27 +1,60 @@
-# SelfHost Helper — V1
+# SelfHost Helper
 
-> **Status: in development, not released yet.** This branch (`v1`) is the ground-up rebuild of SelfHost Helper. See [what is done and what is next](docs/status.md).
-> The previous app (v0.x) lives on the [`v0`](../../tree/v0) branch and is still maintained for existing users.
+**Run your apps on your own computer, keep them running, and share them, without becoming a sysadmin first.**
 
-SelfHost Helper lets **non-developers self-host apps written in any language** — on their own PC or on a server — without
-learning terminals, process managers, Docker, or reverse proxies. Point it at a folder or a Git link; it figures out
-what the app is, installs what it needs, runs it, keeps it alive, and helps you put it on the internet.
+Point SelfHost Helper at a folder or a Git link. It works out what the app is, downloads what it needs, runs it, brings it back when it crashes, and helps you put it on the internet. No terminals, process managers, Dockerfiles or reverse proxies to learn.
 
-## What V1 is
+**[Download the latest release](https://github.com/DevRoots-Studio/SelfHost-Helper/releases/latest)** for Windows, macOS or Linux.
 
-- A **daemon** (the engine) that runs on your PC or on a server and hosts many projects.
-- A **client** (an installed desktop app) that connects to one or many daemons — local or remote — and lets you switch between them.
-- Each daemon is a **workspace** owned by a team: one owner, members, custom roles.
+![An app's Overview: live CPU and memory, its setup, and its console](https://raw.githubusercontent.com/DevRoots-Studio/SelfHost-Helper/pr-assets/tab-rules-rest/overview-stop-app.png)
 
-## Where to read next
+## What it does
 
-| You want to…                        | Read                                                                                   |
-| ----------------------------------- | -------------------------------------------------------------------------------------- |
-| See what is done and what is next   | [docs/status.md](docs/status.md)                                                       |
-| Understand the big picture          | [docs/architecture/00-overview.md](docs/architecture/00-overview.md)                   |
-| See _why_ a decision was made       | [docs/adr/](docs/adr/README.md)                                                        |
-| Find where a v0 feature lives in V1 | [docs/architecture/16-v0-feature-parity.md](docs/architecture/16-v0-feature-parity.md) |
-| See what's still undecided          | [docs/architecture/open-questions.md](docs/architecture/open-questions.md)             |
+- **Runs almost anything.** It recognises Node.js, Python, Go, Java, .NET, Ruby, PHP, Rust and static sites, with their common frameworks. Each app gets the runtime it asks for, downloaded for it, so nothing needs installing on your computer first.
+- **Runs the rest too.** For a game server, a bot or your own tool, you say what it needs and how to start it.
+- **Keeps apps running.** It restarts them when they crash, starts them again when the computer does, and keeps running when you close the window.
+- **Puts them online.** Use your own domain with automatic HTTPS, or a Cloudflare tunnel when you can't open ports.
+- **Keeps them up to date.** Deploy on every push (GitHub, GitLab, Gitea, Forgejo, Bitbucket) or on a schedule.
+- **Adds databases in one click.** PostgreSQL, MySQL, MariaDB, Redis or MongoDB, connected to your app for you.
+- **Puts your whole app in one window.** Live CPU and memory with history, the console, a code editor with search, Git, and every deployment with its errors in plain words.
+- **Works with your team.** Invite people with a link, give them a role, and see what changed in the activity log. Reach a workspace on another computer directly, with no relay in between.
+- **Backs it all up.** Save every app's settings and secrets in one passphrase-sealed file, and restore it anywhere.
+
+| First run                                                                                                                                                      | Anything it doesn't recognise                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![The first-run guide: pick an example app to host](https://raw.githubusercontent.com/DevRoots-Studio/SelfHost-Helper/pr-assets/onboarding/02b-guide-pick.png) | ![Setting up an app by hand: what it needs, and its commands](https://raw.githubusercontent.com/DevRoots-Studio/SelfHost-Helper/pr-assets/hand-written-apps/06k-custom-form.png) |
+
+## Install
+
+| System                         | Download                                                   |
+| ------------------------------ | ---------------------------------------------------------- |
+| Windows 10/11 (x64)            | `SelfHost-Helper-<version>-win-x64.exe`                    |
+| macOS (Apple Silicon or Intel) | `SelfHost-Helper-<version>-mac-arm64.dmg` / `-mac-x64.dmg` |
+| Linux (x64)                    | `.AppImage`, `.deb` or `.rpm`                              |
+
+All of them are on the [latest release](https://github.com/DevRoots-Studio/SelfHost-Helper/releases/latest), with a `SHA256SUMS.txt`.
+
+The installers aren't code-signed yet, so the first launch shows a warning:
+
+- **Windows:** "Windows protected your PC" → **More info** → **Run anyway**.
+- **macOS:** open **System Settings → Privacy & Security** and click **Open Anyway**.
+
+Windows and AppImage installs update themselves. The others tell you when a new version is out.
+
+**Coming from v0?** Update v0 to 0.41 and it offers the new version. It backs up your data first, and you can also choose to stay on v0. After the upgrade, your v0 apps come along. v0 itself lives on the [`v0`](../../tree/v0) branch.
+
+## How it's built
+
+- **The engine** runs on your computer (or a server) and hosts your apps. It keeps running when the app is closed.
+- **The desktop app** connects to one engine or many, local or remote, and switches between them.
+- **Each engine is a workspace**, owned by one person and shared with a team through roles.
+
+| You want to…                      | Read                                                                                   |
+| --------------------------------- | -------------------------------------------------------------------------------------- |
+| See what's done and what's next   | [docs/status.md](docs/status.md)                                                       |
+| Understand the big picture        | [docs/architecture/00-overview.md](docs/architecture/00-overview.md)                   |
+| See _why_ a decision was made     | [docs/adr/](docs/adr/README.md)                                                        |
+| Find where a v0 feature lives now | [docs/architecture/16-v0-feature-parity.md](docs/architecture/16-v0-feature-parity.md) |
 
 ## Development
 
@@ -63,9 +96,8 @@ Set `SELFHOST_LISTEN=tcp:7420` to expose the daemon on `127.0.0.1:7420` for debu
 | `packages/client-sdk`          | Typed daemon client (+ `/node` pipe transport)                  |
 | `packages/config`              | Shared tsconfig and ESLint config (incl. dependency boundaries) |
 
-Commits follow [Conventional Commits](https://www.conventionalcommits.org/); user-facing changes need a changeset
-(`pnpm changeset`).
+How we work (branches, PRs, CI, releases) is in [docs/status.md](docs/status.md#how-we-work).
 
 ## License
 
-[PolyForm Shield 1.0.0](LICENSE.md) — free to use and modify, including commercially, but not to build a competing product (ADR-0031). SelfHost Helper V1 is source-available. The `v0` branch remains ISC.
+[PolyForm Shield 1.0.0](LICENSE.md) — free to use and modify, including commercially, but not to build a competing product (ADR-0031). SelfHost Helper is source-available. The `v0` branch remains ISC.
