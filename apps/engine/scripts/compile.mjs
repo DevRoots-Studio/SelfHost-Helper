@@ -12,12 +12,8 @@ import { fileURLToPath } from "node:url";
 const engine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const root = path.resolve(engine, "../..");
 const version = process.env.SELFHOST_VERSION || "0.0.0-dev";
-const bun = path.join(
-  engine,
-  "node_modules",
-  ".bin",
-  process.platform === "win32" ? "bun.exe" : "bun",
-);
+// The bun package's own binary: named bun.exe on every OS (pnpm's .bin has only a shim on Windows).
+const bun = path.join(engine, "node_modules", "bun", "bin", "bun.exe");
 const out = path.join(engine, "bin", process.platform === "win32" ? "selfhost.exe" : "selfhost");
 
 // NestJS loads these only for features the engine doesn't use (microservices, websockets,
