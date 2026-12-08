@@ -433,14 +433,18 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
       whose files or list don't match
     - unsigned distribution (ADR-0018), including the macOS flow
 13. **Auto-update:** done. The installed app checks 10 s after start and every 6 hours
-    (electron-updater, on the `v1` channel of ADR-0056). Windows and AppImage installs download
-    in the background and install on quit. macOS (unsigned, so Squirrel.Mac can't install) and
-    deb/rpm installs say a new version is out and open its release page. The engine from before
-    an update is swapped for the app's own, with apps kept running (ADR-0058).
-14. **v0 → V1 bridge release** (ADR-0017): the v0.41 update on `main` that backs v0's data up
-    and offers V1 or staying on v0. V1's importer is done; v0's still-running apps aren't adopted
-    (v0 stops them when it quits for the update, and the importer starts the ones that started
-    with v0).
+    (electron-updater). V1 updates on the `v1` channel (`v1*.yml`), and each V1 release carries
+    v0's newest release as `latest*.yml`, so v0 installs are never offered V1 by surprise
+    (ADR-0056). Windows and AppImage installs download in the background and install on quit.
+    macOS (unsigned, so Squirrel.Mac can't install) and deb/rpm installs say a new version is out
+    and open its release page. The engine from before an update is swapped for the app's own,
+    with apps kept running (ADR-0058).
+14. **v0 → V1 bridge release** (ADR-0017): the v0.41 update on `main` (merged, #131) reads
+    `v1.yml` from the Latest release and offers Upgrade (backs v0's data up and switches its
+    updater to the `v1` channel) or Stay on v0. Left: release v0.41.0 before the first V1
+    release (In flight, above). V1's importer is done; v0's still-running apps aren't adopted (v0
+    stops them when it quits for the update, and the importer starts the ones that started with
+    v0).
 15. **Onboarding, the rest:** sample apps with a database, and a guide for people who join a
     workspace (they can't add apps). The first-run guide and the examples repo are done.
 16. **Tray** with live controls for every workspace (16). Start minimized and launch at login.
