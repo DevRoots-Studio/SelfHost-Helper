@@ -1,9 +1,15 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { createLocalDaemonClient, defaultLocalPipePath } from "@selfhost/client-sdk/node";
+import {
+  createLocalDaemonClient,
+  defaultLocalPipePath,
+  downloadEngine,
+  fetchLatestEngine,
+  isNewer,
+} from "@selfhost/client-sdk/node";
 import { loadDaemonConfig } from "@selfhost/daemon/run";
 import { SupervisorClient } from "@selfhost/driver-native";
 import { installLayout, type InstallLayout } from "./layout.js";
@@ -209,4 +215,80 @@ function removeExecutable(layout: InstallLayout): void {
   }
   fs.rmSync(layout.exe, { force: true });
   fs.rmSync(`${layout.exe}.old`, { force: true });
+}
+
+/**
+ * Update the installed engine to the newest release: its list of files must carry the release
+ * key's signature, and the download must match the list. The new executable is checked
+ * (`--version`) before it replaces the old one; the engine restarts on it, and the apps keep
+ * running under the supervisor meanwhile. Resolves with whether there was a newer version.
+ */
+export async function update(
+  version: string,
+  releaseKey: string | undefined,
+  opts: { check?: boolean } = {},
+): Promise<boolean> {
+  if (!releaseKey) {
+    throw new Error("This build can't update itself: it wasn't built with the release key.");
+  }
+  const layout = thisLayout();
+  if (!fs.existsSync(layout.exe)) {
+    throw new Error('The engine isn\'t installed. Run "selfhost install" first.');
+  }
+  const current = installedVersion(layout.exe) ?? version;
+  // A mirror (or a test's server) can stand in for GitHub; what it serves must still be signed.
+  const releases = process.env.SELFHOST_RELEASES_URL?.replace(/\/+$/, "");
+  const latest = await fetchLatestEngine(
+    releaseKey,
+    ...(releases ? [`${releases}/latest/download`] : []),
+  );
+  if (!isNewer(latest.version, current)) {
+    console.log(`The engine is up to date (${current}).`);
+    return false;
+  }
+  if (opts.check) {
+    console.log(`Version ${latest.version} is available (this is ${current}).`);
+    return true;
+  }
+  console.log(`Downloading ${latest.version}…`);
+  // On Windows, programs are found by their extension.
+  const next = layout.exe.replace(/(\.exe)?$/, process.platform === "win32" ? ".new.exe" : ".new");
+  await downloadEngine(
+    latest,
+    next,
+    releases ? { base: `${releases}/download/v${latest.version}` } : {},
+  );
+  if (installedVersion(next) !== latest.version) {
+    fs.rmSync(next, { force: true });
+    throw new Error(`The downloaded engine doesn't run here, so ${current} stays.`);
+  }
+  const wasRunning = await stopEngine();
+  const old = `${layout.exe}.old`;
+  try {
+    fs.rmSync(old, { force: true });
+  } catch {
+    // Still running from an earlier update; renaming over it below would fail too.
+  }
+  fs.renameSync(layout.exe, fs.existsSync(old) ? `${old}-${Date.now()}` : old);
+  fs.renameSync(next, layout.exe);
+  console.log(`Updated to ${latest.version}.`);
+  if (wasRunning) {
+    await startEngine({ exe: layout.exe, logFile: layout.logFile });
+    console.log("The engine is running again.");
+  }
+  try {
+    fs.rmSync(old, { force: true });
+  } catch {
+    // The supervisor from before still runs from it (Windows); the next update removes it.
+  }
+  return true;
+}
+
+/** What `exe --version` says, or undefined if it doesn't run. */
+function installedVersion(exe: string): string | undefined {
+  try {
+    return execFileSync(exe, ["--version"], { encoding: "utf8", timeout: 30_000 }).trim();
+  } catch {
+    return undefined;
+  }
 }
