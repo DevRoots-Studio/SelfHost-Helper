@@ -1,5 +1,6 @@
 import "reflect-metadata";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
@@ -51,7 +52,8 @@ async function listenLocal(app: NestFastifyApplication, address: ListenAddress):
   }
   if (process.platform === "win32") {
     // Named pipes vanish with their owner; a live one makes listen fail with EADDRINUSE.
-    await app.listen({ path: address.path });
+    if (process.versions.bun) await listenPipeThroughNet(app, address.path);
+    else await app.listen({ path: address.path });
     return address.path;
   }
   if (fs.existsSync(address.path)) {
@@ -63,6 +65,36 @@ async function listenLocal(app: NestFastifyApplication, address: ListenAddress):
   }
   await listenOwnerOnly(app, address.path);
   return address.path;
+}
+
+/**
+ * The single-file engine (Bun, ADR-0059) on Windows: Bun's HTTP server can't listen on a named
+ * pipe, but a `net` server can, and hands each connection to the HTTP server. Closing the app
+ * closes the pipe and its connections first (event streams never end by themselves).
+ */
+async function listenPipeThroughNet(app: NestFastifyApplication, pipePath: string): Promise<void> {
+  await app.init();
+  await app.getHttpAdapter().getInstance().ready();
+  const http = app.getHttpServer();
+  const sockets = new Set<net.Socket>();
+  const pipe = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+    http.emit("connection", socket);
+  });
+  await new Promise<void>((resolve, reject) => {
+    pipe.once("error", reject);
+    pipe.listen(pipePath, () => {
+      pipe.off("error", reject);
+      resolve();
+    });
+  });
+  const close = app.close.bind(app);
+  app.close = async () => {
+    pipe.close();
+    for (const socket of sockets) socket.destroy();
+    await close();
+  };
 }
 
 /**
