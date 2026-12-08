@@ -14,6 +14,7 @@ on:
       - apps/client/scripts/stage.mjs
       - apps/client/src/engine/integrity.ts
       - apps/client/build/**
+      - apps/engine/**
   workflow_dispatch:
 
 concurrency:
@@ -91,6 +92,21 @@ jobs:
         if: runner.os == 'macOS'
         working-directory: apps/client/release
         run: mv v1-mac.yml "v1-mac-${{ contains(matrix.args, '--x64') && 'x64' || 'arm64' }}.yml"
+      # The engine on its own (ADR-0059): compiled for this OS with the release key's public half,
+      # run, and named for the release (selfhost-<version>-<os>-<arch>).
+      - name: The engine
+        shell: bash
+        run: |
+          pnpm --filter @selfhost/engine run compile
+          pnpm --filter @selfhost/engine run smoke
+          # The same names as platformKey() in @selfhost/client-sdk/node (engine-release.ts).
+          key=$(node -p 'const os = { win32: "windows", darwin: "macos" }; (os[process.platform] ?? process.platform) + "-" + process.arch')
+          ext=$([[ "$RUNNER_OS" == Windows ]] && echo .exe || true)
+          cp "apps/engine/bin/selfhost$ext" "apps/client/release/selfhost-$SELFHOST_VERSION-$key$ext"
+          ls -l apps/client/release/selfhost-*
+        env:
+          SELFHOST_VERSION: ${{ steps.version.outputs.value }}
+          SELFHOST_RELEASE_KEY: ${{ secrets.SELFHOST_RELEASE_KEY }}
       - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ runner.os }}-${{ strategy.job-index }}
@@ -104,12 +120,15 @@ jobs:
             apps/client/release/*.rpm
             apps/client/release/*.blockmap
             apps/client/release/v1*.yml
+            apps/client/release/selfhost-*
 
   release:
     name: Draft release
     if: startsWith(github.ref, 'refs/tags/v')
     needs: installers
     runs-on: ubuntu-latest
+    # The release key signs the engine's list of files.
+    environment: production
     permissions:
       contents: write
     steps:
@@ -157,6 +176,31 @@ jobs:
           for p in parts:
               os.remove(p)
           print(open("v1-mac.yml").read())
+      # engine.json: each OS's engine with its SHA-256, signed with the release key (engine.json.sig),
+      # which the engine's updater and the desktop app check before using a download (ADR-0059).
+      - name: The engine's signed list
+        working-directory: out
+        env:
+          SELFHOST_RELEASE_KEY: ${{ secrets.SELFHOST_RELEASE_KEY }}
+        run: |
+          node --input-type=module -e '
+            import crypto from "node:crypto";
+            import fs from "node:fs";
+            const version = process.env.GITHUB_REF_NAME.replace(/^v/, "");
+            const files = {};
+            for (const name of fs.readdirSync(".").filter((n) => n.startsWith(`selfhost-${version}-`))) {
+              const key = name.slice(`selfhost-${version}-`.length).replace(/\.exe$/, "");
+              const bytes = fs.readFileSync(name);
+              files[key] = { name, sha256: crypto.createHash("sha256").update(bytes).digest("hex"), size: bytes.length };
+            }
+            for (const key of ["windows-x64", "macos-arm64", "macos-x64", "linux-x64"]) {
+              if (!files[key]) throw new Error(`No engine for ${key}`);
+            }
+            const bytes = Buffer.from(`${JSON.stringify({ format: 1, version, files }, null, 2)}\n`);
+            fs.writeFileSync("engine.json", bytes);
+            fs.writeFileSync("engine.json.sig", crypto.sign(null, bytes, process.env.SELFHOST_RELEASE_KEY).toString("base64"));
+            console.log(bytes.toString());
+          '
       - name: Checksums
         working-directory: out
         run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt

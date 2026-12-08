@@ -12,6 +12,7 @@ Commands:
 The installed engine also has:
   install       Install it for you: it starts when you log in (no administrator needed)
   uninstall     Remove it, and stop it and its apps (their data stays)
+  update        Update it to the newest release (--check only says if there is one)
   start         Start it in the background
   stop          Stop it (apps keep running)
   serve         Run it in this terminal

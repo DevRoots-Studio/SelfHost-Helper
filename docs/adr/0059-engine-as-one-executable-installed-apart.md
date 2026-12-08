@@ -59,13 +59,20 @@ servers too (04-client, 03-daemon).
    won't start at login and goes on. Uninstalling stops the engine, then each app through the
    supervisor, then the supervisor, removes the login start and the executable, and keeps the
    data. CI installs and uninstalls it on every OS.
-2b. `selfhost update`: updates itself from GitHub Releases, checking the download against the
-   release key (ADR-0032's key, now signing one file).
+2b. `selfhost update [--check]`. Every release carries the engine per OS
+   (`selfhost-<version>-<os>-<arch>`, `.exe` on Windows) and `engine.json`, which lists them
+   with their SHA-256 and size, signed with the release key (`engine.json.sig`, Ed25519 over the
+   file's bytes). Release builds have the key's public half built in. Updating reads the Latest
+   release's list, refuses it without a valid signature, downloads this OS's file, checks it
+   against the list and runs its `--version`, then stops the engine, swaps the file and starts
+   it again; the apps keep running under the supervisor. `SELFHOST_RELEASES_URL` points it at a
+   mirror, whose files must still carry the signature. The code that reads and checks the list
+   is in `@selfhost/client-sdk/node`, for the desktop app too.
 3. The desktop app stops shipping the engine: it finds the local engine, offers to install it,
    and the engine copies (ADR-0057), the file list check (ADR-0032) and the swap after an update
    (ADR-0058) move into or are replaced by the engine's own updater.
-4. Releases publish the engine per OS beside the desktop app's installers, each installed and run
-   by CI before the draft is made.
+4. Releases publish the engine per OS beside the desktop app's installers (done with 2b: each
+   compiled with the release key and run by the smoke test before the draft is made).
 
 ## Consequences
 

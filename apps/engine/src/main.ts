@@ -7,6 +7,7 @@
  *   selfhost static-server <root>   a static site's server, started by the supervisor
  *   selfhost start | stop           the engine in the background, or stopped
  *   selfhost install | uninstall    installed for this user, started at login (or removed)
+ *   selfhost update [--check]       the newest release, checked against the release key
  *   selfhost status | pair | tools  the command line (ADR-0026)
  *
  * Opened on Windows without a command (double-clicked after downloading), it installs itself.
@@ -18,7 +19,12 @@ import path from "node:path";
 
 /** Set by the compile script (`--define`); unset when this file runs any other way. */
 declare const SELFHOST_VERSION: string | undefined;
+declare const SELFHOST_RELEASE_PUBLIC_KEY: string | undefined;
 const version = typeof SELFHOST_VERSION === "string" ? SELFHOST_VERSION : "0.0.0-dev";
+const releaseKey =
+  typeof SELFHOST_RELEASE_PUBLIC_KEY === "string" && SELFHOST_RELEASE_PUBLIC_KEY
+    ? SELFHOST_RELEASE_PUBLIC_KEY
+    : undefined;
 
 const [command, ...rest] = process.argv.slice(2);
 
@@ -45,11 +51,14 @@ switch (command) {
   case "start":
   case "stop":
   case "install":
-  case "uninstall": {
+  case "uninstall":
+  case "update": {
     const commands = await import("./install/commands.js");
     try {
       if (command === "install") await commands.install(version);
-      else if (command === "uninstall") await commands.uninstall();
+      else if (command === "update") {
+        await commands.update(version, releaseKey, { check: rest.includes("--check") });
+      } else if (command === "uninstall") await commands.uninstall();
       else if (command === "stop") {
         console.log((await commands.stopEngine()) ? "Stopped." : "The engine isn't running.");
       } else {
