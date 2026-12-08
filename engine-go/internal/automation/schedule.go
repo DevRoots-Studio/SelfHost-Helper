@@ -236,7 +236,7 @@ func (spec *CronSpec) Next(after int64, loc *time.Location) int64 {
 		}
 		for _, h := range spec.Hours {
 			for _, min := range spec.Minutes {
-				at := localTime(day.Year(), day.Month(), day.Day(), h, min, loc)
+				at := LocalTime(day.Year(), day.Month(), day.Day(), h, min, loc)
 				if at > after {
 					return at
 				}
@@ -270,10 +270,10 @@ func Validate(s Schedule, now int64, loc *time.Location) (int64, error) {
 	return next, nil
 }
 
-// localTime is a wall-clock time in loc as JavaScript's Date reads it: a time that happens twice
+// LocalTime is a wall-clock time in loc as JavaScript's Date reads it: a time that happens twice
 // (clocks going back) is its first occurrence, and a time the clock skips (going forward) is
 // read with the offset before the jump, so it lands after it. Go's time.Date picks either.
-func localTime(y int, mo time.Month, d, h, mi int, loc *time.Location) int64 {
+func LocalTime(y int, mo time.Month, d, h, mi int, loc *time.Location) int64 {
 	wall := time.Date(y, mo, d, h, mi, 0, 0, time.UTC).Unix()
 	offsetAt := func(unix int64) int64 {
 		_, off := time.Unix(unix, 0).In(loc).Zone()

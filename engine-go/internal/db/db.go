@@ -162,3 +162,13 @@ type Querier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
+
+// SchemaVersion is how many migrations this engine ships, as the TypeScript engine counts them
+// (a backup made with a newer schema isn't restored).
+func SchemaVersion() int {
+	list, err := readMigrations()
+	if err != nil {
+		return 0
+	}
+	return len(list)
+}

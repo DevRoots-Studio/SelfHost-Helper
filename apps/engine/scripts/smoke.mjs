@@ -164,6 +164,21 @@ try {
     throw new Error(`git: ${JSON.stringify({ before, staged })}`);
   }
   console.log(`git: ${staged.files.length} files staged on ${staged.branch}`);
+
+  // A backup: sealed with a passphrase, listed, and downloadable.
+  await owner.backups.setPassphrase({ passphrase: "smoke passphrase" });
+  const backup = await owner.backups.create();
+  const backupsState = await owner.backups.get();
+  const download = await owner.backups.download({ name: backup.name });
+  if (
+    !backupsState.backups.some((b) => b.name === backup.name) ||
+    Buffer.from(download.content, "base64").length !== backup.size
+  ) {
+    throw new Error(`backups: ${JSON.stringify({ backup, backupsState })}`);
+  }
+  console.log(
+    `backups: ${backup.name.replace(/-\d{8}-\d{6}/, "-<time>")} (${backup.engineVersion})`,
+  );
   await until("a deployment's events", () =>
     seen.some((e) => e.type === "deployment.state_changed" && e.state === "running"),
   );

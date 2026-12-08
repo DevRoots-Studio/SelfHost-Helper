@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/backups"
 	"io/fs"
 	"log"
 	"net"
@@ -228,6 +229,8 @@ func Serve(version string, self []string) error {
 	stop := make(chan struct{})
 	var once sync.Once
 	shutdown := func() { once.Do(func() { close(stop) }) }
+	backupService := &backups.Service{DB: database, Secrets: box, Runner: runner, DataDir: dataDir, EngineVersion: version,
+		TimeZone: automations.TimeZone, Restart: shutdown, Log: say}
 	server := &api.Server{
 		Version:    version,
 		Auth:       authService,
@@ -240,6 +243,7 @@ func Serve(version string, self []string) error {
 		Automation: automations,
 		Workbench:  bench,
 		Git:        &workbench.Git{Service: bench, Git: git},
+		Backups:    backupService,
 		Onboarding: &onboarding.Service{DB: database, Projects: service, Home: home, Git: git},
 		LogsDir:    runner.LogDir,
 		Shutdown:   shutdown,
@@ -275,7 +279,9 @@ func Serve(version string, self []string) error {
 	if err := queue.Start(context.Background()); err != nil {
 		say("Starting background jobs failed: " + err.Error())
 	}
+	backupService.Schedule(context.Background())
 	defer func() {
+		backupService.Stop()
 		automations.Stop()
 		queue.Stop(5 * time.Second)
 	}()
