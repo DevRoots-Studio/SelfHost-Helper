@@ -367,24 +367,19 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 
 ### In flight (start here)
 
-**The first production release, v1.0.0.** In this order:
+Nothing right now. **v1.0.0 is released** (8 Dec 2026), with v0.41.0, the bridge, before it. To
+release again:
 
-1. **Merge #130** (V1 on its own update channel, ADR-0056). It changes a workflow file, so `gh`
-   needs the `workflow` scope (`gh auth refresh -s workflow`), or merge it on GitHub. Without it,
-   V1 would publish `latest*.yml` and every v0 install would be moved to V1 as a plain update.
-2. **Publish v0.41.0, the bridge,** from `main` the way v0 always shipped: on Windows,
-   `npm run publish:prod` (electron-builder, `GH_TOKEN` in v0's `.env`). The release must be
-   published and marked Latest, not left a draft: step 4 copies the newest published `v0.*`.
-3. **Tag `v1.0.0`** on an up-to-date `v1` and push the tag. `release.yml` builds the four
-   installers (with macOS x64 on tags only), signs the engine's file list with
-   `SELFHOST_RELEASE_KEY` (the `production` environment), and `walkthrough.yml` runs the full
-   walkthrough on macOS and Ubuntu.
-4. **Check the draft** it leaves: an installer for Windows x64, macOS arm64 and x64, and Linux
-   x64 (AppImage, deb, rpm); `v1.yml`, `v1-mac.yml`, `v1-linux.yml`; v0.41's `latest.yml` and
-   `.exe` carried over; `SHA256SUMS.txt`. Then publish it, marked Latest.
-5. After publishing: a v0.41 install offers V1 (the bridge reads
-   `releases/latest/download/v1.yml`), and Upgrade installs V1 over v0, which offers to import
-   v0's apps.
+1. Tag `vX.Y.Z` on an up-to-date, green `v1` and push the tag. `release.yml` builds the four
+   installers (macOS x64 on tags only), signs the engine's file list with `SELFHOST_RELEASE_KEY`
+   (the `production` environment; an Ed25519 key in PKCS#8 PEM), and drafts the release with
+   v0's newest release carried in. `walkthrough.yml` runs the full walkthrough on macOS and
+   Ubuntu.
+2. Check the draft: the installers, `v1.yml`, `v1-mac.yml` (both Macs), `v1-linux.yml`, v0's
+   `latest.yml` and `.exe`, and `SHA256SUMS.txt`. Then publish it, marked Latest.
+3. A v0 fix is released from `main` with `npm run publish:prod` on Windows (v0's native addon
+   needs Visual Studio's C++ tools), not marked Latest (ADR-0056), and reaches v0 users with the
+   next V1 release.
 
 ### Next up (small, finishes what's there)
 
@@ -441,8 +436,7 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
     with apps kept running (ADR-0058).
 14. **v0 → V1 bridge release** (ADR-0017): the v0.41 update on `main` (merged, #131) reads
     `v1.yml` from the Latest release and offers Upgrade (backs v0's data up and switches its
-    updater to the `v1` channel) or Stay on v0. Left: release v0.41.0 before the first V1
-    release (In flight, above). V1's importer is done; v0's still-running apps aren't adopted (v0
+    updater to the `v1` channel) or Stay on v0. Released as v0.41.0. V1's importer is done; v0's still-running apps aren't adopted (v0
     stops them when it quits for the update, and the importer starts the ones that started with
     v0).
 15. **Onboarding, the rest:** sample apps with a database, and a guide for people who join a
