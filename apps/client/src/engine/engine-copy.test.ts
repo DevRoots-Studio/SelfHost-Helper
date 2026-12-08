@@ -78,7 +78,7 @@ describe("prepareEngineCopy", () => {
 });
 
 describe("pruneEngineCopies", () => {
-  it("keeps the current copy and the latest other one, and clears leftovers", () => {
+  it("keeps the current copy and the latest other one, and clears leftovers", async () => {
     const make = (name: string, age: number) => {
       fs.mkdirSync(path.join(home, name), { recursive: true });
       const when = new Date(Date.now() - age * 60_000);
@@ -90,19 +90,19 @@ describe("pruneEngineCopies", () => {
     make("1.3.0", 0);
     make(".partial-abc", 5);
     make(".trash-def", 5);
-    const removed = pruneEngineCopies(home, "1.3.0", () => []);
+    const removed = await pruneEngineCopies(home, "1.3.0", () => []);
     expect(removed.sort()).toEqual([".partial-abc", ".trash-def", "1.0.0", "1.1.0"]);
     expect(fs.readdirSync(home).sort()).toEqual(["1.2.0", "1.3.0"]);
   });
 
-  it("keeps a copy a program still runs from", () => {
+  it("keeps a copy a program still runs from", async () => {
     ["1.0.0", "1.1.0", "1.2.0"].forEach((name, i) => {
       fs.mkdirSync(path.join(home, name), { recursive: true });
       const when = new Date(Date.now() - (3 - i) * 60_000);
       fs.utimesSync(path.join(home, name), when, when);
     });
     const supervisor = path.join(home, "1.0.0", "node");
-    expect(pruneEngineCopies(home, "1.2.0", () => [supervisor, "/usr/bin/bash"])).toEqual([]);
+    expect(await pruneEngineCopies(home, "1.2.0", () => [supervisor, "/usr/bin/bash"])).toEqual([]);
     expect(fs.readdirSync(home).sort()).toEqual(["1.0.0", "1.1.0", "1.2.0"]);
   });
 
@@ -111,8 +111,8 @@ describe("pruneEngineCopies", () => {
     expect(runningExecutables()).toContain(fs.realpathSync(process.execPath));
   });
 
-  it("does nothing without a home yet", () => {
-    expect(pruneEngineCopies(path.join(tmp, "nope"), "1.0.0")).toEqual([]);
+  it("does nothing without a home yet", async () => {
+    expect(await pruneEngineCopies(path.join(tmp, "nope"), "1.0.0")).toEqual([]);
   });
 });
 

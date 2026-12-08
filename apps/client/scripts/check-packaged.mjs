@@ -3,7 +3,8 @@
 // listed; this catches that in CI instead of on someone's computer.
 //
 // Run after electron-builder, from apps/client. With SELFHOST_RELEASE_KEY set, the signature is
-// checked too.
+// checked too. Engine folders given as arguments are checked instead (an installed app's, or the
+// copy it made).
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -33,7 +34,8 @@ const key = process.env.SELFHOST_RELEASE_KEY?.trim();
 const publicKey = key
   ? crypto.createPublicKey(key).export({ type: "spki", format: "pem" }).toString()
   : undefined;
-const roots = engines();
+const roots =
+  process.argv.length > 2 ? process.argv.slice(2).map((p) => path.resolve(p)) : engines();
 if (roots.length === 0) throw new Error(`No packaged engine found in ${release}`);
 let failed = false;
 for (const root of roots) {

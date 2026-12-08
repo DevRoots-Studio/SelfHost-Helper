@@ -11,8 +11,8 @@ on:
     paths:
       - .github/workflows/release.yml
       - apps/client/electron-builder.yml
-      - apps/client/scripts/stage.mjs
-      - apps/client/src/engine/integrity.ts
+      - apps/client/scripts/**
+      - apps/client/src/engine/**
       - apps/client/build/**
   workflow_dispatch:
 
@@ -86,6 +86,41 @@ jobs:
         run: node scripts/check-packaged.mjs
         env:
           SELFHOST_RELEASE_KEY: ${{ secrets.SELFHOST_RELEASE_KEY }}
+      # Checking the unpacked app isn't enough: v1.0.0's Windows installer left out engine files
+      # whose paths were too long once installed. So install it for real, check what landed, and
+      # do what the login item does (copy the engine out of the app, check it, start it).
+      - name: Install on Windows and start the installed engine
+        if: runner.os == 'Windows'
+        working-directory: apps/client
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem release -Filter 'SelfHost-Helper-*-win-*.exe' | Select-Object -First 1
+          Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'SelfHost Helper.exe' | Select-Object -First 1
+          if (-not $exe) { throw "The installer didn't install SelfHost Helper.exe" }
+          Write-Host "Installed in $($exe.DirectoryName)"
+          node scripts/check-packaged.mjs (Join-Path $exe.DirectoryName 'resources\selfhost')
+          if ($LASTEXITCODE) { exit 1 }
+
+          $started = Start-Process -FilePath $exe.FullName -ArgumentList '--start-engine' -PassThru
+          if (-not $started.WaitForExit(600000)) { throw "--start-engine didn't finish in 10 minutes" }
+          $copy = Get-ChildItem "$env:LOCALAPPDATA\SelfHost Helper\engine" -Directory | Where-Object { -not $_.Name.StartsWith('.') } | Select-Object -First 1
+          if (-not $copy) { throw "No engine copy in $env:LOCALAPPDATA\SelfHost Helper\engine" }
+          node scripts/check-packaged.mjs $copy.FullName
+          if ($LASTEXITCODE) { exit 1 }
+
+          $log = Join-Path $env:APPDATA 'SelfHost Helper\logs\engine.log'
+          $deadline = (Get-Date).AddMinutes(3)
+          while (-not ((Test-Path $log) -and (Select-String -Path $log -Pattern 'daemon listening' -Quiet))) {
+            if ((Get-Date) -gt $deadline) {
+              if (Test-Path $log) { Get-Content $log -Tail 40 }
+              throw "The installed engine didn't start"
+            }
+            Start-Sleep -Seconds 2
+          }
+          Select-String -Path $log -Pattern 'daemon listening'
+          # Stop the engine this step started (and its supervisor), by where they run from.
+          Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($copy.FullName) } | Stop-Process -Force
       # Both Mac jobs write v1-mac.yml; kept apart here, the release job merges them.
       - name: Name the Mac update file by architecture
         if: runner.os == 'macOS'

@@ -54,7 +54,13 @@ app (ADR-0013, ADR-0014), which breaks updates:
 - An older engine keeps running after the app updates until it's swapped for the new one. The
   app does that next (13, "Bundled daemon: updated by the client after the client updates").
 - About 175 MB more disk per kept version (two at most), and a few seconds' copy the first time
-  each version starts.
+  each version starts (minutes on Windows while an antivirus scans each file). The copy, its
+  check and removing old copies are asynchronous, so the app's window never waits for them;
+  v1.0.0 copied synchronously before opening its window.
+- Every engine path has to fit Windows' 260 characters under the copy's folder and the app's
+  own: the engine ships a flat `node_modules` (pnpm's `node-linker=hoisted`), and the stage
+  script fails a build with a path over 160 characters. v1.0.0 shipped pnpm's nested layout,
+  whose longest paths (about 250 characters on their own) the Windows installer left out.
 - Uninstalling on Windows stops what runs from the copies (the engine, the supervisor and its
   apps), removes them and the login item, but not during the uninstall an update runs first
   (`apps/client/build/installer.nsh`). The engine's data stays, like the app's. macOS and Linux

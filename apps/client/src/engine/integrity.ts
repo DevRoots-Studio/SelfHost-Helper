@@ -41,22 +41,30 @@ async function eachLimited<T>(items: T[], limit: number, work: (item: T) => Prom
   await Promise.all(lanes);
 }
 
-/** What's on disk: files (not followed through links) and links, by relative path. */
-function walk(root: string): { files: string[]; links: string[]; dirs: Set<string> } {
+/**
+ * What's on disk: files (not followed through links) and links, by relative path. Asynchronous:
+ * the engine is thousands of files, and the app's window mustn't wait on the listing.
+ */
+async function walk(
+  root: string,
+): Promise<{ files: string[]; links: string[]; dirs: Set<string> }> {
   const files: string[] = [];
   const links: string[] = [];
   const dirs = new Set<string>();
-  const visit = (rel: string) => {
-    for (const entry of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+  const visit = async (rel: string): Promise<void> => {
+    const entries = await fs.promises.readdir(path.join(root, rel), { withFileTypes: true });
+    const subdirs: string[] = [];
+    for (const entry of entries) {
       const child = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isSymbolicLink()) links.push(child);
       else if (entry.isDirectory()) {
         dirs.add(child);
-        visit(child);
+        subdirs.push(child);
       } else if (entry.isFile()) files.push(child);
     }
+    for (const child of subdirs) await visit(child);
   };
-  visit("");
+  await visit("");
   return { files, links, dirs };
 }
 
@@ -76,7 +84,7 @@ function linkTarget(realRoot: string, root: string, rel: string): string | undef
 /** Lists a staged engine folder (the manifest and signature themselves excluded). */
 export async function buildManifest(root: string, version: string): Promise<EngineManifest> {
   const realRoot = fs.realpathSync(root);
-  const { files, links } = walk(root);
+  const { files, links } = await walk(root);
   const entries: Record<string, string> = {};
   for (const rel of links) {
     const target = linkTarget(realRoot, root, rel);
@@ -142,7 +150,7 @@ export async function verifyEngine(root: string, publicKeyPem?: string): Promise
   }
 
   const realRoot = fs.realpathSync(root);
-  const { files, links, dirs } = walk(root);
+  const { files, links, dirs } = await walk(root);
   const expected = manifest.entries;
   // An installer may copy a link's folder instead of keeping the link (Windows junctions). Then
   // the copy's files must match the ones it pointed at.

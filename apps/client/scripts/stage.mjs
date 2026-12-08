@@ -3,7 +3,9 @@
 //   stage/app       the Electron main process, bundled into one file (no node_modules to collect)
 //                   plus the preload and a minimal package.json
 //   stage/selfhost  the engine: this machine's Node (the pinned one from .node-version, so the
-//                   native addons match it) and the daemon deployed with its production modules
+//                   native addons match it) and the daemon deployed with its production modules,
+//                   in a flat node_modules (pnpm's own layout nests paths past Windows' 260
+//                   characters, and the Windows installer leaves those files out: v1.0.0)
 //   stage/ui        the built interface
 //
 //   stage/selfhost/manifest.json  every engine file's SHA-256 (ADR-0032), and manifest.sig, its
@@ -94,10 +96,19 @@ fs.writeFileSync(
 const engine = path.join(stage, "selfhost");
 execFileSync(
   "pnpm",
-  ["--filter", "@selfhost/daemon", "deploy", "--prod", "--legacy", path.join(engine, "daemon")],
+  [
+    "--filter",
+    "@selfhost/daemon",
+    "deploy",
+    "--prod",
+    "--legacy",
+    "--config.node-linker=hoisted",
+    path.join(engine, "daemon"),
+  ],
   { cwd: root, stdio: "inherit", shell: process.platform === "win32" },
 );
 prune(path.join(engine, "daemon"));
+checkPathLengths(engine);
 // The engine reports this version (system.hello); the app compares it to its own after an update
 // to swap an older engine for this one (ADR-0058).
 const daemonPackage = path.join(engine, "daemon", "package.json");
@@ -130,11 +141,9 @@ console.log(`Staged in ${path.relative(root, stage)}`);
  * addons' C sources, and packages only pulled in as optional peers or for types.
  */
 function prune(dir) {
-  const unused = /^(@types\+|@electric-sql\+pglite@)/;
-  const store = path.join(dir, "node_modules", ".pnpm");
-  for (const name of fs.readdirSync(store)) {
-    if (unused.test(name)) fs.rmSync(path.join(store, name), { recursive: true, force: true });
-  }
+  // pnpm's lock of the deploy, and its command shims (links; the engine runs nothing from them).
+  fs.rmSync(path.join(dir, "node_modules", ".pnpm"), { recursive: true, force: true });
+  fs.rmSync(path.join(dir, "node_modules", ".bin"), { recursive: true, force: true });
   fs.rmSync(path.join(dir, "src"), { recursive: true, force: true });
   fs.rmSync(path.join(dir, ".turbo"), { recursive: true, force: true }); // build logs
   const junk = /(\.d\.[cm]?ts|\.map|\.md|\.markdown|\.test\.[cm]?js|tsconfig.*\.json)$/i;
@@ -151,6 +160,15 @@ function prune(dir) {
         continue;
       }
       if (entry.isDirectory()) {
+        // Types, and PGlite (an optional peer of Drizzle the engine never loads), wherever the
+        // flat layout put them.
+        const unused =
+          (entry.name === "@types" && path.basename(at) === "node_modules") ||
+          (entry.name === "pglite" && path.basename(at) === "@electric-sql");
+        if (unused) {
+          fs.rmSync(full, { recursive: true, force: true });
+          continue;
+        }
         // better-sqlite3 and friends ship their C/C++ sources next to the built addon.
         const addonSources =
           ["deps", "src"].includes(entry.name) && fs.existsSync(path.join(at, "binding.gyp"));
@@ -162,4 +180,32 @@ function prune(dir) {
     }
   };
   walk(dir);
+}
+
+/**
+ * Every engine path must fit Windows' 260 characters once installed. The longest folder it goes
+ * in is the engine copy, `C:\Users\<name>\AppData\Local\SelfHost Helper\engine\<version>\`, or
+ * the app's own `...\AppData\Local\Programs\SelfHost Helper\resources\selfhost\`: about 75
+ * characters plus the user's name. 160 leaves room for a name of 25.
+ */
+function checkPathLengths(dir) {
+  const limit = 160;
+  const long = [];
+  const walk = (at, rel) => {
+    for (const entry of fs.readdirSync(at, { withFileTypes: true })) {
+      const child = rel ? `${rel}/${entry.name}` : entry.name;
+      if (child.length > limit) long.push(child);
+      if (entry.isDirectory()) walk(path.join(at, entry.name), child);
+    }
+  };
+  walk(dir, "");
+  if (long.length > 0) {
+    throw new Error(
+      `${long.length} engine paths are longer than ${limit} characters, too long for Windows ` +
+        `once installed. The longest:\n${long
+          .sort((a, b) => b.length - a.length)
+          .slice(0, 5)
+          .join("\n")}`,
+    );
+  }
 }

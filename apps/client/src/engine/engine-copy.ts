@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 
 /**
@@ -51,7 +52,8 @@ const tempName = (kind: string) => `.${kind}-${crypto.randomBytes(6).toString("h
 /**
  * Copy the shipped engine to `home/<version>` unless a good copy is already there, and check it.
  * The copy is made in a temporary folder and renamed into place, so a half-done copy (the app
- * closed, a full disk) is never used. A damaged copy is replaced once. Resolves with the copy's
+ * closed, a full disk) is never used. It's thousands of files, which an antivirus may scan one by
+ * one: everything here is asynchronous, so the app's window never waits for it. A damaged copy is replaced once. Resolves with the copy's
  * folder, or with what's wrong when even a fresh copy fails the check (the app itself is damaged).
  */
 export async function prepareEngineCopy(
@@ -61,17 +63,17 @@ export async function prepareEngineCopy(
   if (fs.existsSync(root)) {
     if (!(await opts.verify(root))) return { ok: true, root, copied: false };
     // Damaged (an antivirus removed a file, a disk error): set it aside and copy again.
-    if (!setAside(opts.home, root)) {
+    if (!(await setAside(opts.home, root))) {
       return { ok: false, problem: `the copy in ${root} is damaged and in use` };
     }
   }
-  fs.mkdirSync(opts.home, { recursive: true });
+  await fsp.mkdir(opts.home, { recursive: true });
   const temp = path.join(opts.home, tempName("partial"));
   try {
-    fs.cpSync(opts.source, temp, { recursive: true, verbatimSymlinks: true, force: true });
-    fs.renameSync(temp, root);
+    await fsp.cp(opts.source, temp, { recursive: true, verbatimSymlinks: true, force: true });
+    await fsp.rename(temp, root);
   } catch (error) {
-    fs.rmSync(temp, { recursive: true, force: true });
+    await fsp.rm(temp, { recursive: true, force: true });
     // Another start of the app made it at the same moment: use theirs.
     if (!fs.existsSync(root)) throw error;
   }
@@ -84,14 +86,14 @@ export async function prepareEngineCopy(
  * program in it runs (a supervisor from an older version), so a folder in use is left alone
  * instead of half-deleted. Returns whether it went.
  */
-function setAside(home: string, dir: string): boolean {
+async function setAside(home: string, dir: string): Promise<boolean> {
   const trash = path.join(home, tempName("trash"));
   try {
-    fs.renameSync(dir, trash);
+    await fsp.rename(dir, trash);
   } catch {
     return false;
   }
-  fs.rmSync(trash, { recursive: true, force: true });
+  await fsp.rm(trash, { recursive: true, force: true });
   return true;
 }
 
@@ -126,14 +128,14 @@ export function runningExecutables(platform: string = process.platform): string[
  * (a supervisor started by an older engine outlives updates, ADR-0013). Leftovers that can't go
  * yet stay; the next start tries again.
  */
-export function pruneEngineCopies(
+export async function pruneEngineCopies(
   home: string,
   current: string,
   running: () => string[] = runningExecutables,
-): string[] {
+): Promise<string[]> {
   let names: string[];
   try {
-    names = fs.readdirSync(home);
+    names = await fsp.readdir(home);
   } catch {
     return [];
   }
@@ -144,7 +146,7 @@ export function pruneEngineCopies(
     if (name.startsWith(".partial-") || name.startsWith(".trash-")) {
       // Left by a copy or a removal that didn't finish.
       try {
-        fs.rmSync(dir, { recursive: true, force: true });
+        await fsp.rm(dir, { recursive: true, force: true });
         removed.push(name);
       } catch {
         // In use: next time.
@@ -165,7 +167,7 @@ export function pruneEngineCopies(
   for (const { name } of old) {
     const dir = path.join(home, name) + path.sep;
     if (executables.some((exe) => exe.startsWith(dir))) continue;
-    if (setAside(home, path.join(home, name))) removed.push(name);
+    if (await setAside(home, path.join(home, name))) removed.push(name);
   }
   return removed;
 }

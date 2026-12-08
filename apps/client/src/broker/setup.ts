@@ -108,7 +108,7 @@ export function bundledEnginePrepare(): (() => Promise<string | undefined>) | un
     }
     if (!result.ok) return result.problem;
     try {
-      pruneEngineCopies(bundled.home, bundled.version);
+      await pruneEngineCopies(bundled.home, bundled.version);
     } catch {
       // Old copies only take space; the next start tries again.
     }
