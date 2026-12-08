@@ -110,6 +110,7 @@ type Server struct {
 	Onboarding *onboarding.Service
 	Toolchain  *toolchain.Service
 	Stats      *stats.Service
+	Terminal   *projects.Terminal
 	Shutdown   func()
 	Log        func(string)
 
@@ -126,6 +127,9 @@ func (s *Server) Handler(t Transport) http.Handler {
 	}
 	if s.Onboarding != nil {
 		all = append(all, s.onboardingRoutes()...)
+	}
+	if s.Terminal != nil {
+		all = append(all, s.terminalRoutes()...)
 	}
 	if s.Stats != nil {
 		all = append(all,

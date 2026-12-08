@@ -204,7 +204,13 @@ func Serve(version string, self []string) error {
 			return out
 		},
 	}
-	service.Removed = statsService.Forget
+	// The app console: commands in an app's folder, stopped with the engine.
+	terminal := &projects.Terminal{Projects: service, BaseEnv: native.BaseEnv}
+	defer terminal.Shutdown()
+	service.Removed = func(ctx context.Context, ids []string) {
+		statsService.Forget(ctx, ids)
+		terminal.Forget(ids)
+	}
 
 	stop := make(chan struct{})
 	var once sync.Once
@@ -217,6 +223,7 @@ func Serve(version string, self []string) error {
 		Team:      &team.Service{DB: database, Auth: authService, Events: bus},
 		Toolchain: toolchainService,
 		Stats:     statsService,
+		Terminal:  terminal,
 		Onboarding: &onboarding.Service{DB: database, Projects: service, Home: home,
 			Git: gitcli.System(func() []string { return envList(native.BaseEnv()) })},
 		LogsDir:  runner.LogDir,

@@ -215,3 +215,11 @@ func (d *Driver) Statuses() map[string]supervisor.State {
 	}
 	return out
 }
+
+// Workdir is the app's folder: the plan's workdir inside its source.
+func Workdir(sourceRoot string, plan *contract.Plan) (string, error) {
+	if plan == nil {
+		return inside(sourceRoot, "")
+	}
+	return inside(sourceRoot, plan.Workdir)
+}

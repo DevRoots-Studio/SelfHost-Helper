@@ -115,6 +115,21 @@ try {
     throw new Error("the toolchain didn't find Node.js");
   }
   console.log(`stats: ${Math.round(stats.memory / 1048576)} MiB; toolchain: ok`);
+
+  // The app console runs a command in the app with its runtime on PATH.
+  const command = await owner.terminal.run({ id: appService.id, command: "node --version" });
+  let output;
+  for (const end = Date.now() + 60_000; !output; await sleep(200)) {
+    if (Date.now() > end) throw new Error("The console command didn't finish in 60 s");
+    const feed = await owner.terminal.feed({ id: appService.id });
+    if (feed.sessions.some((s) => s.id === command.id && s.state !== "running")) {
+      output = feed.lines.filter((l) => l.sessionId === command.id);
+    }
+  }
+  if (!output.some((l) => l.stream === "stdout" && /^v\d+\./.test(l.text))) {
+    throw new Error(`console: ${JSON.stringify(output)}`);
+  }
+  console.log(`console: ${output.find((l) => l.stream === "stdout").text}`);
   await until("a deployment's events", () =>
     seen.some((e) => e.type === "deployment.state_changed" && e.state === "running"),
   );
