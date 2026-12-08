@@ -11,9 +11,8 @@ page only tracks progress against them.
 ## 1. Picking up on another machine
 
 ```sh
-git clone https://github.com/DevRoots-Studio/SelfHost-Helper.git
+git clone https://github.com/DevRoots-Studio/SelfHost-Helper.git   # main is V1; v0 is on `v0`
 cd SelfHost-Helper
-git checkout v1                 # V1 lives on v1; main is still v0
 corepack enable                 # pnpm version comes from package.json (packageManager)
 pnpm install
 pnpm run build                  # everything, through turbo
@@ -71,12 +70,12 @@ scripts drive the real app; on a machine without Docker they use a stand-in `doc
 
 ### How we work
 
-- **Branches:** off an up-to-date `v1`. One topic per PR, opened with `gh` against `v1`. Avoid
-  stacked PRs.
+- **Branches:** `main` is V1 (it was `v1` until 8 Dec 2026), and v0 lives on `v0`. Work off an
+  up-to-date `main`, one topic per PR, opened with `gh` against `main`. Avoid stacked PRs.
 - **PRs:** a detailed description, plus screenshots for anything visible, and a GIF of the flow
   when a PR adds or changes UI (`full.mjs` records them with `app.record()`). Wait for green CI on
   Windows, macOS and Ubuntu, then merge with a merge commit (`gh pr merge N --merge`). PRs are
-  how we document changes. `v1` has no branch protection, so **read the check results before
+  how we document changes. `main` has no branch protection, so **read the check results before
   merging**: a red PR merges just as easily. Some failures only show on one OS; for example
   `kill()` sends SIGTERM on Unix, but terminates the process at once on Windows.
 - **Screenshots and GIFs:** stored on the orphan `pr-assets` branch, under `<topic>/<file>.png`
@@ -105,13 +104,13 @@ scripts drive the real app; on a machine without Docker they use a stand-in `doc
   handler. In the engine an unhandled rejection stops the whole process, with every app's
   deployment in it.
 - **Windows git:** if `git fetch` fails on a broken local ref, use
-  `GIT_REF_PARANOIA=0 git fetch origin +refs/heads/v1:refs/remotes/origin/v1`.
+  `GIT_REF_PARANOIA=0 git fetch origin +refs/heads/main:refs/remotes/origin/main`.
 
 ---
 
 ## 2. What's done
 
-Everything below is merged into `v1`, with tests. "UI" means it's reachable in the desktop app,
+Everything below is merged into `main`, with tests. "UI" means it's reachable in the desktop app,
 not only through the API or CLI.
 
 ### Foundation
@@ -370,14 +369,14 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 Nothing right now. **v1.0.0 is released** (8 Dec 2026), with v0.41.0, the bridge, before it. To
 release again:
 
-1. Tag `vX.Y.Z` on an up-to-date, green `v1` and push the tag. `release.yml` builds the four
+1. Tag `vX.Y.Z` on an up-to-date, green `main` and push the tag. `release.yml` builds the four
    installers (macOS x64 on tags only), signs the engine's file list with `SELFHOST_RELEASE_KEY`
    (the `production` environment; an Ed25519 key in PKCS#8 PEM), and drafts the release with
    v0's newest release carried in. `walkthrough.yml` runs the full walkthrough on macOS and
    Ubuntu.
 2. Check the draft: the installers, `v1.yml`, `v1-mac.yml` (both Macs), `v1-linux.yml`, v0's
    `latest.yml` and `.exe`, and `SHA256SUMS.txt`. Then publish it, marked Latest.
-3. A v0 fix is released from `main` with `npm run publish:prod` on Windows (v0's native addon
+3. A v0 fix is released from the `v0` branch with `npm run publish:prod` on Windows (v0's native addon
    needs Visual Studio's C++ tools), not marked Latest (ADR-0056), and reaches v0 users with the
    next V1 release.
 
