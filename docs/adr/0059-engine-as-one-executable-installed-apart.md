@@ -1,0 +1,81 @@
+# ADR-0059: The engine is one executable, installed apart from the desktop app
+
+- **Status:** Accepted, being implemented (see "Steps"). Supersedes ADR-0057 and the engine half
+  of ADR-0032 once the desktop app stops shipping the engine.
+- **Date:** 2026-12-08
+- **Deciders:** Dead Signal
+
+## Context
+
+v1.0.0 shipped the engine inside the desktop app: a Node executable (127 MB) and the daemon
+deployed with its `node_modules` (about 5,300 files). On Windows that went wrong in two ways:
+
+- pnpm's nested layout made paths of about 250 characters on their own, past Windows' 260 once
+  installed, and the installer left those files out. The integrity check (ADR-0032) then refused
+  the engine.
+- The app copied the engine out of its folder (ADR-0057) synchronously before opening its window,
+  so the first start sat for minutes while an antivirus scanned every file.
+
+v1.0.0 was pulled back to a pre-release. Beyond those bugs, shipping a runtime and a module tree
+to users is the wrong shape: thousands of files to copy, scan, hash and keep intact, and an
+engine that can only be installed by installing the desktop app, although it's meant to run on
+servers too (04-client, 03-daemon).
+
+## Decision
+
+- **The engine is one executable, `selfhost`** (`selfhost.exe` on Windows), compiled with Bun's
+  `bun build --compile` from `apps/engine`. It holds the daemon, the supervisor, the static file
+  server and the CLI, and runs itself for each:
+  - `selfhost serve`: the engine
+  - `selfhost supervisor`: the supervisor (ADR-0013), started by the engine
+  - `selfhost static-server <root>`: a static site's server, started by the supervisor
+  - `selfhost status | pair | tools`: the command line (ADR-0026)
+
+  The native addons (SQLite, the keychain) and the database migrations are embedded. No Node and
+  no `node_modules` ship. The executable is about 120 MB, about 40 MB compressed.
+- **The same code still runs under Node** for development and tests. What differs is passed in,
+  not detected: the single file gives the daemon its version and how to run itself
+  (`DaemonConfig.selfLaunch`), and tells `@selfhost/db` where the embedded migrations are. With
+  `selfLaunch`, Node apps don't fall back to the engine's own executable when Node can't be
+  downloaded, because it isn't Node.
+- **Each OS's engine is compiled on that OS** (CI's matrix), since the embedded native addons
+  are the ones `pnpm install` put there. CI compiles it on Windows, macOS and Linux and runs it
+  (`apps/engine/scripts/smoke.mjs`): it starts, a Node app and a static site deploy and answer,
+  and `selfhost status` talks to it.
+- **The engine installs on its own**, per user (it runs that user's apps with their tools and
+  files), and starts at login. The desktop app is a separate install that connects to engines;
+  when this computer has none, it offers to install one.
+
+## Steps
+
+1. The single-file engine, compiled and checked by CI on every OS (this ADR's first PR).
+2. `selfhost install`, `uninstall` and `update`: the executable installs itself per user, starts
+   at login (the Run key on Windows, a LaunchAgent on macOS, a `systemd --user` unit on Linux),
+   and updates itself from GitHub Releases, checking the download against the release key
+   (ADR-0032's key, now signing one file).
+3. The desktop app stops shipping the engine: it finds the local engine, offers to install it,
+   and the engine copies (ADR-0057), the file list check (ADR-0032) and the swap after an update
+   (ADR-0058) move into or are replaced by the engine's own updater.
+4. Releases publish the engine per OS beside the desktop app's installers, each installed and run
+   by CI before the draft is made.
+
+## Consequences
+
+- No long paths, no thousands of files to copy or scan, and one file to sign and check.
+- Servers get the engine without the desktop app.
+- The engine depends on Bun's Node compatibility. The whole engine ran on it unchanged apart
+  from reading files beside its code (its version, the migrations) and starting its own
+  scripts, which are now passed in.
+- A later rewrite of the engine in another language can replace the executable behind the same
+  API without changing how it's installed.
+
+## Alternatives considered
+
+- **Node's single executable applications:** still Node inside one file, but Node marks it as in
+  active development, and native addons have to be written to a temporary file and loaded with
+  `process.dlopen()` at every start.
+- **Keep shipping Node and `node_modules`, flat** (the fix in #146): it works, but keeps the
+  thousands of files and the engine tied to the desktop app.
+- **Rewrite the engine (Rust or another language):** smaller and lighter, and still open; it's a
+  rewrite, while this ships the engine we have. The API stays the same, so a rewrite can come
+  later behind it.

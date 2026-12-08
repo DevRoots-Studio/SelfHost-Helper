@@ -6,11 +6,16 @@ import {
   type SupervisorLaunch,
 } from "@selfhost/driver-native";
 import type { ProcessState } from "@selfhost/supervisor-protocol";
+import type { SelfLaunch } from "../../../core/config.js";
 
 const require = createRequire(import.meta.url);
 
-/** How to start the bundled supervisor: this Node running its main.js. */
-export function bundledSupervisor(pipePath: string): SupervisorLaunch {
+/**
+ * How to start the supervisor: the single-file engine runs itself with `supervisor`; under Node,
+ * this Node runs the supervisor package's main.js.
+ */
+export function bundledSupervisor(pipePath: string, self?: SelfLaunch): SupervisorLaunch {
+  if (self) return { pipePath, command: self.command, args: [...self.args, "supervisor"] };
   const pkg = require.resolve("@selfhost/supervisor/package.json");
   return {
     pipePath,

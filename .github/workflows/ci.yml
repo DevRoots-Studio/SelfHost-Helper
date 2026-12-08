@@ -56,3 +56,9 @@ jobs:
       - run: pnpm run test
         env:
           SELFHOST_NETWORK_TESTS: "1"
+      # The single-file engine (ADR-0059), as users get it: compiled on this OS, then run. It
+      # starts, hosts a Node app and a static site, and its command line talks to it.
+      - name: Compile the engine
+        run: pnpm --filter @selfhost/engine run compile
+      - name: Run the compiled engine
+        run: pnpm --filter @selfhost/engine run smoke

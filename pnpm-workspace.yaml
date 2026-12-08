@@ -3,6 +3,8 @@ packages:
   - packages/*
   - plugins/*/*
 allowBuilds:
+  # The single-file engine's compiler (apps/engine): its postinstall fetches this OS's Bun.
+  bun: true
   electron: true
   esbuild: false
   # electron-builder's Squirrel.Windows maker; the NSIS installer doesn't use it.

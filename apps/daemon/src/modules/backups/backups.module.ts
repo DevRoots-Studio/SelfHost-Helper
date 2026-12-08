@@ -1,4 +1,3 @@
-import { createRequire } from "node:module";
 import {
   Inject,
   Logger,
@@ -9,13 +8,12 @@ import {
 import type { Store } from "@selfhost/db";
 import { DAEMON_CONFIG, type DaemonConfig } from "../../core/config.js";
 import { SecretBox } from "../../core/secrets/secret-box.js";
+import { engineVersion } from "../../core/version.js";
 import { STORE } from "../../database/database.module.js";
 import { ProjectsModule } from "../projects/projects.module.js";
 import { DeploymentRunner } from "../projects/runtime/deployment-runner.js";
 import { BackupsController } from "./backups.controller.js";
 import { BackupsService } from "./backups.service.js";
-
-const { version } = createRequire(import.meta.url)("../../../package.json") as { version: string };
 
 class BackupsLifecycle implements OnApplicationBootstrap, OnApplicationShutdown {
   readonly #log = new Logger("Backups");
@@ -50,7 +48,7 @@ class BackupsLifecycle implements OnApplicationBootstrap, OnApplicationShutdown 
           secrets,
           runner,
           dataDir: config.dataDir,
-          engineVersion: version,
+          engineVersion: engineVersion(config),
           // A graceful shutdown (the same as SIGTERM); the next start runs on the restored data.
           restart: () => {
             if (config.exitAfterRestore !== false) process.emit("SIGTERM");

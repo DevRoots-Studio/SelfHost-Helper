@@ -3,8 +3,16 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "SelfHost Helper daemon \u2014 the engine (NestJS + oRPC)",
+  "description": "SelfHost Helper daemon — the engine (NestJS + oRPC)",
   "main": "./dist/main.js",
+  "exports": {
+    "./run": {
+      "types": "./dist/run.d.ts",
+      "default": "./dist/run.js"
+    },
+    "./package.json": "./package.json",
+    ".": "./dist/main.js"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",

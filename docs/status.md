@@ -116,7 +116,8 @@ not only through the API or CLI.
 ### Foundation
 
 - **Monorepo** (ADR-0005), using pnpm and turbo:
-  - apps: `daemon`, `supervisor`, `client` (Electron), `client-ui` (TanStack SPA), `cli`
+  - apps: `daemon`, `supervisor`, `client` (Electron), `client-ui` (TanStack SPA), `cli`, and
+    `engine`, which compiles the daemon, supervisor and CLI into one executable (ADR-0059)
   - packages: `contracts`, `domain`, `db`, `client-sdk`, `plugin-sdk`, `supervisor-protocol`,
     `config`
   - plugins: detectors and drivers
@@ -366,8 +367,23 @@ Roughly in the order I'd do it. Each item names the doc or ADR that already desc
 
 ### In flight (start here)
 
-Nothing right now. **v1.0.0 is released** (8 Dec 2026), with v0.41.0, the bridge, before it. To
-release again:
+**New packaging (ADR-0059).** v1.0.0 was released on 8 Dec 2026 and **pulled back to a
+pre-release** the same day: on Windows its installer left out engine files whose paths were too
+long, and the first start froze while the engine was copied (fixed in #146, not merged, since the
+packaging changes). Latest is v0.41.0 again, so v0 users aren't offered V1 for now. The engine
+becomes one executable, installed apart from the desktop app, in four steps (ADR-0059):
+
+1. **The single-file engine** (`apps/engine`, `selfhost`): compiled with Bun, checked on every
+   OS by CI's smoke test. In review.
+2. `selfhost install`, `uninstall` and `update` (per user, starts at login, updates itself).
+3. The desktop app stops shipping the engine and offers to install it.
+4. Releases publish the engine per OS, each installed and run by CI first. Then V1 is released
+   again, as 1.1.0.
+
+After that, an engine rewrite in a compiled language (Rust or another) is on the table, behind
+the same API.
+
+To release (the steps until the new packaging lands):
 
 1. Tag `vX.Y.Z` on an up-to-date, green `main` and push the tag. `release.yml` builds the four
    installers (macOS x64 on tags only), signs the engine's file list with `SELFHOST_RELEASE_KEY`

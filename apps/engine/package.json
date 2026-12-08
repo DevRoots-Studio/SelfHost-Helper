@@ -1,0 +1,27 @@
+{
+  "name": "@selfhost/engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The single-file engine, `selfhost`: the daemon, the supervisor and the CLI in one executable (ADR-0059)",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "compile": "node scripts/compile.mjs",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@selfhost/cli": "workspace:*",
+    "@selfhost/daemon": "workspace:*",
+    "@selfhost/db": "workspace:*",
+    "@selfhost/driver-native": "workspace:*",
+    "@selfhost/supervisor": "workspace:*"
+  },
+  "devDependencies": {
+    "@selfhost/client-sdk": "workspace:*",
+    "@selfhost/config": "workspace:*",
+    "@types/node": "24.19.4",
+    "bun": "1.4.5"
+  }
+}

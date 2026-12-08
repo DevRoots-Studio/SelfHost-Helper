@@ -7,6 +7,13 @@
   "bin": {
     "selfhost-supervisor": "./dist/main.js"
   },
+  "exports": {
+    "./run": {
+      "types": "./dist/run.d.ts",
+      "default": "./dist/run.js"
+    },
+    "./package.json": "./package.json"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",

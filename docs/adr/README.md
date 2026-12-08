@@ -71,3 +71,4 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0056](0056-update-channels-v0-and-v1.md) | v0 and V1 share the GitHub releases, on separate update channels | Accepted |
 | [0057](0057-engine-runs-from-a-copy-per-version.md) | The engine runs from a copy per version, outside the app | Accepted |
 | [0058](0058-swapping-the-engine-after-an-update.md) | The app swaps an older engine for its own after an update | Accepted |
+| [0059](0059-engine-as-one-executable-installed-apart.md) | The engine is one executable, installed apart from the desktop app | Accepted |

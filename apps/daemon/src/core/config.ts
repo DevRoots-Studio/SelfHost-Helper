@@ -6,7 +6,21 @@ import { supervisorPipePath } from "@selfhost/supervisor-protocol";
 import type { DatabaseConfig } from "@selfhost/db";
 import { resolveListenAddress, type ListenAddress } from "./listen-address.js";
 
+/** A program to run with extra arguments: the single-file engine running itself (`selfhost`). */
+export interface SelfLaunch {
+  command: string;
+  args: readonly string[];
+}
+
 export interface DaemonConfig {
+  /** The engine's version; under Node it's read from the daemon's package.json. */
+  version?: string;
+  /**
+   * Set by the single-file engine: how to run itself (with `supervisor` or `static-server`
+   * added). Under Node, the supervisor and the static file server are its scripts run by this
+   * Node, which is also the Node apps fall back to offline.
+   */
+  selfLaunch?: SelfLaunch;
   dataDir: string;
   database: DatabaseConfig;
   listen: ListenAddress;
