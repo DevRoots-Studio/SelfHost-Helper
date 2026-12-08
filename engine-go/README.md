@@ -32,6 +32,10 @@ Set the version with `-ldflags "-X main.version=1.2.0"`.
 | `internal/secretbox`  | secrets at rest (AES-256-GCM) and where the key is found            |
 | `internal/keychain`   | the key in the OS keychain, in the TypeScript engine's entries      |
 | `internal/stats`      | app CPU and memory from the process table, and their history        |
+| `internal/jobs`       | background jobs (ADR-0023): leases, retries, interrupted work       |
+| `internal/automation` | push-to-deploy, webhooks and schedules (cron, with JS's DST rules)  |
+| `internal/gitcli`     | runs the computer's Git, never asking for anything on a terminal    |
+| `internal/workbench`  | an app's files, search (ripgrep or built in) and its Git tab        |
 | `internal/platform`   | the data folder, pipe names and owner-only pipes per OS             |
 | `internal/contract`   | the JSON shapes of `packages/contracts` this engine serves          |
 

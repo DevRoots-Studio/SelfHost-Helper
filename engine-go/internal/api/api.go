@@ -115,6 +115,7 @@ type Server struct {
 	Terminal   *projects.Terminal
 	Automation *automation.Service
 	Workbench  *workbench.Service
+	Git        *workbench.Git
 	Shutdown   func()
 	Log        func(string)
 
@@ -134,6 +135,9 @@ func (s *Server) Handler(t Transport) http.Handler {
 	}
 	if s.Terminal != nil {
 		all = append(all, s.terminalRoutes()...)
+	}
+	if s.Git != nil {
+		all = append(all, s.gitRoutes()...)
 	}
 	if s.Workbench != nil {
 		all = append(all, s.filesRoutes()...)

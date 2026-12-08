@@ -213,6 +213,7 @@ func Serve(version string, self []string) error {
 	terminal := &projects.Terminal{Projects: service, BaseEnv: native.BaseEnv}
 	defer terminal.Shutdown()
 	git := gitcli.System(func() []string { return envList(native.BaseEnv()) })
+	bench := &workbench.Service{DB: database, Ripgrep: ripgrep(dataDir)}
 	// Durable background work (ADR-0023), on the same table as the TypeScript engine.
 	queue := &jobs.Queue{DB: database, Events: bus, Log: say}
 	// Push-to-deploy (ADR-0034) and scheduled redeploys (ADR-0048).
@@ -237,7 +238,8 @@ func Serve(version string, self []string) error {
 		Stats:      statsService,
 		Terminal:   terminal,
 		Automation: automations,
-		Workbench:  &workbench.Service{DB: database, Ripgrep: ripgrep(dataDir)},
+		Workbench:  bench,
+		Git:        &workbench.Git{Service: bench, Git: git},
 		Onboarding: &onboarding.Service{DB: database, Projects: service, Home: home, Git: git},
 		LogsDir:    runner.LogDir,
 		Shutdown:   shutdown,

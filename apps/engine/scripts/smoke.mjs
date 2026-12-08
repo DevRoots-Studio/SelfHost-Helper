@@ -155,6 +155,15 @@ try {
     throw new Error(`files: ${JSON.stringify({ listing, found })}`);
   }
   console.log(`files: ${listing.entries.length} entries; search (${found.engine}): ok`);
+
+  // Git: the app's folder made a repository, and its files staged.
+  const before = await owner.git.status({ id: appService.id });
+  await owner.git.init({ id: appService.id });
+  const staged = await owner.git.stage({ id: appService.id, paths: [] });
+  if (!before.available || before.repo || staged.branch !== "main" || staged.files.length === 0) {
+    throw new Error(`git: ${JSON.stringify({ before, staged })}`);
+  }
+  console.log(`git: ${staged.files.length} files staged on ${staged.branch}`);
   await until("a deployment's events", () =>
     seen.some((e) => e.type === "deployment.state_changed" && e.state === "running"),
   );

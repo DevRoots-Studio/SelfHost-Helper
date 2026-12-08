@@ -388,8 +388,10 @@ becomes one executable, installed apart from the desktop app, in four steps (ADR
 behind the same API, data folder, supervisor protocol and log format. Milestone 1, the core loop
 (pair, detect, deploy and run Node apps and static sites), is done: about 12 MB per build, and
 the same smoke test as the Bun engine passes on Linux and Windows. `go test ./...` in
-`engine-go/` also checks detection against the TypeScript engine. Milestones 2–5 (parity for the
-desktop app, other ecosystems and drivers, network, switch-over) are in the ADR.
+`engine-go/` also checks detection against the TypeScript engine. Milestone 2 (parity for the
+desktop app) is under way: groups, team, app settings, stats and their history, the keychain,
+the console, jobs, push-to-deploy and schedules, files, search and Git are ported. Milestones 3–5
+(other ecosystems and drivers, network, switch-over) are in the ADR.
 
 To release:
 
