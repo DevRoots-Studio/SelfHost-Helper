@@ -436,9 +436,9 @@ release again:
     with apps kept running (ADR-0058).
 14. **v0 → V1 bridge release** (ADR-0017): the v0.41 update on `main` (merged, #131) reads
     `v1.yml` from the Latest release and offers Upgrade (backs v0's data up and switches its
-    updater to the `v1` channel) or Stay on v0. Released as v0.41.0. V1's importer is done; v0's still-running apps aren't adopted (v0
-    stops them when it quits for the update, and the importer starts the ones that started with
-    v0).
+    updater to the `v1` channel) or Stay on v0. Released as v0.41.0. V1's importer is done; v0's
+    still-running apps aren't adopted (v0 stops them when it quits for the update, and the
+    importer starts the ones that started with v0).
 15. **Onboarding, the rest:** sample apps with a database, and a guide for people who join a
     workspace (they can't add apps). The first-run guide and the examples repo are done.
 16. **Tray** with live controls for every workspace (16). Start minimized and launch at login.
