@@ -16,7 +16,8 @@ import {
 } from "@selfhost/plugin-sdk";
 import { tailLogs, type ProcessState } from "@selfhost/supervisor-protocol";
 import { withPath } from "./env/process-env.js";
-import { runStep } from "./steps/run-step.js";
+import { StepError, runStep } from "./steps/run-step.js";
+import { HINT_LINES, stepHint } from "./steps/step-hints.js";
 import { SupervisorError, type SupervisorClient } from "./supervisor/supervisor-client.js";
 
 /**
@@ -109,12 +110,29 @@ export class NativeDriver implements Driver {
       for (const step of steps) {
         ctx.log(`${phase}: ${show(step)}`);
         const command = await runtime.resolve(step, options);
-        await runStep(command, {
-          cwd: step.cwd ? inside(workdir, step.cwd) : workdir,
-          env,
-          signal: ctx.signal,
-          log: (line, stream) => ctx.log(line, stream),
-        });
+        const recent: string[] = [];
+        try {
+          await runStep(command, {
+            cwd: step.cwd ? inside(workdir, step.cwd) : workdir,
+            env,
+            signal: ctx.signal,
+            log: (line, stream) => {
+              recent.push(line);
+              if (recent.length > HINT_LINES) recent.shift();
+              ctx.log(line, stream);
+            },
+          });
+        } catch (error) {
+          if (error instanceof StepError && error.exitCode !== null) {
+            const hint = stepHint({
+              runtime: plan.runtime?.name,
+              platform: process.platform,
+              lines: recent,
+            });
+            if (hint) throw new StepError(`${error.message}. ${hint}`, error.exitCode);
+          }
+          throw error;
+        }
       }
     }
 
