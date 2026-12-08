@@ -65,4 +65,5 @@ jobs:
       # Installed for this user and uninstalled again, as a user does: in place, starting at
       # login, answering, then gone (the runner is thrown away afterwards).
       - name: Install and uninstall the engine
+        timeout-minutes: 10
         run: pnpm --filter @selfhost/engine run install-check

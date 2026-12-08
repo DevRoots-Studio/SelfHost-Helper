@@ -21,8 +21,15 @@ const installed = win
   : path.join(os.homedir(), ".local", "bin", "selfhost");
 /** Run the engine with a command; throws on a failing exit code, like a script would stop. */
 const sh = (exe, ...args) => {
-  const r = spawnSync(exe, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  console.log(`$ selfhost ${args.join(" ")}\n${`${r.stdout}${r.stderr}`.trim()}`);
+  console.log(`$ selfhost ${args.join(" ")}`);
+  // A command that hangs fails here, with its output so far, rather than holding up CI.
+  const r = spawnSync(exe, args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: 120_000,
+  });
+  console.log(`${r.stdout ?? ""}${r.stderr ?? ""}`.trim());
+  if (r.error) console.log(`(${r.error.message})`);
   if (r.status !== 0) throw new Error(`selfhost ${args.join(" ")} exited with ${r.status}`);
   return r.stdout;
 };
