@@ -66,10 +66,10 @@ sh(installed, "uninstall");
 await new Promise((resolve) => setTimeout(resolve, 5000)); // Windows deletes it after it exits
 check(!fs.existsSync(installed), "the executable is gone");
 check(!registered(), "it no longer starts at login");
-let answers = true;
+let answers;
 try {
   answers = /running/.test(sh(built, "status"));
 } catch {
-  answers = false;
+  answers = false; // status exits non-zero when nothing answers
 }
 check(!answers, "the engine stopped");
