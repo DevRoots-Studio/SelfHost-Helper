@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/backups"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/domains"
 	"io"
 	"net"
 	"net/http"
@@ -118,6 +119,7 @@ type Server struct {
 	Workbench  *workbench.Service
 	Git        *workbench.Git
 	Backups    *backups.Service
+	Domains    *domains.Service
 	Shutdown   func()
 	Log        func(string)
 
@@ -137,6 +139,9 @@ func (s *Server) Handler(t Transport) http.Handler {
 	}
 	if s.Terminal != nil {
 		all = append(all, s.terminalRoutes()...)
+	}
+	if s.Domains != nil {
+		all = append(all, s.domainRoutes()...)
 	}
 	if s.Backups != nil {
 		all = append(all, s.backupRoutes()...)

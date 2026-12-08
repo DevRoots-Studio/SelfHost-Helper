@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/backups"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/domains"
 	"io/fs"
 	"log"
 	"net"
@@ -220,10 +221,21 @@ func Serve(version string, self []string) error {
 	// Push-to-deploy (ADR-0034) and scheduled redeploys (ADR-0048).
 	automations := &automation.Service{DB: database, Runner: runner, Secrets: box, Events: bus,
 		Remote: &automation.Remote{Git: git}, Jobs: queue, Log: say}
+	// Apps' domains with automatic HTTPS, through a managed Caddy (ADR-0025, ADR-0052).
+	caddy := &domains.Caddy{DataDir: dataDir, Executable: func(ctx context.Context) (string, error) {
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+		defer cancel()
+		return domains.Install{Dir: filepath.Join(dataDir, "tools", "caddy"), Mirror: platform.Env("SELFHOST_CADDY_MIRROR"),
+			Log: func(line string) { say("Caddy: " + line) }}.Run(ctx)
+	}}
+	domainService := &domains.Service{DB: database, Caddy: caddy, DataDir: dataDir}
 	service.Removed = func(ctx context.Context, ids []string) {
 		statsService.Forget(ctx, ids)
 		terminal.Forget(ids)
 		automations.Forget(ids)
+		if err := domainService.Forget(ctx, ids); err != nil {
+			say("Couldn't drop removed apps' domains: " + err.Error())
+		}
 	}
 
 	stop := make(chan struct{})
@@ -244,6 +256,7 @@ func Serve(version string, self []string) error {
 		Workbench:  bench,
 		Git:        &workbench.Git{Service: bench, Git: git},
 		Backups:    backupService,
+		Domains:    domainService,
 		Onboarding: &onboarding.Service{DB: database, Projects: service, Home: home, Git: git},
 		LogsDir:    runner.LogDir,
 		Shutdown:   shutdown,
@@ -280,6 +293,12 @@ func Serve(version string, self []string) error {
 		say("Starting background jobs failed: " + err.Error())
 	}
 	backupService.Schedule(context.Background())
+	go func() {
+		if err := domainService.Apply(context.Background()); err != nil {
+			say("Couldn't start Caddy: " + err.Error())
+		}
+	}()
+	defer caddy.Shutdown()
 	defer func() {
 		backupService.Stop()
 		automations.Stop()

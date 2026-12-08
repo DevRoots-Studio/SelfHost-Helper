@@ -37,6 +37,8 @@ Set the version with `-ldflags "-X main.version=1.2.0"`.
 | `internal/gitcli`     | runs the computer's Git, never asking for anything on a terminal    |
 | `internal/workbench`  | an app's files, search (ripgrep or built in) and its Git tab        |
 | `internal/backups`    | workspace backups (ADR-0051), opened by either engine               |
+| `internal/domains`    | apps' domains with automatic HTTPS, through a managed Caddy         |
+| `internal/download`   | managed downloads: checked against a pinned digest, then unpacked   |
 | `internal/platform`   | the data folder, pipe names and owner-only pipes per OS             |
 | `internal/contract`   | the JSON shapes of `packages/contracts` this engine serves          |
 
