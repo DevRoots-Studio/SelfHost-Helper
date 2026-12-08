@@ -23,6 +23,7 @@ import (
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/db"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/events"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/gitcli"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/keychain"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/native"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/onboarding"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/platform"
@@ -135,7 +136,14 @@ func Serve(version string, self []string) error {
 	defer database.Close()
 
 	secretEnv := platform.Env("SELFHOST_SECRET_KEY")
-	key, err := secretbox.Load(dataDir, secretEnv, func() (bool, error) {
+	// The OS keychain where there is one (SELFHOST_SECRET_STORE=file opts out), else a file.
+	var kc secretbox.Keychain
+	if secretEnv == "" && platform.Env("SELFHOST_SECRET_STORE") != "file" {
+		if k := keychain.System(); k != nil {
+			kc = k
+		}
+	}
+	key, err := secretbox.Load(dataDir, secretEnv, kc, keychain.KernelKey, func() (bool, error) {
 		n, err := db.CountSecrets(context.Background(), database)
 		return n > 0, err
 	})

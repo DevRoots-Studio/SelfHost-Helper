@@ -3,6 +3,7 @@
 package secretbox
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -90,52 +91,142 @@ type Loaded struct {
 	Source string
 }
 
-// Load finds the key (03-daemon core/secrets): SELFHOST_SECRET_KEY, then <dataDir>/secret.key,
-// else a new one in that file. A key is never replaced: losing it makes every secret unreadable.
+// Keychain is the part of the OS keychain the key is kept in.
+type Keychain interface {
+	Get(account string) (string, bool, error)
+	Set(account, value string) error
+}
+
+// Load finds the key that seals secrets at rest (03-daemon core/secrets), kept apart from the
+// database, the way the TypeScript engine does:
+//  1. SELFHOST_SECRET_KEY (base64): servers and containers manage it themselves;
+//  2. the OS keychain: desktops; an existing key file is moved there, and deleted only once the
+//     keychain gives it back;
+//  3. <dataDir>/secret.key (owner-only) where there is no keychain.
 //
-// The OS keychain, which the TypeScript engine prefers on desktops, comes in a later milestone
-// (ADR-0060): until then `hasSecrets` refuses to start with a new key when stored secrets exist,
-// since they were sealed with a key this engine can't reach.
-func Load(dataDir string, envKey string, hasSecrets func() (bool, error)) (Loaded, error) {
+// A key is never replaced: losing it would make every stored secret unreadable. So a new key is
+// only made when `hasSecrets` says nothing was sealed yet; else Load fails and says why.
+// `kernelKey` is a key the TypeScript engine left in the Linux kernel keyring, moved to the file.
+func Load(dataDir, envKey string, kc Keychain, kernelKey func(account string) (string, bool), hasSecrets func() (bool, error)) (Loaded, error) {
 	if envKey != "" {
 		key, err := decode(envKey, "SELFHOST_SECRET_KEY")
 		return Loaded{key, "environment"}, err
 	}
 	file := filepath.Join(dataDir, KeyFile)
-	if raw, err := os.ReadFile(file); err == nil {
-		key, err := decode(string(raw), file)
-		return Loaded{key, "file"}, err
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	fromFile, err := readKeyFile(file)
+	if err != nil {
 		return Loaded{}, err
+	}
+	account := KeychainAccount(dataDir)
+	if kc != nil {
+		if loaded, ok := fromKeychain(kc, account, dataDir, file, fromFile); ok {
+			return loaded, nil
+		}
+		// The keychain refused (locked, no permission): fall through to the file.
+	}
+	if fromFile != nil {
+		return Loaded{fromFile, "file"}, nil
+	}
+	if kernelKey != nil {
+		if value, ok := kernelKey(account); ok {
+			if key, err := decode(value, "the kernel keyring"); err == nil {
+				if err := writeKeyFile(dataDir, file, key); err != nil {
+					return Loaded{}, err
+				}
+				return Loaded{key, "file"}, nil
+			}
+		}
 	}
 	if has, err := hasSecrets(); err != nil {
 		return Loaded{}, err
 	} else if has {
-		return Loaded{}, errors.New("this data folder's secrets were sealed with a key kept in the OS keychain, " +
-			"which this engine can't read yet. Set SELFHOST_SECRET_KEY, or run the engine this folder came from")
+		return Loaded{}, errors.New("this data folder's secrets were sealed with a key this engine can't reach " +
+			"(the OS keychain didn't answer, and there's no " + KeyFile + "). Unlock the keychain, or set SELFHOST_SECRET_KEY")
 	}
 	key := make([]byte, 32)
 	_, _ = rand.Read(key)
-	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+	if err := writeKeyFile(dataDir, file, key); err != nil {
 		return Loaded{}, err
+	}
+	// Another process may have just created it: use whichever key is there.
+	stored, err := readKeyFile(file)
+	if err != nil || stored == nil {
+		return Loaded{key, "file"}, err
+	}
+	return Loaded{stored, "file"}, nil
+}
+
+func fromKeychain(kc Keychain, account, dataDir, file string, fromFile []byte) (Loaded, bool) {
+	stored, ok, err := kc.Get(account)
+	if err != nil {
+		return Loaded{}, false
+	}
+	if ok {
+		key, err := decode(stored, "the keychain")
+		if err != nil {
+			return Loaded{}, false
+		}
+		if fromFile != nil && !bytes.Equal(key, fromFile) {
+			// Two different keys: keep both and use the file, whose key matches older data.
+			return Loaded{fromFile, "file"}, true
+		}
+		if fromFile != nil {
+			_ = os.Remove(file)
+		}
+		return Loaded{key, "keychain"}, true
+	}
+	key := fromFile
+	if key == nil {
+		key = make([]byte, 32)
+		_, _ = rand.Read(key)
+	}
+	encoded := base64.StdEncoding.EncodeToString(key)
+	if kc.Set(account, encoded) != nil {
+		return Loaded{}, false
+	}
+	if back, ok, err := kc.Get(account); err == nil && ok && back == encoded {
+		if fromFile != nil {
+			_ = os.Remove(file)
+		}
+		return Loaded{key, "keychain"}, true
+	}
+	if fromFile == nil {
+		if writeKeyFile(dataDir, file, key) != nil {
+			return Loaded{}, false
+		}
+		if stored, err := readKeyFile(file); err == nil && stored != nil {
+			key = stored
+		}
+	}
+	return Loaded{key, "file"}, true
+}
+
+func readKeyFile(file string) ([]byte, error) {
+	raw, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return decode(string(raw), file)
+}
+
+// writeKeyFile never overwrites a key another process just created (the caller reads it back).
+func writeKeyFile(dataDir, file string, key []byte) error {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return err
 	}
 	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err == nil {
-		_, err = f.WriteString(base64.StdEncoding.EncodeToString(key))
-		_ = f.Close()
-		if err != nil {
-			return Loaded{}, err
-		}
-		return Loaded{key, "file"}, nil
+	if errors.Is(err, fs.ErrExist) {
+		return nil
 	}
-	if !errors.Is(err, fs.ErrExist) {
-		return Loaded{}, err
-	}
-	// Another process just created it: use theirs.
-	raw, err := os.ReadFile(file)
 	if err != nil {
-		return Loaded{}, err
+		return err
 	}
-	key, err = decode(string(raw), file)
-	return Loaded{key, "file"}, err
+	_, err = f.WriteString(base64.StdEncoding.EncodeToString(key))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }

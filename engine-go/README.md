@@ -29,7 +29,9 @@ Set the version with `-ldflags "-X main.version=1.2.0"`.
 | `internal/supervisor` | the supervisor, its protocol v1, and the engine's client for it     |
 | `internal/logs`       | log segments: NDJSON, rotated and zstd-compressed                   |
 | `internal/db`         | SQLite, migrated from a copy of `packages/db/migrations/sqlite`     |
-| `internal/secretbox`  | secrets at rest (AES-256-GCM) and the key file                      |
+| `internal/secretbox`  | secrets at rest (AES-256-GCM) and where the key is found            |
+| `internal/keychain`   | the key in the OS keychain, in the TypeScript engine's entries      |
+| `internal/stats`      | app CPU and memory from the process table, and their history        |
 | `internal/platform`   | the data folder, pipe names and owner-only pipes per OS             |
 | `internal/contract`   | the JSON shapes of `packages/contracts` this engine serves          |
 

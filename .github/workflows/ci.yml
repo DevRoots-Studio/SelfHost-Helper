@@ -80,6 +80,22 @@ jobs:
           test -z "$(gofmt -l .)" || { gofmt -l .; echo "Run gofmt -w ."; exit 1; }
           go vet ./...
           go test ./...
+      # The OS keychain the secret key is kept in, for real: a throwaway Secret Service on Linux,
+      # Credential Manager on Windows (each test removes its entry).
+      - name: Test the Go engine's keychain
+        if: runner.os != 'macOS'
+        shell: bash
+        working-directory: engine-go
+        env:
+          SELFHOST_KEYCHAIN_TEST: "1"
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get install -y -qq gnome-keyring dbus-daemon libsecret-tools >/dev/null
+            HOME="$RUNNER_TEMP/keyring-home" dbus-run-session -- sh -c \
+              'printf test | gnome-keyring-daemon --unlock --components=secrets >/dev/null && go test -count=1 -v ./internal/keychain'
+          else
+            go test -count=1 -v ./internal/keychain
+          fi
       - name: Run the Go engine
         shell: bash
         working-directory: engine-go

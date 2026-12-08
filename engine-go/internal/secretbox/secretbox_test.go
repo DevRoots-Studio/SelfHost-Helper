@@ -2,6 +2,7 @@ package secretbox
 
 import (
 	"bytes"
+	"encoding/base64"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -62,11 +63,11 @@ if (mode === "seal") {
 func TestLoadKeepsTheKeyAndRefusesToLoseSecrets(t *testing.T) {
 	dir := t.TempDir()
 	none := func() (bool, error) { return false, nil }
-	first, err := Load(dir, "", none)
+	first, err := Load(dir, "", nil, nil, none)
 	if err != nil || first.Source != "file" {
 		t.Fatal(first, err)
 	}
-	again, _ := Load(dir, "", none)
+	again, _ := Load(dir, "", nil, nil, none)
 	if !bytes.Equal(first.Key, again.Key) {
 		t.Fatal("key changed")
 	}
@@ -75,7 +76,87 @@ func TestLoadKeepsTheKeyAndRefusesToLoseSecrets(t *testing.T) {
 		t.Fatalf("key file mode %v", info.Mode())
 	}
 	other := t.TempDir()
-	if _, err := Load(other, "", func() (bool, error) { return true, nil }); err == nil {
+	if _, err := Load(other, "", nil, nil, func() (bool, error) { return true, nil }); err == nil {
 		t.Fatal("made a new key over existing secrets")
+	}
+}
+
+type memKeychain struct {
+	entries map[string]string
+	broken  bool // Set "succeeds" but nothing is kept, like a keychain that refuses quietly
+	calls   int
+}
+
+func (k *memKeychain) Get(account string) (string, bool, error) {
+	v, ok := k.entries[account]
+	return v, ok, nil
+}
+
+func (k *memKeychain) Set(account, value string) error {
+	k.calls++
+	if !k.broken {
+		k.entries[account] = value
+	}
+	return nil
+}
+
+func TestLoadMovesTheKeyIntoTheKeychain(t *testing.T) {
+	dir := t.TempDir()
+	none := func() (bool, error) { return false, nil }
+	file, err := Load(dir, "", nil, nil, none)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kc := &memKeychain{entries: map[string]string{}}
+	moved, err := Load(dir, "", kc, nil, none)
+	if err != nil || moved.Source != "keychain" || !bytes.Equal(moved.Key, file.Key) {
+		t.Fatal(moved, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, KeyFile)); !os.IsNotExist(err) {
+		t.Fatal("the key file stayed after the keychain kept the key")
+	}
+	again, _ := Load(dir, "", kc, nil, none)
+	if again.Source != "keychain" || !bytes.Equal(again.Key, file.Key) {
+		t.Fatal(again)
+	}
+	// The same entry name the TypeScript engine uses.
+	if _, ok := kc.entries[KeychainAccount(dir)]; !ok {
+		t.Fatal(kc.entries)
+	}
+}
+
+func TestLoadKeepsTheFileWhenTheKeychainDoesntKeepTheKey(t *testing.T) {
+	dir := t.TempDir()
+	none := func() (bool, error) { return false, nil }
+	kc := &memKeychain{entries: map[string]string{}, broken: true}
+	first, err := Load(dir, "", kc, nil, none)
+	if err != nil || first.Source != "file" {
+		t.Fatal(first, err)
+	}
+	again, _ := Load(dir, "", kc, nil, none)
+	if !bytes.Equal(first.Key, again.Key) {
+		t.Fatal("key changed")
+	}
+	// Two different keys: the file's, which matches older data, wins.
+	kc.broken = false
+	kc.entries[KeychainAccount(dir)] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+	both, _ := Load(dir, "", kc, nil, none)
+	if both.Source != "file" || !bytes.Equal(both.Key, first.Key) {
+		t.Fatal(both)
+	}
+}
+
+func TestLoadMovesAKernelKeyringKeyToTheFile(t *testing.T) {
+	dir := t.TempDir()
+	key := bytes.Repeat([]byte{7}, 32)
+	kernel := func(account string) (string, bool) {
+		return base64.StdEncoding.EncodeToString(key), account == KeychainAccount(dir)
+	}
+	got, err := Load(dir, "", nil, kernel, func() (bool, error) { return true, nil })
+	if err != nil || got.Source != "file" || !bytes.Equal(got.Key, key) {
+		t.Fatal(got, err)
+	}
+	if again, _ := Load(dir, "", nil, nil, func() (bool, error) { return true, nil }); !bytes.Equal(again.Key, key) {
+		t.Fatal("the moved key wasn't kept")
 	}
 }
