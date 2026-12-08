@@ -30,6 +30,9 @@ jobs:
   installers:
     name: Installers (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
+    # The release key is a secret of the "production" environment. Only tag builds use it, so
+    # pull request builds never see the key and make unsigned engines.
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'production' || '' }}
     strategy:
       fail-fast: false
       matrix:
