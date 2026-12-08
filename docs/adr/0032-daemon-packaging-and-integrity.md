@@ -1,6 +1,7 @@
 # ADR-0032: Daemon shipped as a compiled folder with a signed integrity manifest
 
-- **Status:** Accepted
+- **Status:** Accepted; the folder and its manifest superseded by ADR-0059 (one executable, listed
+  in a signed `engine.json`)
 - **Date:** 2026-11-27
 
 ## Context

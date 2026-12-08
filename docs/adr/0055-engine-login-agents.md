@@ -1,6 +1,6 @@
 # ADR-0055: How the engine starts at login on each system
 
-- **Status:** Accepted (implements mode 1 of ADR-0014)
+- **Status:** Superseded by ADR-0059 (the engine registers its own login start)
 - **Date:** 2026-12-07
 - **Deciders:** Dead Signal
 

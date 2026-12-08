@@ -68,9 +68,20 @@ servers too (04-client, 03-daemon).
    it again; the apps keep running under the supervisor. `SELFHOST_RELEASES_URL` points it at a
    mirror, whose files must still carry the signature. The code that reads and checks the list
    is in `@selfhost/client-sdk/node`, for the desktop app too.
-3. The desktop app stops shipping the engine: it finds the local engine, offers to install it,
-   and the engine copies (ADR-0057), the file list check (ADR-0032) and the swap after an update
-   (ADR-0058) move into or are replaced by the engine's own updater.
+3. The desktop app stops shipping the engine. Installers carry the app and its interface only
+   (no Node, no `node_modules`). An installed app runs the engine where `selfhost install` puts
+   it (`selfhost serve`, logging to the engine's own `engine.log`). When it isn't there, the
+   start screen offers **Install the engine**: the app reads the Latest release's `engine.json`,
+   refuses it without the release key's signature (whose public half is built into the app),
+   downloads this OS's file, checks it against the list, and runs its `install`. When the running
+   engine is older than the app (after the app updated), the app runs the engine's `update`.
+   Replaced: the engine copies (ADR-0057), the folder's file list (ADR-0032's manifest; the
+   signed `engine.json` does its job), the swap after an update (ADR-0058) and the app's own
+   login start (ADR-0055; the engine registers itself). The app removes what v1.0.0 left of
+   them: the copies, the Windows Run value `SelfHost Helper engine` (an old one runs the app with
+   `--start-engine`, which now only removes it), the systemd unit `selfhost-helper-engine.service`,
+   and the launchd agent while it still runs a copy. Uninstalling the app leaves the engine,
+   which has its own uninstall.
 4. Releases publish the engine per OS beside the desktop app's installers (done with 2b: each
    compiled with the release key and run by the smoke test before the draft is made).
 

@@ -19,6 +19,7 @@ export function createBrokerRouter(
     local: {
       status: os.local.status.handler(() => broker.localStatus()),
       start: os.local.start.handler(() => broker.startLocal()),
+      install: os.local.install.handler(() => broker.installLocal()),
       claim: os.local.claim.handler(({ input }) => broker.claimLocal(input)),
       signIn: os.local.signIn.handler(({ input }) => broker.signInLocalOwner(input)),
     },

@@ -12,7 +12,7 @@ on:
       - .github/workflows/release.yml
       - apps/client/electron-builder.yml
       - apps/client/scripts/stage.mjs
-      - apps/client/src/engine/integrity.ts
+      - apps/client/src/engine/**
       - apps/client/build/**
       - apps/engine/**
   workflow_dispatch:
@@ -63,7 +63,7 @@ jobs:
       - name: Stage
         shell: bash
         run: |
-          # A release's engine must be signed (ADR-0032); pull requests build unsigned ones.
+          # A release's engine list must be signed (ADR-0059); pull requests build without the key.
           if [[ "$GITHUB_REF" == refs/tags/v* && -z "$SELFHOST_RELEASE_KEY" ]]; then
             echo "::error::Set the SELFHOST_RELEASE_KEY secret (the Ed25519 release key, PKCS#8 PEM) to release."
             exit 1
@@ -81,12 +81,6 @@ jobs:
           # Sign (ad hoc) on pull requests too, as tag builds do: otherwise a PR never sees what
           # signing changes, like the engine's files before signIgnore (v1.0.0's first build).
           CSC_FOR_PULL_REQUEST: "true"
-      - name: Check the packaged engine
-        working-directory: apps/client
-        # The installed app checks its engine against the file list before starting it (ADR-0032).
-        run: node scripts/check-packaged.mjs
-        env:
-          SELFHOST_RELEASE_KEY: ${{ secrets.SELFHOST_RELEASE_KEY }}
       # Both Mac jobs write v1-mac.yml; kept apart here, the release job merges them.
       - name: Name the Mac update file by architecture
         if: runner.os == 'macOS'

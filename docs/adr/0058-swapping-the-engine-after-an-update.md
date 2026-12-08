@@ -1,6 +1,6 @@
 # ADR-0058: The app swaps an older engine for its own after an update
 
-- **Status:** Accepted (implements "Bundled daemon: updated by the client" in 13)
+- **Status:** Superseded by ADR-0059 (the app runs the engine's own `update`)
 - **Date:** 2026-12-07
 - **Deciders:** Dead Signal
 

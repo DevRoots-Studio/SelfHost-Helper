@@ -17,9 +17,18 @@ export function useStartEngine() {
   });
 }
 
+/** Install the engine on this computer, which also starts it (ADR-0059). */
+export function useInstallEngine() {
+  return useAction(async () => {
+    await (await connectBroker()).local.install();
+    refresh(localStatusAtom, connectionsAtom);
+  });
+}
+
 /** The engine on this computer is stopped: say so, and offer to start it. */
 export function EngineStopped({ status }: { status: LocalDaemonStatus }) {
   const start = useStartEngine();
+  if (status.canInstall || status.installing) return <EngineMissing status={status} />;
   const starting = status.starting || start.pending;
   return (
     <>
@@ -45,6 +54,36 @@ export function EngineStopped({ status }: { status: LocalDaemonStatus }) {
       {start.error && (
         <Alert tone="error" title="The engine didn't start">
           <span className="whitespace-pre-wrap break-words">{start.error}</span>
+        </Alert>
+      )}
+    </>
+  );
+}
+
+/** No engine on this computer: offer to download and install it. */
+function EngineMissing({ status }: { status: LocalDaemonStatus }) {
+  const install = useInstallEngine();
+  const installing = status.installing || install.pending;
+  return (
+    <>
+      <Alert
+        tone={installing ? "info" : "warning"}
+        title={installing ? "Installing the engine…" : "The engine isn't installed"}
+        action={
+          installing ? null : (
+            <Button size="sm" onClick={() => void install.run()}>
+              Install the engine
+            </Button>
+          )
+        }
+      >
+        {installing
+          ? "Downloading it and checking it's the real one. This takes a minute."
+          : "It's the part that keeps your apps running, even when this window is closed. It installs for you only and starts when you log in."}
+      </Alert>
+      {install.error && (
+        <Alert tone="error" title="The engine didn't install">
+          <span className="whitespace-pre-wrap break-words">{install.error}</span>
         </Alert>
       )}
     </>

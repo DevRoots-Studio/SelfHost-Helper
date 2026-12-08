@@ -3,11 +3,9 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, nativeTheme, shell } from "electron";
-import { createLocalDaemonClient, defaultLocalPipePath } from "@selfhost/client-sdk/node";
-import { bundledEngine, bundledEnginePrepare, createAppBroker } from "./broker/setup.js";
-import { EngineLauncher, launchPlan } from "./engine/engine-launcher.js";
-import { swapOlderEngine } from "./engine/engine-swap.js";
-import { START_ENGINE_FLAG, pipeAnswers, registerLoginAgent } from "./engine/login-agent.js";
+import { createLocalDaemonClient } from "@selfhost/client-sdk/node";
+import { createAppBroker, installedEngine } from "./broker/setup.js";
+import { retireBundledEngine } from "./engine/engine-install.js";
 import { serveBrokerPorts } from "./ipc/broker-port.js";
 import { serveFolderPicker } from "./ipc/folder-picker.js";
 import { serveUpdates } from "./ipc/updates.js";
@@ -31,10 +29,14 @@ const devUrl = process.env.SELFHOST_UI_DEV_URL;
 // Clicked selfhost://join links (ADR-0008): the page takes them from here.
 const invites = new InviteLinkInbox();
 
-// ADR-0055: at login (Windows), the app only starts the engine and quits, with no window. Before
-// the single-instance lock, so someone opening the app meanwhile still gets their window.
-if (process.argv.includes(START_ENGINE_FLAG)) {
-  app.whenReady().then(startEngineAtLogin, () => app.exit(1));
+// v1.0.0 started its engine at login (Windows) by running the app with this flag. The engine now
+// starts itself (ADR-0059): remove that login item, with no window, and quit. Before the
+// single-instance lock, so someone opening the app meanwhile still gets their window.
+if (process.argv.includes("--start-engine")) {
+  app.whenReady().then(
+    () => retireLeftovers().finally(() => app.exit(0)),
+    () => app.exit(1),
+  );
 }
 // ADR-0029: exactly one client instance; a second launch focuses the first.
 else if (!app.requestSingleInstanceLock()) {
@@ -85,8 +87,8 @@ async function start(): Promise<void> {
   lockPermissions(allowedOrigin);
 
   // The main process owns every daemon connection; the renderer gets a port to the broker.
-  const { broker, handler, engine, localEndpoint } = await createAppBroker();
-  void startEngineIfNeeded(broker, engine, localEndpoint);
+  const { broker, handler, engine, installer, localEndpoint } = await createAppBroker();
+  void startEngineIfNeeded(broker, engine, installer, localEndpoint);
   const isOurWindow = (sender: Electron.WebContents, origin: string) =>
     sender === mainWindow?.webContents && origin === allowedOrigin;
   serveBrokerPorts(handler, isOurWindow);
@@ -139,109 +141,54 @@ async function start(): Promise<void> {
   updater.start();
 }
 
+type AppBroker = Awaited<ReturnType<typeof createAppBroker>>;
+
 /**
  * Start the engine on this computer when the app opens (ADR-0014), unless this device only uses
- * workspaces on other computers. It runs detached, so it keeps going after the app quits.
+ * workspaces on other computers. It runs detached, so it keeps going after the app quits. An
+ * installed engine older than this app is asked to update itself (ADR-0059).
  * `SELFHOST_NO_ENGINE_START=1` turns this off; the start screen still offers a button.
  */
 async function startEngineIfNeeded(
-  broker: Awaited<ReturnType<typeof createAppBroker>>["broker"],
-  engine: Awaited<ReturnType<typeof createAppBroker>>["engine"],
+  broker: AppBroker["broker"],
+  engine: AppBroker["engine"],
+  installer: AppBroker["installer"],
   localEndpoint: string,
 ): Promise<void> {
-  if (process.env.SELFHOST_NO_ENGINE_START === "1" || !engine.canStart) return;
+  if (process.env.SELFHOST_NO_ENGINE_START === "1") return;
   const connections = broker.list();
   const remoteOnly = connections.length > 0 && connections.every((c) => c.kind === "remote");
   if (remoteOnly) return;
   try {
-    // The copy the login agent starts must exist first (ADR-0057), also while an engine runs.
-    await engine.prepare();
-    // This device runs its own engine: it starts at login from now on (ADR-0014, ADR-0055).
-    void ensureLoginAgent().catch((error: unknown) =>
-      console.error("Couldn't register the engine to start at login:", error),
-    );
+    if (engine.canStart) void retireLeftovers();
     if (await broker.localRunning()) {
-      // After an update the engine from before keeps running: swap it (ADR-0058).
-      if (bundledEngine()) await swapAfterUpdate(localEndpoint, broker, engine);
+      if (installer) {
+        const hello = await createLocalDaemonClient(localEndpoint).system.hello();
+        if (await installer.updateIfOlder(app.getVersion(), hello.daemonVersion)) {
+          console.log(`Updated the engine from ${hello.daemonVersion}`);
+        }
+      }
       return;
     }
-    await engine.start();
+    if (engine.canStart) await engine.start();
   } catch (error) {
     // The start screen shows the engine as stopped and can try again with the reason.
     console.error(error instanceof Error ? error.message : error);
   }
 }
 
-/** Stop an engine older than this app's and start the new one; apps keep running (ADR-0058). */
-async function swapAfterUpdate(
-  endpoint: string,
-  broker: Awaited<ReturnType<typeof createAppBroker>>["broker"],
-  engine: Awaited<ReturnType<typeof createAppBroker>>["engine"],
-): Promise<void> {
-  const client = createLocalDaemonClient(endpoint);
-  const result = await swapOlderEngine({
-    appVersion: app.getVersion(),
-    hello: () => client.system.hello(),
-    shutdown: () => client.system.shutdown(),
-    running: () => broker.localRunning(),
-    start: () => engine.start(),
-  });
-  if (result.swapped) console.log(`Swapped the engine from ${result.from} for ${app.getVersion()}`);
-  else if (result.reason === "too-old-to-ask") {
-    console.log("The running engine can't be asked to stop; the new one starts at the next login.");
-  }
-}
-
-/**
- * Register this user's login agent for the bundled engine (installed apps only). Idempotent, so
- * an update that moved the engine brings it up to date. `SELFHOST_NO_LOGIN_AGENT=1` skips it.
- */
-async function ensureLoginAgent(): Promise<void> {
-  const bundled = bundledEngine();
-  if (!bundled || process.env.SELFHOST_NO_LOGIN_AGENT === "1") return;
-  const result = await registerLoginAgent({
-    platform: process.platform,
-    home: os.homedir(),
-    engine: {
-      node: bundled.node,
-      entry: bundled.entry,
-      logFile: path.join(app.getPath("logs"), "engine.log"),
-      pathEnv: process.env.PATH ?? "",
-    },
-    setWindowsLoginItem: (args) =>
-      app.setLoginItemSettings({
-        openAtLogin: true,
-        path: process.execPath,
-        args: [...args],
-        name: "SelfHost Helper engine",
-      }),
-  });
-  if (!result.registered) console.log(`The engine won't start at login: ${result.reason}`);
-}
-
-/** `--start-engine` (the Windows login item): start the engine if it isn't running, then quit. */
-async function startEngineAtLogin(): Promise<void> {
-  const endpoint = defaultLocalPipePath();
-  const bundled = bundledEngine();
-  const engine = new EngineLauncher({
-    plan: launchPlan({
-      env: process.env,
-      localEndpoint: endpoint,
-      defaultEndpoint: endpoint,
-      daemonEntry: bundled?.entry,
-      node: bundled?.node,
-      preparedEntry: bundled !== undefined,
-    }),
-    logFile: path.join(app.getPath("logs"), "engine.log"),
-    probe: () => pipeAnswers(endpoint),
-    prepare: bundledEnginePrepare(),
-  });
+/** What v1.0.0 left when it shipped the engine inside the app (installed apps only). */
+async function retireLeftovers(): Promise<void> {
+  if (!installedEngine()) return;
   try {
-    await engine.start();
+    await retireBundledEngine({
+      platform: process.platform,
+      env: process.env,
+      homedir: os.homedir(),
+    });
   } catch (error) {
-    console.error(error instanceof Error ? error.message : error);
+    console.error("Couldn't remove the old engine's leftovers:", error);
   }
-  app.exit(0);
 }
 
 app.on("window-all-closed", () => {

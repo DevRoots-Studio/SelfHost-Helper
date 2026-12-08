@@ -22,9 +22,8 @@ files:
   - "**/*"
   - "!**/node_modules/**"
 
+# The engine isn't in the app: it's installed apart, per user (ADR-0059).
 extraResources:
-  - from: stage/selfhost
-    to: selfhost
   - from: stage/ui
     to: ui
 
@@ -50,7 +49,7 @@ nsis:
   perMachine: false
   allowToChangeInstallationDirectory: false
   deleteAppDataOnUninstall: false
-  # Uninstalling also stops and removes the engine's copies and its login item (ADR-0057).
+  # Uninstalling removes what v1.0.0 left of the engine it shipped (ADR-0059).
   include: build/installer.nsh
 
 mac:
@@ -58,11 +57,6 @@ mac:
   category: public.app-category.developer-tools
   # Ad-hoc signed (ADR-0018): Gatekeeper says "unidentified developer", not "damaged".
   identity: "-"
-  # The engine's files are listed and signed in its own manifest (ADR-0032); codesign rewrites
-  # Mach-O files it signs, so they would no longer match. The engine runs from a copy outside the
-  # app (ADR-0057), and its binaries carry their own signatures (Node's, and the linker's ad-hoc
-  # one on arm64).
-  signIgnore: ["/Contents/Resources/selfhost/"]
   hardenedRuntime: false
   gatekeeperAssess: false
 dmg:
