@@ -46,6 +46,10 @@ selfhost/
   user, it is not DRM.
 - V8 bytecode is tied to the exact Node version — the bundled runtime is pinned and bytecode is compiled per release in
   CI. Stack traces need source maps kept privately for error reports (ADR-0016).
+- Nothing may change the engine's files after the stage lists them. On macOS, electron-builder's
+  ad-hoc signing (ADR-0018) rewrites every Mach-O file it signs, so it skips the engine's folder
+  (`mac.signIgnore`). Pull requests sign too (`CSC_FOR_PULL_REQUEST`), so the packaged-engine
+  check sees what a release build does.
 
 ## Alternatives considered
 
