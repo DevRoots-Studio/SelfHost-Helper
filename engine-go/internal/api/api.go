@@ -27,6 +27,7 @@ import (
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/stats"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/team"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/toolchain"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/workbench"
 )
 
 // APIVersion is the contract version this engine serves (packages/contracts api/version.ts).
@@ -113,6 +114,7 @@ type Server struct {
 	Stats      *stats.Service
 	Terminal   *projects.Terminal
 	Automation *automation.Service
+	Workbench  *workbench.Service
 	Shutdown   func()
 	Log        func(string)
 
@@ -132,6 +134,9 @@ func (s *Server) Handler(t Transport) http.Handler {
 	}
 	if s.Terminal != nil {
 		all = append(all, s.terminalRoutes()...)
+	}
+	if s.Workbench != nil {
+		all = append(all, s.filesRoutes()...)
 	}
 	if s.Automation != nil {
 		all = append(all, s.automationRoutes()...)

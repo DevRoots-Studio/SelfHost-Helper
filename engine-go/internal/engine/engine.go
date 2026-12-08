@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,6 +36,8 @@ import (
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/supervisor"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/team"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/toolchain"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/tools"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/workbench"
 )
 
 // LockFile holds the pid of the engine serving a data folder.
@@ -234,6 +237,7 @@ func Serve(version string, self []string) error {
 		Stats:      statsService,
 		Terminal:   terminal,
 		Automation: automations,
+		Workbench:  &workbench.Service{DB: database, Ripgrep: ripgrep(dataDir)},
 		Onboarding: &onboarding.Service{DB: database, Projects: service, Home: home, Git: git},
 		LogsDir:    runner.LogDir,
 		Shutdown:   shutdown,
@@ -352,4 +356,22 @@ func envList(env map[string]string) []string {
 		out = append(out, k+"="+v)
 	}
 	return out
+}
+
+// ripgrep is the search's ripgrep: the one the TypeScript engine downloaded into the data folder
+// (10-toolchain "managed downloads"), else the computer's own; "" when there's neither.
+func ripgrep(dataDir string) func() string {
+	return func() string {
+		name := "rg"
+		if runtime.GOOS == "windows" {
+			name = "rg.exe"
+		}
+		dir := filepath.Join(dataDir, "tools", "ripgrep", "15.2.0")
+		if _, err := os.Stat(filepath.Join(dir, ".selfhost-installed")); err == nil {
+			if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+				return filepath.Join(dir, name)
+			}
+		}
+		return tools.Find("rg")
+	}
 }

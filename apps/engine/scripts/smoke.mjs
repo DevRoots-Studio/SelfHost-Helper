@@ -145,6 +145,16 @@ try {
     throw new Error(`automation: ${JSON.stringify(cleared)}`);
   }
   console.log(`automation: next run ${next.toISOString()}`);
+
+  // The app's files: listed, read and searched.
+  const listing = await owner.files.list({ id: appService.id });
+  const entry = listing.entries.find((e) => e.kind === "file");
+  const file = entry && (await owner.files.read({ id: appService.id, path: entry.path }));
+  const found = await owner.files.search({ id: appService.id, query: "createServer" });
+  if (!file || file.content === null || found.matches.length === 0) {
+    throw new Error(`files: ${JSON.stringify({ listing, found })}`);
+  }
+  console.log(`files: ${listing.entries.length} entries; search (${found.engine}): ok`);
   await until("a deployment's events", () =>
     seen.some((e) => e.type === "deployment.state_changed" && e.state === "running"),
   );
