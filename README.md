@@ -1,3 +1,4 @@
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/DevRoots-Studio/SelfHost-Helper)
 # SelfHost Helper — V1
 
 > **Status: in development, not released yet.** This branch (`v1`) is the ground-up rebuild of SelfHost Helper. See [what is done and what is next](docs/status.md).
