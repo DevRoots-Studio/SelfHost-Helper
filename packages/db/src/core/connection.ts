@@ -19,6 +19,18 @@ export function useMigrationsFrom(root: string): void {
   migrationsRoot = root;
 }
 
+/**
+ * SQLite's native addon, when the caller loaded it: the single-file engine embeds it and passes it
+ * in, since better-sqlite3 otherwise looks for it beside its own files, where the build machine had
+ * them.
+ */
+let sqliteAddon: object | undefined;
+
+/** Open SQLite databases with this loaded `better_sqlite3.node`. Call before opening a database. */
+export function useSqliteAddon(addon: object): void {
+  sqliteAddon = addon;
+}
+
 export const sqliteMigrations = (): string => path.join(migrationsRoot, "sqlite");
 export const pgMigrations = (): string => path.join(migrationsRoot, "pg");
 
@@ -78,7 +90,11 @@ async function backupIfMigrationsPending(
 export async function openDatabase(config: DatabaseConfig): Promise<Connection> {
   if (config.dialect === "sqlite") {
     if (config.file !== ":memory:") fs.mkdirSync(path.dirname(config.file), { recursive: true });
-    const sqlite = new Database(config.file);
+    // better-sqlite3 takes the loaded addon as well as a path (lib/binding.js); its types say string.
+    const sqlite = new Database(
+      config.file,
+      sqliteAddon ? { nativeBinding: sqliteAddon as unknown as string } : undefined,
+    );
     sqlite.pragma("journal_mode = WAL");
     sqlite.pragma("synchronous = NORMAL");
     sqlite.pragma("busy_timeout = 5000");

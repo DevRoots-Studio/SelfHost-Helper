@@ -384,6 +384,13 @@ becomes one executable, installed apart from the desktop app, in four steps (ADR
 4. Releases publish the engine per OS, each installed and run by CI first. Then V1 is released
    again, as 1.1.0.
 
+**1.1.0's engine doesn't start on users' computers** (pulled back to a pre-release on 12 Dec
+2026; v0.41.0 is Latest again). Bun didn't embed SQLite's addon: better-sqlite3 looked for it in
+the build machine's `node_modules`, which only CI's machine has, so the smoke test passed there.
+The compile script now `require`s the addon directly so it's embedded, `selfhost serve` passes it
+to `@selfhost/db` (`useSqliteAddon`), and in CI the smoke test moves the addon packages out of
+`node_modules` until the engine answers. Ships in 1.1.1.
+
 After that, an engine rewrite in a compiled language (Rust or another) is on the table, behind
 the same API.
 
