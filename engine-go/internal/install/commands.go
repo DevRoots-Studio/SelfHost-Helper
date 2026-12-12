@@ -85,10 +85,17 @@ func Start(exe, logFile, pipe string, timeout time.Duration) (bool, error) {
 		return false, err
 	}
 	fmt.Fprintf(log, "\n--- starting the engine at %s ---\n", time.Now().UTC().Format("2006-01-02T15:04:05.000Z"))
-	cmd := exec.Command(exe, "serve")
-	cmd.Stdout, cmd.Stderr = log, log
-	supervisor.DetachAttr(cmd)
-	err = cmd.Start()
+	start := func(detach func(*exec.Cmd)) (*exec.Cmd, error) {
+		cmd := exec.Command(exe, "serve")
+		cmd.Stdout, cmd.Stderr = log, log
+		detach(cmd)
+		return cmd, cmd.Start()
+	}
+	cmd, err := start(supervisor.DetachAttr)
+	if err != nil {
+		// Windows: a job that forbids breaking away (CI runners, some terminals) refuses it.
+		cmd, err = start(supervisor.DetachAttrInJob)
+	}
 	_ = log.Close()
 	if err != nil {
 		return false, fmt.Errorf("couldn't run %s: %w", exe, err)
@@ -198,7 +205,7 @@ func Install(version string, out io.Writer) error {
 
 	home, _ := os.UserHomeDir()
 	where, err := RegisterLogin(LoginFacts{GOOS: runtime.GOOS, Home: home, Layout: layout,
-		PathEnv: os.Getenv("PATH"), SystemRoot: os.Getenv("SystemRoot")}, RunCommand)
+		PathEnv: os.Getenv("PATH"), SystemRoot: os.Getenv("SystemRoot"), TmpDir: os.Getenv("TMPDIR")}, RunCommand)
 	if err != nil {
 		// A server or container without a user session (no `systemd --user`): it still runs, and
 		// whatever starts programs there can run `selfhost serve`.

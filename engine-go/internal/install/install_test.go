@@ -80,10 +80,14 @@ func TestLoginStart(t *testing.T) {
 		t.Fatal(got)
 	}
 	layout := LayoutFor("linux", "/home/a b", "", "/home/a b/data")
-	plist := LaunchdPlist(layout, "/usr/bin:/a&b")
+	plist := LaunchdPlist(layout, "/usr/bin:/a&b", "/var/folders/x/T/")
 	if !strings.Contains(plist, "<string>/home/a b/.local/bin/selfhost</string>\n    <string>serve</string>") ||
-		!strings.Contains(plist, "<string>/usr/bin:/a&amp;b</string>") {
+		!strings.Contains(plist, "<string>/usr/bin:/a&amp;b</string>") ||
+		!strings.Contains(plist, "<key>TMPDIR</key>\n    <string>/var/folders/x/T/</string>\n  </dict>") {
 		t.Fatal(plist)
+	}
+	if strings.Contains(LaunchdPlist(layout, "/usr/bin", ""), "TMPDIR") {
+		t.Fatal("no TMPDIR to pass, none written")
 	}
 	unit := SystemdUnitFile(layout, "/usr/bin:/100%")
 	for _, want := range []string{`ExecStart="/home/a b/.local/bin/selfhost" serve`, `Environment="PATH=/usr/bin:/100%%"`, "Restart=on-failure"} {

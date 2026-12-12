@@ -158,10 +158,13 @@ func Serve(version string, self []string) error {
 			kc = k
 		}
 	}
+	// The keychain can wait for someone to unlock it; say so rather than seem stuck.
+	slow := time.AfterFunc(5*time.Second, func() { say("Waiting for the OS keychain to give the secrets key...") })
 	key, err := secretbox.Load(dataDir, secretEnv, kc, keychain.KernelKey, func() (bool, error) {
 		n, err := db.CountSecrets(context.Background(), database)
 		return n > 0, err
 	})
+	slow.Stop()
 	if err != nil {
 		return err
 	}

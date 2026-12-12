@@ -59,6 +59,10 @@ type LoginFacts struct {
 	PathEnv string
 	// SystemRoot is Windows' folder (%SystemRoot%), for conhost.exe.
 	SystemRoot string
+	// TmpDir is macOS's per-user temporary folder ($TMPDIR), where the engine's socket is: launchd
+	// doesn't pass it to agents, so without it the engine would listen in /tmp instead, where
+	// neither the CLI nor the desktop app looks.
+	TmpDir string
 }
 
 // RunKeyCommand is the Run key's command: the engine started in the background, with no window.
@@ -73,9 +77,13 @@ func RunKeyCommand(exe, systemRoot string) string {
 var xmlEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
 
 // LaunchdPlist is the launchd user agent: runs at login, restarted only after a crash (not after
-// a clean exit).
-func LaunchdPlist(l Layout, pathEnv string) string {
+// a clean exit). tmpDir is $TMPDIR, set for the engine when not empty.
+func LaunchdPlist(l Layout, pathEnv, tmpDir string) string {
 	x := xmlEscaper.Replace
+	tmp := ""
+	if tmpDir != "" {
+		tmp = "\n    <key>TMPDIR</key>\n    <string>" + x(tmpDir) + "</string>"
+	}
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -90,7 +98,7 @@ func LaunchdPlist(l Layout, pathEnv string) string {
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
-    <string>` + x(pathEnv) + `</string>
+    <string>` + x(pathEnv) + `</string>` + tmp + `
   </dict>
   <key>RunAtLoad</key>
   <true/>
@@ -177,7 +185,7 @@ func RegisterLogin(f LoginFacts, run Run) (string, error) {
 	}
 	if f.GOOS == "darwin" {
 		file := plistFile(f.Home)
-		if err := writeFile(file, LaunchdPlist(f.Layout, f.PathEnv)); err != nil {
+		if err := writeFile(file, LaunchdPlist(f.Layout, f.PathEnv, f.TmpDir)); err != nil {
 			return "", err
 		}
 		// Replace a loaded agent (an older install), then load this one; it starts the engine now.
