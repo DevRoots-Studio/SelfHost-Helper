@@ -41,6 +41,79 @@ var fixtures = map[string]map[string]string{
 	"unknown":          {"README.md": "hello"},
 	"bad-json":         {"package.json": "{nope", "index.html": ""},
 	"skips-junk":       {"node_modules/x/index.html": "", "notes.txt": ""},
+
+	// Python (ADR-0037, ADR-0047).
+	"py-fastapi-uvlock": {
+		"pyproject.toml":  "[project]\nname = \"My API\"\nrequires-python = \">=3.10,<3.13\"\ndependencies = [\"fastapi[standard]>=0.110\", \"sqlalchemy\"]\n",
+		"uv.lock":         "",
+		"app/main.py":     "from fastapi import FastAPI\napi: FastAPI = FastAPI()\n",
+		".env.example":    "DATABASE_URL=\nPORT=8000\nSECRET_KEY=changeme\n",
+		".python-version": "# pinned\n3.12.4\n",
+	},
+	"py-fastapi-src": {
+		"requirements.txt": "fastapi==0.115 # web\n-r base.txt\nhypercorn\n",
+		"src/main.py":      "app = FastAPI()",
+	},
+	"py-starlette-guess": {"requirements.txt": "starlette\nuvicorn[standard]\n", "main.py": "print(1)"},
+	"py-django-gunicorn": {
+		"requirements.txt":   "Django>=5\ngunicorn\n",
+		"manage.py":          "os.environ.setdefault(\"DJANGO_SETTINGS_MODULE\", \"mysite.settings\")",
+		"mysite/wsgi.py":     "",
+		"mysite/settings.py": "",
+	},
+	"py-django-dev": {"requirements.txt": "django", "manage.py": "", "Pipfile": "[packages]\nflask = \"*\"\n"},
+	"py-flask-factory": {
+		"pyproject.toml":  "[tool.poetry]\nname = \"factory\"\n[tool.poetry.dependencies]\npython = \"^3.11\"\nFlask = {version = \"3\", extras = [\"Async\"]}\n",
+		"web/__init__.py": "def create_app():\n  pass\n",
+	},
+	"py-flask-gunicorn": {"requirements.txt": "flask\ngunicorn", "app.py": "application = Flask(__name__)"},
+	"py-streamlit":      {"requirements.txt": "streamlit", "dashboard.py": "import streamlit as st"},
+	"py-streamlit-none": {"requirements.txt": "streamlit"},
+	"py-bot":            {"requirements.txt": "discord.py\naiohttp", "bot.py": "", "main.py": ""},
+	"py-scripts": {
+		"pyproject.toml": "[build-system]\nrequires = [\"hatchling\"]\n[project]\nname = \"tool\"\n[project.scripts]\nzeta = \"tool:main\"\nalpha = \"tool:other\"\n",
+	},
+	"py-build-backend": {"pyproject.toml": "[build-system]\nrequires = [\"setuptools\"]\n", "main.py": ""},
+	"py-nothing":       {"setup.py": ""},
+	"py-entry-only":    {"app.py": "print('hi')"},
+	"py-poetry-lock-groups": {
+		"pyproject.toml":   "[tool.poetry]\nname = \"p\"\npackage-mode = false\n[tool.poetry.dependencies]\npython = \"~3.11\"\nflask = \"*\"\n[build-system]\nrequires=[]\n",
+		"poetry.lock":      "[[package]]\nname = \"Flask\"\nversion = \"3.0.3\"\ngroups = [\"main\"]\n\n[[package]]\nname = \"pytest\"\nversion = \"8\"\ngroups = [\"dev\"]\n\n[[package]]\nname = \"pywin32\"\nversion = \"306\"\ngroups = [\"main\"]\nmarkers = {main = \"sys_platform == 'win32'\"}\n\n[[package]]\nname = \"lib\"\nversion = \"1\"\ngroups = [\"main\"]\n[package.source]\ntype = \"git\"\nurl = \"https://example.com/lib.git\"\nresolved_reference = \"abc123\"\n",
+		"requirements.txt": "flask",
+		"main.py":          "",
+	},
+	"py-poetry-lock-old": {
+		"pyproject.toml": "[tool.poetry]\nname = \"old\"\n[tool.poetry.dependencies]\npython = \"^3.10\"\nrequests = {version = \"2\", extras = [\"socks\"]}\ncolorama = {version = \"*\", markers = \"sys_platform == 'win32'\"}\n[build-system]\nrequires=[]\n",
+		"poetry.lock":    "[[package]]\nname = \"requests\"\nversion = \"2.32.0\"\n[package.dependencies]\nidna = \"*\"\nPySocks = {version = \"*\", optional = true}\n[package.extras]\nsocks = [\"PySocks (>=1.5.6)\"]\n\n[[package]]\nname = \"idna\"\nversion = \"3.7\"\n\n[[package]]\nname = \"pysocks\"\nversion = \"1.7.1\"\n\n[[package]]\nname = \"colorama\"\nversion = \"0.4.6\"\n\n[[package]]\nname = \"black\"\nversion = \"24\"\n",
+		"main.py":        "",
+	},
+	"py-poetry-lock-private": {
+		"pyproject.toml": "[tool.poetry.dependencies]\nx = \"*\"\n",
+		"poetry.lock":    "[[package]]\nname = \"x\"\nversion = \"1\"\ngroups = [\"main\"]\n[package.source]\ntype = \"legacy\"\nurl = \"https://pypi.example\"\n",
+		"main.py":        "",
+	},
+	"py-pipfile-lock": {
+		"Pipfile":      "[packages]\nrequests = \"*\"\n[requires]\npython_version = \"3.11\"\n",
+		"Pipfile.lock": `{"_meta":{},"default":{"zeta":{"version":"== 1.0"},"requests":{"version":"==2.32.0","markers":"python_version >= '3.8'"},"lib":{"git":"https://example.com/l.git","ref":"deadbeef"}},"develop":{"pytest":{"version":"==8"}}}`,
+		"main.py":      "",
+	},
+	"py-pipfile-lock-bad": {"Pipfile.lock": `{"default":{"x":{"version":">=1"}}}`, "main.py": ""},
+	"py-pipfile-only": {
+		"Pipfile": "[packages]\nzeta = \"1.2\"\nalpha = {version = \">=2\", extras = [\"a\", \"b\"], markers = \"os_name == 'nt'\"}\nbeta = \"*\"\n",
+		"app.py":  "",
+	},
+	"py-pipfile-git": {"Pipfile": "[packages]\nx = {git = \"https://e.com/x\"}\n", "main.py": ""},
+	"py-bad-toml":    {"pyproject.toml": "[project\nname=", "main.py": ""},
+	"py-with-node": {
+		"package.json":     `{"scripts":{"start":"node server.js"}}`,
+		"requirements.txt": "requests",
+	},
+	"py-cpython-pin": {"requirements.txt": "", "main.py": "", ".python-version": "pypy3.10\n"},
+	"py-requires-tilde": {
+		"pyproject.toml": "[project]\nrequires-python = \"~=3.11\"\ndependencies = []\n",
+		"main.py":        "",
+	},
+	"py-requires-none": {"pyproject.toml": "[project]\nrequires-python = \"<3.9\"\n", "main.py": ""},
 }
 
 func writeFixtures(t *testing.T) string {

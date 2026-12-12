@@ -26,9 +26,9 @@ type detector struct {
 	run func(*Snapshot) *Detection
 }
 
-// Built-in detectors (ADR-0011). The other ecosystems of the TypeScript engine (Python, Go,
-// Java, .NET, Ruby, PHP, Rust) follow in later milestones (ADR-0060).
-var detectors = []detector{{"node", nodeDetector}, {"static", staticDetector}}
+// Built-in detectors (ADR-0011), in the TypeScript engine's order (it breaks ties). Its other
+// ecosystems (Go, Java, .NET, Ruby, PHP, Rust) follow in milestone 3 (ADR-0060).
+var detectors = []detector{{"node", nodeDetector}, {"python", pythonDetector}, {"static", staticDetector}}
 
 // FolderError is a folder that can't be used, with a message fit for the user.
 type FolderError struct{ msg string }

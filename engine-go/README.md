@@ -43,7 +43,7 @@ Set the version with `-ldflags "-X main.version=1.2.0"`.
 | `internal/tunnels`    | public addresses through Cloudflare's tunnels (cloudflared)         |
 | `internal/remote`     | remote access over HTTPS, with the TypeScript engine's key and pin  |
 | `internal/docker`     | apps and databases in containers, with the same images and names    |
-| `internal/runtimes`   | managed runtimes: Node downloaded, verified, with pnpm and yarn     |
+| `internal/runtimes`   | managed runtimes: Node (pnpm, yarn) and Python (uv), verified       |
 | `internal/platform`   | the data folder, pipe names and owner-only pipes per OS             |
 | `internal/contract`   | the JSON shapes of `packages/contracts` this engine serves          |
 
