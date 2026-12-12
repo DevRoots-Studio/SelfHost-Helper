@@ -397,13 +397,16 @@ verified, tested against the real downloads on Linux and Windows), and Docker ap
 and their container stats, Git and scheduled deployments work. Milestone 4 (network) is done too:
 remote access, Caddy and domains, tunnels, backups, and `selfhost start`, `stop`, `install`,
 `uninstall` and `update` (the same layout, login start and signed `engine.json` as ADR-0059's).
-The switch-over (milestone 5) is next, in the ADR.
+For the switch-over (milestone 5), CI also installs and uninstalls the Go engine on every OS,
+and releases publish it instead of the Bun one; both run once this branch is pushed. `apps/daemon`
+stays as the reference.
 
 To release:
 
 1. Tag `vX.Y.Z` on an up-to-date, green `main` and push the tag. `release.yml` builds the four
-   installers (macOS x64 on tags only) and the engine for each of them, compiled with the
-   release key's public half and run by the smoke test. It lists the engines in `engine.json`
+   installers (macOS x64 on tags only) and the engine for each of them: the Go engine
+   (ADR-0060), built with the version and the release key's public half and run by the smoke
+   test. It lists the engines in `engine.json`
    and signs it with `SELFHOST_RELEASE_KEY` (the `production` environment; an Ed25519 key in
    PKCS#8 PEM), then drafts the release with v0's newest release carried in.
    `walkthrough.yml` runs the full walkthrough on macOS and Ubuntu.

@@ -104,3 +104,8 @@ jobs:
         run: |
           go build -trimpath -o "bin/selfhost$(go env GOEXE)" ./cmd/selfhost
           SELFHOST_SMOKE_ENGINE="$PWD/bin/selfhost$(go env GOEXE)" pnpm --filter @selfhost/engine run smoke
+      # Installed and uninstalled as a user does, like the Bun engine above (which it replaces).
+      - name: Install and uninstall the Go engine
+        timeout-minutes: 10
+        shell: bash
+        run: SELFHOST_SMOKE_ENGINE="$PWD/engine-go/bin/selfhost$(go env GOEXE)" pnpm --filter @selfhost/engine run install-check

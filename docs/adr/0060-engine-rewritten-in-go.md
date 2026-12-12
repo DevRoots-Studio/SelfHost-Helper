@@ -92,8 +92,9 @@ Kubernetes, Caddy, Tailscale, Syncthing and Traefik are written in: the same kin
 4. **Network** (done): remote access over TLS (ADR-0010), Caddy and domains, tunnels, backups and
    restore, `install`/`update` (ADR-0059's commands, the same signed `engine.json`; the release
    key's public half is set with `-ldflags "-X main.releaseKey=…"`).
-5. **Switch-over**: CI builds, smoke-tests and installs the Go engine on every OS; releases
-   publish it instead of the Bun one; `apps/daemon` stays as the reference until then.
+5. **Switch-over** (in the workflows): CI builds, smoke-tests and installs the Go engine on every
+   OS; releases publish it instead of the Bun one; `apps/daemon` stays as the reference until
+   then.
 
 ## Consequences
 
