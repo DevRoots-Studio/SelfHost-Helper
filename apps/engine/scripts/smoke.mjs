@@ -25,6 +25,21 @@ const pipe = (name) =>
   process.platform === "win32"
     ? `\\\\.\\pipe\\selfhost-smoke-${id}-${name}`
     : path.join(tmp, `${name}.sock`);
+// In CI, the native addons' packages are moved out of node_modules until the engine answers: it
+// must use the copies it embedded. On CI's machine the build's node_modules is still there, so an
+// engine that loads an addon from it (as v1.1.0's did with SQLite) passes here and fails on every
+// user's computer.
+const store = path.resolve(engine, "../../node_modules/.pnpm");
+const hidden = process.env.CI
+  ? fs
+      .readdirSync(store)
+      .filter((name) => /^(better-sqlite3|@napi-rs\+keyring)/.test(name))
+      .map((name) => path.join(store, name))
+  : [];
+for (const dir of hidden) fs.renameSync(dir, `${dir}.smoke-hidden`);
+const unhide = () => {
+  for (const dir of hidden.splice(0)) fs.renameSync(`${dir}.smoke-hidden`, dir);
+};
 const enginePipe = pipe("engine");
 const logFile = path.join(tmp, "engine.log");
 const log = fs.openSync(logFile, "a");
@@ -58,6 +73,9 @@ try {
       await sleep(250);
     }
   }
+  if (hidden.length > 0)
+    console.log(`started without the build's addons (${hidden.length} packages hidden)`);
+  unhide();
   console.log(`Engine answered in ${Date.now() - started} ms`);
 
   const { setupCode } = await client.auth.setupStatus();
@@ -96,6 +114,7 @@ try {
   console.error(`--- engine log ---\n${fs.readFileSync(logFile, "utf8").slice(-6000)}`);
   process.exitCode = 1;
 } finally {
+  unhide();
   await stopEverything();
 }
 

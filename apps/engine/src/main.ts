@@ -30,9 +30,12 @@ const [command, ...rest] = process.argv.slice(2);
 
 switch (command) {
   case "serve": {
-    const { useMigrationsFrom } = await import("@selfhost/db");
+    const { useMigrationsFrom, useSqliteAddon } = await import("@selfhost/db");
     // Embedded by the compile script (`--asset`), under the executable's own folder.
     useMigrationsFrom(path.join(import.meta.dirname, "migrations"));
+    // Embedded too (compiled builds only), so SQLite doesn't depend on the build machine's files.
+    const { default: sqliteAddon } = await import("./sqlite-addon.js");
+    if (sqliteAddon) useSqliteAddon(sqliteAddon);
     const { runDaemon } = await import("@selfhost/daemon/run");
     runDaemon({ version, selfLaunch: { command: process.execPath, args: [] } });
     break;

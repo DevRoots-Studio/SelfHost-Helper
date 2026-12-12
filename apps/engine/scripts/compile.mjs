@@ -6,6 +6,7 @@
 // this machine's. SELFHOST_VERSION sets the version (default: 0.0.0-dev); SELFHOST_RELEASE_KEY
 // (the Ed25519 release key, PKCS#8 PEM) builds its public half in, for `selfhost update`.
 import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -51,6 +52,23 @@ fs.cpSync(path.join(engine, "src"), work, {
 fs.cpSync(path.join(root, "packages", "db", "migrations"), path.join(work, "migrations"), {
   recursive: true,
 });
+// SQLite's addon, required directly so Bun embeds it (src/sqlite-addon.ts). Where better-sqlite3
+// itself looks, in its order (lib/binding.js): a local compile, else the prebuilt one for this OS.
+const sqlitePkg = path.dirname(
+  createRequire(path.join(root, "packages", "db", "package.json")).resolve(
+    "better-sqlite3/package.json",
+  ),
+);
+const sqliteAddon = [
+  path.join(sqlitePkg, "build", "Debug", "better_sqlite3.node"),
+  path.join(sqlitePkg, "build", "Release", "better_sqlite3.node"),
+  path.join(sqlitePkg, "prebuilds", `${process.platform}-${process.arch}.node`),
+].find((file) => fs.existsSync(file));
+if (!sqliteAddon) throw new Error(`No better_sqlite3.node for this OS in ${sqlitePkg}`);
+fs.writeFileSync(
+  path.join(work, "sqlite-addon.ts"),
+  `const addon: object = require(${JSON.stringify(sqliteAddon)});\nexport default addon;\n`,
+);
 fs.mkdirSync(path.dirname(out), { recursive: true });
 
 execFileSync(
