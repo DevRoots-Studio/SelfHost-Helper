@@ -134,6 +134,42 @@ var fixtures = map[string]map[string]string{
 	"go-vendored-nomain": {"go.mod": "module x\n", "vendor/modules.txt": "", "lib.go": "package lib"},
 	"go-no-module":       {"go.mod": "go 1.22rc1\n", "pkg/server/main.go": "package main", "pkg/a-b/main.go": "package main"},
 	"go-with-node":       {"go.mod": "module web", "main.go": "package main", "package.json": `{"scripts":{"start":"node x.js"}}`},
+
+	// Java (ADR-0040).
+	"java-spring-maven": {
+		"pom.xml": `<project><!-- <artifactId>commented</artifactId> -->
+  <parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>3.4.0</version></parent>
+  <artifactId>demo</artifactId>
+  <properties><java.version>17</java.version><x>1</x><bad>2</other></properties>
+  <dependencies><dependency><artifactId>spring-boot-starter-web</artifactId></dependency></dependencies>
+</project>`,
+		".mvn/wrapper/maven-wrapper.properties": "distributionUrl=https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.6/apache-maven-3.9.6-bin.zip\r\n",
+		".env.example":                          "SERVER_PORT=8080\nSPRING_DATASOURCE_URL=\n",
+	},
+	"java-plain-maven": {
+		"pom.xml": `<project><artifactId>tool</artifactId><version>${revision}</version>
+<properties><revision>1.2</revision><maven.compiler.release>${jdk}</maven.compiler.release><jdk>1.8</jdk></properties>
+<build><finalName>${project.artifactId}-app</finalName></build></project>`,
+		".java-version": "  \n",
+		".sdkmanrc":     "java=17.0.9-tem\n",
+	},
+	"java-maven-war":     {"pom.xml": "<project><artifactId>w</artifactId><packaging>war</packaging></project>"},
+	"java-maven-modules": {"pom.xml": "<project><artifactId>m</artifactId><modules><module>api</module><module>core</module></modules></project>"},
+	"java-maven-noname":  {"pom.xml": "<project><version>1</version><properties><java.version>${missing}</java.version></properties></project>", ".java-version": "21.0.2\n"},
+	"java-quarkus-maven": {"pom.xml": "<project><artifactId>q</artifactId><dependencies><dependency><artifactId>quarkus-rest</artifactId></dependency></dependencies></project>"},
+	"java-spring-gradle-kts": {
+		"build.gradle.kts":    "plugins {\n  id(\"org.springframework.boot\") version \"3.4.0\"\n  java\n}\n// version = \"9\"\nversion = \"0.0.1-SNAPSHOT\"\njava { toolchain { languageVersion = JavaLanguageVersion.of(25) } }\n",
+		"settings.gradle.kts": "rootProject.name = \"shop\"\n",
+	},
+	"java-gradle-application": {
+		"build.gradle":      "apply plugin: 'application'\nsourceCompatibility = JavaVersion.VERSION_1_8\napplication { mainClass = 'com.example.Main' }\n",
+		"settings.gradle":   "/* rootProject.name = 'old' */\nrootProject.name = 'cli'\ninclude 'lib'\n",
+		"gradle.properties": "version=2.0\n",
+		"gradle/wrapper/gradle-wrapper.properties": "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.10.2-all.zip\n",
+	},
+	"java-gradle-plain":          {"build.gradle": "plugins { id 'java' }\njava { toolchain { languageVersion.set(JavaLanguageVersion.of(\"26\")) } }\n"},
+	"java-gradle-empty-settings": {"build.gradle": "plugins { id 'java' }\n", "settings.gradle": ""},
+	"java-quarkus-gradle":        {"build.gradle": "plugins { id 'io.quarkus' }\njvmToolchain(21)\n"},
 }
 
 func writeFixtures(t *testing.T) string {
