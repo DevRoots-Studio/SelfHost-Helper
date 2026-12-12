@@ -211,6 +211,24 @@ var fixtures = map[string]map[string]string{
 	"ruby-script":       {"main.rb": "puts 'hi'"},
 	"ruby-gemfile-only": {"Gemfile": "gem 'rake'\n"},
 	"ruby-with-node":    {"Gemfile": "gem 'foreman'\n", "Gemfile.lock": "", "app.rb": "", "package.json": `{"scripts":{"start":"node x.js"}}`},
+
+	// PHP (ADR-0044).
+	"php-laravel": {
+		"composer.json": `{"name":"acme/my-shop","require":{"php":"^8.2","laravel/framework":"^11.0","ext-mbstring":"*","ext-imagick":"*","ext-Intl":"*"},"require-dev":{"phpunit/phpunit":"^10"}}`,
+		"composer.lock": "{}",
+		"artisan":       "",
+		".env.example":  "APP_KEY=\nDB_CONNECTION=sqlite\n",
+	},
+	"php-symfony":       {"composer.json": `{"require":{"php":">=8.1 <8.4"},"require-dev":{"symfony/framework-bundle":"7"},"config":{"platform":{"php":"8.3.12"}}}`, "public/index.php": ""},
+	"php-slim":          {"composer.json": `{"name":"slim-app","require":{"slim/slim":"4","php":"~8.5.1"}}`, "public/index.php": "", ".env.example": "PORT=1\nAPI_KEY=\n"},
+	"php-plain-public":  {"public/index.php": "", ".php-version": "\n# pin\n8.3\n"},
+	"php-wordpress":     {"index.php": "", "wp-load.php": ""},
+	"php-composer-only": {"composer.json": `{"require":{"php":"^7.4 || ^8.0"}}`},
+	"php-old":           {"composer.json": `{"require":{"php":"7.4.*"}}`, "index.php": ""},
+	"php-bad-json":      {"composer.json": "{nope", "index.php": ""},
+	"php-not-object":    {"composer.json": `[1,2]`, "public/index.php": ""},
+	"php-constraints":   {"composer.json": `{"require":{"php":">8.4,<=8.5 | 8.*"}}`, "public/index.php": ""},
+	"php-with-node":     {"composer.json": `{"require":{"laravel/framework":"11"}}`, "artisan": "", "package.json": `{"scripts":{"dev":"vite","start":"node s.js"}}`},
 }
 
 func writeFixtures(t *testing.T) string {

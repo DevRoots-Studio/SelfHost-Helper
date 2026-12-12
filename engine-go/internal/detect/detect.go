@@ -27,8 +27,8 @@ type detector struct {
 }
 
 // Built-in detectors (ADR-0011), in the TypeScript engine's order (it breaks ties). Its other
-// ecosystems (PHP, Rust) follow in milestone 3 (ADR-0060).
-var detectors = []detector{{"node", nodeDetector}, {"python", pythonDetector}, {"go", golangDetector}, {"java", javaDetector}, {"dotnet", dotnetDetector}, {"ruby", rubyDetector}, {"static", staticDetector}}
+// ecosystem (Rust) follows in milestone 3 (ADR-0060).
+var detectors = []detector{{"node", nodeDetector}, {"python", pythonDetector}, {"go", golangDetector}, {"java", javaDetector}, {"dotnet", dotnetDetector}, {"ruby", rubyDetector}, {"php", phpDetector}, {"static", staticDetector}}
 
 // FolderError is a folder that can't be used, with a message fit for the user.
 type FolderError struct{ msg string }
