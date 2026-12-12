@@ -391,7 +391,7 @@ the same smoke test as the Bun engine passes on Linux and Windows. `go test ./..
 `engine-go/` also checks detection against the TypeScript engine. Milestone 2 (parity for the
 desktop app) is done: every API route is served, deployments are durable jobs that resume after
 a restart, and Node is a managed runtime (downloaded and verified). From milestone 3, the Docker
-driver, databases, Python (detection and managed uv/Python), Go (detection and managed Go), Java (detection, managed JDK, Maven and Gradle), .NET (detection and managed SDK), Ruby (detection and managed Ruby) and PHP (detection, managed PHP and Composer) are ported. The rest of milestones 3–5 (other ecosystems, network,
+driver, databases, Python (detection and managed uv/Python), Go (detection and managed Go), Java (detection, managed JDK, Maven and Gradle), .NET (detection and managed SDK), Ruby (detection and managed Ruby), PHP (detection, managed PHP and Composer) and Rust (detection, managed rustup and toolchains) are ported. The rest of milestones 3–5 (other ecosystems, network,
 switch-over) is in the ADR.
 
 To release:

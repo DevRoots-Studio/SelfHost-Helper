@@ -162,8 +162,8 @@ func VenvBin(workdir string) string {
 	return filepath.Join(workdir, ".venv", "bin")
 }
 
-// UVRunner runs uv and returns what it printed, or uv's own message when it fails.
-type UVRunner func(ctx context.Context, uv string, args []string, env []string) (string, error)
+// Runner runs a program (uv, rustup …) and returns what it printed, or its own message when it fails.
+type Runner func(ctx context.Context, program string, args []string, env []string) (string, error)
 
 func runUV(ctx context.Context, uv string, args []string, env []string) (string, error) {
 	cmd := exec.CommandContext(ctx, uv, args...)
@@ -197,7 +197,7 @@ type Python struct {
 	UVMirror string
 	Client   *http.Client
 	// Run runs uv (tests replace it).
-	Run UVRunner
+	Run Runner
 	// BaseEnv is what uv runs with (PATH, proxies …).
 	BaseEnv func() map[string]string
 

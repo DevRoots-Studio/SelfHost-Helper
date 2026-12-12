@@ -229,6 +229,25 @@ var fixtures = map[string]map[string]string{
 	"php-not-object":    {"composer.json": `[1,2]`, "public/index.php": ""},
 	"php-constraints":   {"composer.json": `{"require":{"php":">8.4,<=8.5 | 8.*"}}`, "public/index.php": ""},
 	"php-with-node":     {"composer.json": `{"require":{"laravel/framework":"11"}}`, "artisan": "", "package.json": `{"scripts":{"dev":"vite","start":"node s.js"}}`},
+
+	// Rust (ADR-0045).
+	"rust-axum": {
+		"Cargo.toml":          "[package]\nname = \"my-api\"\nversion = \"0.1.0\"\n\n[dependencies]\naxum = \"0.7\"\ntokio = { version = \"1\", features = [\"full\"] }\n",
+		"Cargo.lock":          "",
+		"src/main.rs":         "",
+		"rust-toolchain.toml": "[toolchain]\nchannel = \" 1.82.0 \"\n",
+		".env.example":        "HOST=0.0.0.0\nDATABASE_URL=\n",
+	},
+	"rust-rocket-bins": {
+		"Cargo.toml":      "[package]\nname = \"site\"\ndefault-run = \"server\"\n[dependencies]\nrocket = \"0.5\"\n[[bin]]\nname = \"server\"\npath = \"src/server.rs\"\n",
+		"src/bin/tool.rs": "",
+		"rust-toolchain":  "nightly-2026-01-15\n",
+	},
+	"rust-several-bins": {"Cargo.toml": "[package]\nname = \"multi\"\n", "src/bin/a.rs": "", "src/bin/b/main.rs": "", "rust-toolchain": "[toolchain]\nchannel = 'beta'\n"},
+	"rust-one-bin":      {"Cargo.toml": "[package]\nname = \"x\"\n[dependencies]\nactix-web = \"4\"\n", "src/bin/only/main.rs": "", "Cargo.lock": ""},
+	"rust-workspace":    {"Cargo.toml": "[workspace]\nmembers = [\"api\", \"core\"]\n", "Cargo.lock": ""},
+	"rust-library":      {"Cargo.toml": "[package]\nname = \"lib\"\n[dependencies]\nhyper = \"1\"\n", "src/lib.rs": ""},
+	"rust-bad-toml":     {"Cargo.toml": "[package\nname=", "src/main.rs": ""},
 }
 
 func writeFixtures(t *testing.T) string {
