@@ -394,9 +394,10 @@ a restart, and Node is a managed runtime (downloaded and verified). Milestone 3 
 ecosystems and drivers) is done: Python, Go, Java, .NET, Ruby, PHP and Rust each have their
 detector (plans match the TypeScript engine's byte for byte) and managed runtime (downloaded and
 verified, tested against the real downloads on Linux and Windows), and Docker apps, databases
-and their container stats, Git and scheduled deployments work. From milestone 4, remote access,
-Caddy and domains, tunnels and backups are ported; the `install`/`update` commands and the
-switch-over (milestone 5) are next, in the ADR.
+and their container stats, Git and scheduled deployments work. Milestone 4 (network) is done too:
+remote access, Caddy and domains, tunnels, backups, and `selfhost start`, `stop`, `install`,
+`uninstall` and `update` (the same layout, login start and signed `engine.json` as ADR-0059's).
+The switch-over (milestone 5) is next, in the ADR.
 
 To release:
 

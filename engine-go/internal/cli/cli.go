@@ -21,6 +21,9 @@ const Help = `selfhost — SelfHost Helper's engine
   selfhost serve                  the engine
   selfhost supervisor             the supervisor, started by the engine
   selfhost static-server <root>   a static site's server, started by the supervisor
+  selfhost start | stop           the engine in the background, or stopped
+  selfhost install | uninstall    installed for this user, started at login (or removed)
+  selfhost update [--check]       the newest release, checked against the release key
   selfhost status [--pipe <p>]    whether the engine runs, and its version
   selfhost pair [--pipe <p>]      the one-time code to claim this engine
   selfhost --version              this program's version`
