@@ -193,6 +193,24 @@ var fixtures = map[string]map[string]string{
 		"I.csproj": `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><IsTestProject>TRUE</IsTestProject><OutputType>Exe</OutputType><TargetFramework>net9.0</TargetFramework></PropertyGroup></Project>`,
 	},
 	"dotnet-windows-tfm": {"W.csproj": `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFrameworks>net48;net9.0-windows</TargetFrameworks></PropertyGroup></Project>`},
+
+	// Ruby (ADR-0043).
+	"ruby-rails": {
+		"Gemfile":               "source 'https://rubygems.org'\nruby '3.3.4'\ngem 'rails', '~> 7.1'\n",
+		"Gemfile.lock":          "GEM\n  remote: https://rubygems.org/\n  specs:\n    railties (7.1.3)\n      thor (~> 1.0)\n    puma (6.4.2)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  rails (~> 7.1)\n\nRUBY VERSION\n   ruby 3.3.4p94\n",
+		"config/application.rb": "",
+		"config/database.yml":   "",
+		".env.example":          "RAILS_ENV=production\nRAILS_LOG_TO_STDOUT=1\nREDIS_URL=\n",
+	},
+	"ruby-jekyll":       {"Gemfile": "gem \"jekyll\"\n", "_config.yml": "", ".tool-versions": "nodejs 20\nruby 3.2.2\n"},
+	"ruby-rack-puma":    {"Gemfile": "gem 'roda'\ngem 'puma'\nruby '>= 3.1'\n", "Gemfile.lock": "GEM\n  specs:\n\nRUBY VERSION\n   ruby 3.1.4p223\n", "config.ru": ""},
+	"ruby-rack-rackup":  {"Gemfile": "gem 'hanami'\n", "config.ru": "", ".ruby-version": "# comment\nruby-3.4.1\n"},
+	"ruby-rack-bare":    {"config.ru": "run App"},
+	"ruby-sinatra":      {"Gemfile": "gem('sinatra')\ngem 'webrick'\nruby file: '.ruby-version'\n", "Gemfile.lock": "DEPENDENCIES\n  sinatra\n", "web.rb": "require 'sinatra'\nget('/') { 'hi' }\n", "app.rb": "puts 1", ".ruby-version": "3.3.6\n"},
+	"ruby-sinatra-none": {"Gemfile": "gem 'sinatra'\nruby \"~> 3.3\"\n", "lib/x.rb": ""},
+	"ruby-script":       {"main.rb": "puts 'hi'"},
+	"ruby-gemfile-only": {"Gemfile": "gem 'rake'\n"},
+	"ruby-with-node":    {"Gemfile": "gem 'foreman'\n", "Gemfile.lock": "", "app.rb": "", "package.json": `{"scripts":{"start":"node x.js"}}`},
 }
 
 func writeFixtures(t *testing.T) string {
