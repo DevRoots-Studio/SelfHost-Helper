@@ -15,6 +15,7 @@ on:
       - apps/client/src/engine/**
       - apps/client/build/**
       - apps/engine/**
+      - engine-go/**
   workflow_dispatch:
 
 concurrency:
@@ -86,21 +87,30 @@ jobs:
         if: runner.os == 'macOS'
         working-directory: apps/client/release
         run: mv v1-mac.yml "v1-mac-${{ contains(matrix.args, '--x64') && 'x64' || 'arm64' }}.yml"
-      # The engine on its own (ADR-0059): compiled for this OS with the release key's public half,
-      # run, and named for the release (selfhost-<version>-<os>-<arch>).
+      # The engine on its own (ADR-0059), in Go (ADR-0060): built for this OS with the version and
+      # the release key's public half, run by the smoke test, and named for the release
+      # (selfhost-<version>-<os>-<arch>).
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: engine-go/go.mod
+          cache-dependency-path: engine-go/go.sum
       - name: The engine
         shell: bash
         run: |
-          pnpm --filter @selfhost/engine run compile
-          pnpm --filter @selfhost/engine run smoke
+          # The public half as the base64 of its DER: one word, for -ldflags. Empty without the key.
+          public=$(node -e 'const k = process.env.SELFHOST_RELEASE_KEY?.trim(); if (k) process.stdout.write(require("node:crypto").createPublicKey(k).export({ type: "spki", format: "der" }).toString("base64"))')
+          ext=$(go env GOEXE)
+          (cd engine-go && go build -trimpath -ldflags "-s -w -X main.version=$SELFHOST_VERSION -X main.releaseKey=$public" -o "bin/selfhost$ext" ./cmd/selfhost)
+          SELFHOST_SMOKE_ENGINE="$PWD/engine-go/bin/selfhost$ext" pnpm --filter @selfhost/engine run smoke
+          test "$(engine-go/bin/selfhost$ext --version)" = "$SELFHOST_VERSION"
           # The same names as platformKey() in @selfhost/client-sdk/node (engine-release.ts).
           key=$(node -p 'const os = { win32: "windows", darwin: "macos" }; (os[process.platform] ?? process.platform) + "-" + process.arch')
-          ext=$([[ "$RUNNER_OS" == Windows ]] && echo .exe || true)
-          cp "apps/engine/bin/selfhost$ext" "apps/client/release/selfhost-$SELFHOST_VERSION-$key$ext"
+          cp "engine-go/bin/selfhost$ext" "apps/client/release/selfhost-$SELFHOST_VERSION-$key$ext"
           ls -l apps/client/release/selfhost-*
         env:
           SELFHOST_VERSION: ${{ steps.version.outputs.value }}
           SELFHOST_RELEASE_KEY: ${{ secrets.SELFHOST_RELEASE_KEY }}
+          CGO_ENABLED: "0"
       - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ runner.os }}-${{ strategy.job-index }}

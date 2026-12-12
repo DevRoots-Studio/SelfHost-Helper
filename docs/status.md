@@ -384,14 +384,29 @@ becomes one executable, installed apart from the desktop app, in four steps (ADR
 4. Releases publish the engine per OS, each installed and run by CI first. Then V1 is released
    again, as 1.1.0.
 
-After that, an engine rewrite in a compiled language (Rust or another) is on the table, behind
-the same API.
+**The engine in Go (ADR-0060).** The engine is being rewritten in Go (`engine-go/`), a drop-in
+behind the same API, data folder, supervisor protocol and log format. Milestone 1, the core loop
+(pair, detect, deploy and run Node apps and static sites), is done: about 12 MB per build, and
+the same smoke test as the Bun engine passes on Linux and Windows. `go test ./...` in
+`engine-go/` also checks detection against the TypeScript engine. Milestone 2 (parity for the
+desktop app) is done: every API route is served, deployments are durable jobs that resume after
+a restart, and Node is a managed runtime (downloaded and verified). Milestone 3 (the other
+ecosystems and drivers) is done: Python, Go, Java, .NET, Ruby, PHP and Rust each have their
+detector (plans match the TypeScript engine's byte for byte) and managed runtime (downloaded and
+verified, tested against the real downloads on Linux and Windows), and Docker apps, databases
+and their container stats, Git and scheduled deployments work. Milestone 4 (network) is done too:
+remote access, Caddy and domains, tunnels, backups, and `selfhost start`, `stop`, `install`,
+`uninstall` and `update` (the same layout, login start and signed `engine.json` as ADR-0059's).
+For the switch-over (milestone 5), CI also installs and uninstalls the Go engine on every OS,
+and releases publish it instead of the Bun one; both run once this branch is pushed. `apps/daemon`
+stays as the reference.
 
 To release:
 
 1. Tag `vX.Y.Z` on an up-to-date, green `main` and push the tag. `release.yml` builds the four
-   installers (macOS x64 on tags only) and the engine for each of them, compiled with the
-   release key's public half and run by the smoke test. It lists the engines in `engine.json`
+   installers (macOS x64 on tags only) and the engine for each of them: the Go engine
+   (ADR-0060), built with the version and the release key's public half and run by the smoke
+   test. It lists the engines in `engine.json`
    and signs it with `SELFHOST_RELEASE_KEY` (the `production` environment; an Ed25519 key in
    PKCS#8 PEM), then drafts the release with v0's newest release carried in.
    `walkthrough.yml` runs the full walkthrough on macOS and Ubuntu.

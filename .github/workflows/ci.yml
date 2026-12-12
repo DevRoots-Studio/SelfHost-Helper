@@ -67,3 +67,53 @@ jobs:
       - name: Install and uninstall the engine
         timeout-minutes: 10
         run: pnpm --filter @selfhost/engine run install-check
+      # The Go engine (ADR-0060): its tests (detection is checked against the TypeScript engine
+      # built above), then the very smoke test the Bun engine passes.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: engine-go/go.mod
+          cache-dependency-path: engine-go/go.sum
+      - name: Test the Go engine
+        shell: bash
+        working-directory: engine-go
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "Run gofmt -w ."; exit 1; }
+          go vet ./...
+          go test ./...
+      # The OS keychain the secret key is kept in, for real: a throwaway Secret Service on Linux,
+      # Credential Manager on Windows (each test removes its entry).
+      - name: Test the Go engine's keychain
+        if: runner.os != 'macOS'
+        shell: bash
+        working-directory: engine-go
+        env:
+          SELFHOST_KEYCHAIN_TEST: "1"
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            # The image's package lists go stale (404s); refresh them first.
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq gnome-keyring dbus-daemon libsecret-tools >/dev/null
+            HOME="$RUNNER_TEMP/keyring-home" dbus-run-session -- sh -c \
+              'printf test | gnome-keyring-daemon --unlock --components=secrets >/dev/null && go test -count=1 -v ./internal/keychain'
+          else
+            go test -count=1 -v ./internal/keychain
+          fi
+      - name: Run the Go engine
+        shell: bash
+        working-directory: engine-go
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          go build -trimpath -o "bin/selfhost$(go env GOEXE)" ./cmd/selfhost
+          SELFHOST_SMOKE_ENGINE="$PWD/bin/selfhost$(go env GOEXE)" pnpm --filter @selfhost/engine run smoke
+      # Installed and uninstalled as a user does, like the Bun engine above (which it replaces).
+      - name: Install and uninstall the Go engine
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          # macOS: the engine launchd starts can't reach the runner's login keychain (on a
+          # person's Mac it's unlocked at login) and would wait for it; programs launchd starts
+          # get the file store instead.
+          if [ "$RUNNER_OS" = macOS ]; then launchctl setenv SELFHOST_SECRET_STORE file; fi
+          SELFHOST_SMOKE_ENGINE="$PWD/engine-go/bin/selfhost$(go env GOEXE)" pnpm --filter @selfhost/engine run install-check
+          if [ "$RUNNER_OS" = macOS ]; then launchctl unsetenv SELFHOST_SECRET_STORE; fi

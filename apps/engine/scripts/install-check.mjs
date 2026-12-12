@@ -2,6 +2,9 @@
 // `selfhost install` copies it into place, registers the login start and starts it; the
 // installed copy answers `selfhost status`; `selfhost uninstall` stops it and removes it and its
 // login start. CI only: it changes this user's login items and PATH.
+//
+// SELFHOST_SMOKE_ENGINE=<path> checks another build of the engine instead, such as the Go one
+// (ADR-0060), as the smoke test does.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -15,7 +18,9 @@ if (!process.env.CI) {
 
 const engine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const win = process.platform === "win32";
-const built = path.join(engine, "bin", win ? "selfhost.exe" : "selfhost");
+const built = process.env.SELFHOST_SMOKE_ENGINE
+  ? path.resolve(process.env.SELFHOST_SMOKE_ENGINE)
+  : path.join(engine, "bin", win ? "selfhost.exe" : "selfhost");
 const installed = win
   ? path.join(process.env.LOCALAPPDATA, "Programs", "SelfHost Engine", "selfhost.exe")
   : path.join(os.homedir(), ".local", "bin", "selfhost");

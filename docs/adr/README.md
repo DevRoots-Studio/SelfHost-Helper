@@ -72,3 +72,4 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0057](0057-engine-runs-from-a-copy-per-version.md) | The engine runs from a copy per version, outside the app | Superseded by 0059 |
 | [0058](0058-swapping-the-engine-after-an-update.md) | The app swaps an older engine for its own after an update | Superseded by 0059 |
 | [0059](0059-engine-as-one-executable-installed-apart.md) | The engine is one executable, installed apart from the desktop app | Accepted |
+| [0060](0060-engine-rewritten-in-go.md) | The engine is rewritten in Go, behind the same API | Accepted |
