@@ -1,6 +1,6 @@
 # ADR-0060: The engine is rewritten in Go, behind the same API
 
-- **Status:** Accepted; milestone 1 done (`engine-go/`), later milestones below
+- **Status:** Accepted; milestones 1 and 2 done (`engine-go/`), later milestones below
 - **Date:** 2026-12-08
 - **Deciders:** Dead Signal
 
@@ -81,7 +81,7 @@ Kubernetes, Caddy, Tailscale, Syncthing and Traefik are written in: the same kin
    deployments/logs`. Others answer `NOT_IMPLEMENTED`.
    Measured: about 12 MB per build (the Bun engine: about 120 MB); answering in 15 ms after
    start on Linux. The smoke test passes on Linux and on Windows.
-2. **Parity for the desktop app**: the event stream (SSE), projects update/delete, settings,
+2. **Parity for the desktop app** (done): the event stream (SSE), projects update/delete, settings,
    categories, logs export with secrets masked, invites and team, the OS keychain for the
    secrets key (matching `@napi-rs/keyring`'s entries, so an existing key is found), durable
    deployment jobs (ADR-0023), managed runtimes (download and verify Node, ADR-0015).

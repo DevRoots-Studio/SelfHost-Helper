@@ -3,9 +3,11 @@ package projects
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/docker"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/jobs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -49,9 +51,11 @@ func (e *DeployError) Error() string { return e.msg }
 // queued → building → starting → running, or failed. A new deployment of a service cancels one
 // in progress; the previous app keeps serving until the new one has been built.
 //
-// The TypeScript engine runs each deployment as a durable job, so one interrupted by a restart
-// starts over; here it's marked failed at the next start (durable jobs: ADR-0060, later).
+// With Jobs, each deployment is a durable job (ADR-0023): one interrupted by an engine stop
+// starts over when the engine is back. Without (tests), deployments run in memory and one
+// interrupted is marked failed at the next start.
 type Runner struct {
+	Jobs   *jobs.Queue
 	DB     *db.DB
 	Driver *native.Driver
 	// Docker runs apps in containers (ADR-0012); nil when this engine has no Docker driver.
@@ -200,7 +204,56 @@ func finished(errText string) func(*db.DeploymentRow) {
 }
 
 // cancel stops a deployment in progress for the service and waits for it to end.
+// DeployJob is the job type a deployment runs as, the TypeScript engine's.
+const DeployJob = "deployment.run"
+
+var inProgress = map[string]bool{"queued": true, "building": true, "starting": true}
+
+// RegisterJobs adds the deployment job to the queue (before it starts).
+func (r *Runner) RegisterJobs() {
+	r.Jobs.Register(DeployJob, jobs.Handler{Concurrency: 4, OnInterrupted: "retry",
+		Run: func(ctx context.Context, j jobs.Job) error {
+			var payload struct {
+				DeploymentID string `json:"deploymentId"`
+			}
+			if err := json.Unmarshal(j.Payload, &payload); err != nil {
+				return err
+			}
+			d, err := db.GetDeployment(context.Background(), r.DB, j.WorkspaceID, payload.DeploymentID)
+			if err != nil || d == nil || !inProgress[d.State] {
+				return err
+			}
+			s, err := db.GetService(context.Background(), r.DB, j.WorkspaceID, d.ServiceID)
+			if err != nil {
+				return err
+			}
+			if s == nil {
+				return r.setState(d, "failed", finished("The app was removed."))
+			}
+			return r.run(ctx, s, d, j.Attempts > 1)
+		},
+		Ended: func(j jobs.Job, outcome, message string) {
+			var payload struct {
+				DeploymentID string `json:"deploymentId"`
+			}
+			_ = json.Unmarshal(j.Payload, &payload)
+			d, err := db.GetDeployment(context.Background(), r.DB, j.WorkspaceID, payload.DeploymentID)
+			if err != nil || d == nil || !inProgress[d.State] {
+				return
+			}
+			if outcome == "cancelled" {
+				_ = r.setState(d, "superseded", finished(""))
+			} else {
+				_ = r.setState(d, "failed", finished(message+" Deploy again."))
+			}
+		}})
+}
+
 func (r *Runner) cancel(serviceID string) {
+	if r.Jobs != nil {
+		_ = r.Jobs.CancelKey(context.Background(), serviceID, DeployJob)
+		return
+	}
 	r.mu.Lock()
 	j := r.running[serviceID]
 	r.mu.Unlock()
@@ -212,6 +265,10 @@ func (r *Runner) cancel(serviceID string) {
 
 // Busy lists services with a deployment in progress.
 func (r *Runner) Busy() map[string]bool {
+	if r.Jobs != nil {
+		keys, _ := r.Jobs.OpenKeys(context.Background(), DeployJob)
+		return keys
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	out := map[string]bool{}
@@ -244,12 +301,25 @@ func (r *Runner) DeployRevision(s *db.ServiceRow, trigger, userID string, revisi
 			return err
 		}
 		d.Number = n
-		return db.InsertDeployment(ctx, tx, *d)
+		if err := db.InsertDeployment(ctx, tx, *d); err != nil {
+			return err
+		}
+		if r.Jobs == nil {
+			return nil
+		}
+		// Same transaction: a deployment never exists without the job that runs it.
+		_, err = r.Jobs.Enqueue(ctx, tx, DeployJob, map[string]string{"deploymentId": d.ID},
+			jobs.Options{WorkspaceID: s.WorkspaceID, Key: s.ID})
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	r.emitDeployment(d)
+	if r.Jobs != nil {
+		r.Jobs.Kick()
+		return d, nil
+	}
 	jobCtx, cancel := context.WithCancel(context.Background())
 	j := &job{cancel: cancel, done: make(chan struct{})}
 	r.mu.Lock()
@@ -269,7 +339,7 @@ func (r *Runner) DeployRevision(s *db.ServiceRow, trigger, userID string, revisi
 			r.mu.Unlock()
 			close(j.done)
 		}()
-		r.run(jobCtx, &service, &run)
+		_ = r.run(jobCtx, &service, &run, false)
 	}()
 	return d, nil
 }
@@ -427,8 +497,15 @@ func (r *Runner) Reconcile(workspaceID string) error {
 			}
 		}
 	}
+	resuming := map[string]bool{}
+	if r.Jobs != nil {
+		resuming, _ = r.Jobs.OpenKeys(ctx, DeployJob)
+	}
 	for i := range live {
 		d := &live[i]
+		if d.State != "running" && resuming[d.ServiceID] {
+			continue // its job runs it again
+		}
 		if d.State != "running" {
 			_ = r.setState(d, "failed", finished("The engine restarted while this deployment was running. Deploy again."))
 			continue
@@ -490,7 +567,9 @@ func ServiceEnv(plan contract.Plan, settings []db.EnvRow, box *secretbox.Box, po
 
 func servesPort(p contract.Plan) bool { return p.StaticOutput != nil || len(p.Ports) > 0 }
 
-func (r *Runner) run(ctx context.Context, s *db.ServiceRow, d *db.DeploymentRow) {
+// run is one deployment. An engine stop interrupting it leaves it in progress and returns the
+// interruption, so its job runs it again from the start.
+func (r *Runner) run(ctx context.Context, s *db.ServiceRow, d *db.DeploymentRow, resumed bool) error {
 	log := logs.NewWriter(r.LogDir(s.ID), d.ID)
 	defer log.Flush()
 	plan := d.Plan
@@ -500,7 +579,11 @@ func (r *Runner) run(ctx context.Context, s *db.ServiceRow, d *db.DeploymentRow)
 		port = &p
 	}
 	err := func() error {
-		log.System(fmt.Sprintf("Deployment #%d started", d.Number))
+		if resumed {
+			log.System(fmt.Sprintf("Deployment #%d starts over: the engine restarted while it ran", d.Number))
+		} else {
+			log.System(fmt.Sprintf("Deployment #%d started", d.Number))
+		}
 		settings, err := db.ListEnv(ctx, r.DB, s.WorkspaceID, s.ID)
 		if err != nil {
 			return err
@@ -585,12 +668,16 @@ func (r *Runner) run(ctx context.Context, s *db.ServiceRow, d *db.DeploymentRow)
 		return nil
 	}()
 	if err == nil {
-		return
+		return nil
 	}
 	if ctx.Err() != nil {
+		if cause := context.Cause(ctx); errors.Is(cause, jobs.ErrInterrupted) {
+			log.System("Paused: the engine is stopping. This deployment continues when it's back.")
+			return cause
+		}
 		log.System("Cancelled")
 		_ = r.setState(d, "superseded", finished(""))
-		return
+		return nil
 	}
 	message := err.Error()
 	var de *DeployError
@@ -599,6 +686,7 @@ func (r *Runner) run(ctx context.Context, s *db.ServiceRow, d *db.DeploymentRow)
 	}
 	log.System("Deployment failed: " + message)
 	_ = r.setState(d, "failed", finished(message))
+	return nil
 }
 
 // runDocker is a deployment's build and start in Docker (the same steps as native).

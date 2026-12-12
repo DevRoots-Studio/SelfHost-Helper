@@ -233,6 +233,9 @@ func Serve(version string, self []string) error {
 	bench := &workbench.Service{DB: database, Ripgrep: ripgrep(dataDir)}
 	// Durable background work (ADR-0023), on the same table as the TypeScript engine.
 	queue := &jobs.Queue{DB: database, Events: bus, Log: say}
+	// Deployments are durable jobs: one interrupted by a stop starts over when the engine is back.
+	runner.Jobs = queue
+	runner.RegisterJobs()
 	// Push-to-deploy (ADR-0034) and scheduled redeploys (ADR-0048).
 	automations := &automation.Service{DB: database, Runner: runner, Secrets: box, Events: bus,
 		Remote: &automation.Remote{Git: git}, Jobs: queue, Log: say}

@@ -219,6 +219,24 @@ func (q *Queue) Open(ctx context.Context, key, kind string) ([]Job, error) {
 	return scan(q.DB.QueryContext(ctx, query+` ORDER BY created_at`, args...))
 }
 
+// OpenKeys is the keys of a type's unfinished jobs.
+func (q *Queue) OpenKeys(ctx context.Context, kind string) (map[string]bool, error) {
+	rows, err := q.DB.QueryContext(ctx, `SELECT DISTINCT key FROM jobs WHERE type = ? AND key IS NOT NULL AND state NOT IN ('succeeded', 'failed', 'cancelled')`, kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		out[key] = true
+	}
+	return out, rows.Err()
+}
+
 // Cancel cancels a job: a queued one never starts, a running one is stopped and awaited.
 func (q *Queue) Cancel(ctx context.Context, id string) error {
 	q.mu.Lock()

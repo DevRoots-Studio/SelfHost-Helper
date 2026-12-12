@@ -3,7 +3,8 @@
 SelfHost Helper's engine in Go (ADR-0060): one executable, `selfhost`, with the engine, the
 supervisor, the static file server and the command line. A drop-in for the TypeScript engine
 (`apps/daemon`, compiled by `apps/engine`): the same API, data folder, supervisor protocol and
-log format. Milestone 1 (the core loop) is done; the ADR lists what follows.
+log format. Milestones 1 (the core loop) and 2 (parity for the desktop app) are done; the ADR lists what
+follows.
 
 ```sh
 go test ./...                              # unit tests; detection is compared with the
