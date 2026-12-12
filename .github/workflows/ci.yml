@@ -110,4 +110,10 @@ jobs:
       - name: Install and uninstall the Go engine
         timeout-minutes: 10
         shell: bash
-        run: SELFHOST_SMOKE_ENGINE="$PWD/engine-go/bin/selfhost$(go env GOEXE)" pnpm --filter @selfhost/engine run install-check
+        run: |
+          # macOS: the engine launchd starts can't reach the runner's login keychain (on a
+          # person's Mac it's unlocked at login) and would wait for it; programs launchd starts
+          # get the file store instead.
+          if [ "$RUNNER_OS" = macOS ]; then launchctl setenv SELFHOST_SECRET_STORE file; fi
+          SELFHOST_SMOKE_ENGINE="$PWD/engine-go/bin/selfhost$(go env GOEXE)" pnpm --filter @selfhost/engine run install-check
+          if [ "$RUNNER_OS" = macOS ]; then launchctl unsetenv SELFHOST_SECRET_STORE; fi

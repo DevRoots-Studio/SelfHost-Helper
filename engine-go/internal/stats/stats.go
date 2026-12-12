@@ -149,7 +149,16 @@ func (s *Service) Get(workspaceID, id, driver string) Stats {
 		}
 	}
 	if empty {
-		s.Sample()
+		// Wait for a sample under way (the wake above may have started one) rather than answer
+		// with nothing, then take one if this app still has none.
+		s.sampling.Lock()
+		s.mu.Lock()
+		empty = len(t.history) == 0 && t.container == nil
+		s.mu.Unlock()
+		if empty {
+			s.sample()
+		}
+		s.sampling.Unlock()
 	}
 	cores, total, free := hostMemory()
 	s.mu.Lock()
@@ -230,6 +239,11 @@ func (s *Service) Sample() {
 		return
 	}
 	defer s.sampling.Unlock()
+	s.sample()
+}
+
+// sample is Sample with s.sampling held.
+func (s *Service) sample() {
 	s.mu.Lock()
 	s.init()
 	s.refreshRecording()

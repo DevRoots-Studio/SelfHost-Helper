@@ -139,3 +139,27 @@ func TestContainerApps(t *testing.T) {
 		t.Fatalf("%+v", n)
 	}
 }
+
+// A sample under way (another app's, or the background sampler's) when an app is first asked for:
+// with a slow process table (Windows) the answer must wait for a sample, not come back empty.
+func TestGetWaitsForASampleUnderWay(t *testing.T) {
+	pid, other, started := 4242, 4343, time.Now().UnixMilli()
+	s := &Service{
+		States: func() map[string]supervisor.State {
+			return map[string]supervisor.State{
+				"svc":   {ID: "svc", Pid: &pid, State: "running", StartedAt: &started},
+				"other": {ID: "other", Pid: &other, State: "running", StartedAt: &started},
+			}
+		},
+		ReadTable: func() (ProcessTable, error) {
+			time.Sleep(300 * time.Millisecond)
+			return ProcessTable{pid: {PPID: 1, Memory: 50 << 20}, other: {PPID: 1, Memory: 1 << 20}}, nil
+		},
+	}
+	go s.Get("ws", "other", "native") // holds the sampler for 300 ms
+	time.Sleep(50 * time.Millisecond)
+	got := s.Get("ws", "svc", "native")
+	if len(got.History) == 0 || got.Memory == nil || *got.Memory != 50<<20 || got.Processes != 1 {
+		t.Fatalf("%+v", got)
+	}
+}
