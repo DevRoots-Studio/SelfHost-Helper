@@ -114,6 +114,26 @@ var fixtures = map[string]map[string]string{
 		"main.py":        "",
 	},
 	"py-requires-none": {"pyproject.toml": "[project]\nrequires-python = \"<3.9\"\n", "main.py": ""},
+
+	// Go (ADR-0038).
+	"go-gin": {
+		"go.mod":       "module github.com/me/my-api/v2 // comment\n\ngo 1.22\ntoolchain go1.23.4\n\nrequire (\n\tgithub.com/gin-gonic/gin v1.10.0\n\tgolang.org/x/net v0.1.0 // indirect\n)\n",
+		"main.go":      "package main\nfunc main() { r.Run() }\n",
+		"main_test.go": "package main",
+		".env.example": "PORT=8080\nDB_URL=\n",
+	},
+	"go-cmd": {
+		"go.mod":              "module example.com/tool\ngo 1.21.3\nrequire github.com/go-chi/chi/v5 v5.0.0\n",
+		"cmd/tool/main.go":    "package main\nos.Getenv(\"PORT\")",
+		"cmd/worker/main.go":  "// worker\npackage main",
+		"cmd/Other/main.go":   "package main",
+		"internal/lib/lib.go": "package lib",
+		"examples/x/main.go":  "package main",
+		"_old/main.go":        "package main",
+	},
+	"go-vendored-nomain": {"go.mod": "module x\n", "vendor/modules.txt": "", "lib.go": "package lib"},
+	"go-no-module":       {"go.mod": "go 1.22rc1\n", "pkg/server/main.go": "package main", "pkg/a-b/main.go": "package main"},
+	"go-with-node":       {"go.mod": "module web", "main.go": "package main", "package.json": `{"scripts":{"start":"node x.js"}}`},
 }
 
 func writeFixtures(t *testing.T) string {

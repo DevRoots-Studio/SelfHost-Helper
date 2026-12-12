@@ -426,7 +426,7 @@ func nodeDetector(s *Snapshot) *Detection {
 		Start:          p.start,
 		Workdir:        ".",
 		Ports:          []contract.PlanPort{},
-		Env:            envFromExamples(s),
+		Env:            envFromExamples(s, managedEnv),
 		Notes:          explanation,
 	}
 	if p.staticOutput != "" {
@@ -458,21 +458,4 @@ func nodeDetector(s *Snapshot) *Detection {
 		specificity = 2
 	}
 	return &Detection{Confidence: plan.Confidence, Specificity: specificity, Plan: plan, Explanation: explanation, Warnings: warnings}
-}
-
-func envFromExamples(s *Snapshot) []contract.PlanEnvVar {
-	out := []contract.PlanEnvVar{}
-	for _, f := range EnvExampleFiles {
-		if s.Has(f) {
-			if text, ok := s.ReadText(f); ok && text != "" {
-				for _, v := range ParseEnvExample(text) {
-					if !managedEnv[v.Key] {
-						out = append(out, v)
-					}
-				}
-			}
-			break
-		}
-	}
-	return out
 }

@@ -201,7 +201,8 @@ func Serve(version string, self []string) error {
 			// Managed runtimes (10-toolchain), in the same folders as the TypeScript engine.
 			Runtimes: runtimes.Providers{"node": &runtimes.Node{DataDir: dataDir, Mirror: platform.Env("SELFHOST_NODE_MIRROR"),
 				System: func() string { return tools.Find("node") }, BaseEnv: native.BaseEnv},
-				"python": &runtimes.Python{DataDir: dataDir, UVMirror: platform.Env("SELFHOST_UV_MIRROR"), BaseEnv: native.BaseEnv}}},
+				"python": &runtimes.Python{DataDir: dataDir, UVMirror: platform.Env("SELFHOST_UV_MIRROR"), BaseEnv: native.BaseEnv},
+				"go":     &runtimes.Golang{DataDir: dataDir, Mirror: platform.Env("SELFHOST_GO_MIRROR"), BaseEnv: native.BaseEnv}}},
 		Secrets:    box,
 		LogsDir:    logsDir,
 		StartWait:  60 * time.Second,

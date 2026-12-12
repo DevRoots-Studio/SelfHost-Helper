@@ -672,20 +672,4 @@ func pythonDetector(s *Snapshot) *Detection {
 	return d
 }
 
-func pyEnv(s *Snapshot) []contract.PlanEnvVar {
-	out := []contract.PlanEnvVar{}
-	for _, f := range EnvExampleFiles {
-		if !s.Has(f) {
-			continue
-		}
-		if text, ok := s.ReadText(f); ok && text != "" {
-			for _, v := range ParseEnvExample(text) {
-				if !pyManagedEnv[v.Key] {
-					out = append(out, v)
-				}
-			}
-		}
-		break
-	}
-	return out
-}
+func pyEnv(s *Snapshot) []contract.PlanEnvVar { return envFromExamples(s, pyManagedEnv) }
