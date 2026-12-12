@@ -170,6 +170,29 @@ var fixtures = map[string]map[string]string{
 	"java-gradle-plain":          {"build.gradle": "plugins { id 'java' }\njava { toolchain { languageVersion.set(JavaLanguageVersion.of(\"26\")) } }\n"},
 	"java-gradle-empty-settings": {"build.gradle": "plugins { id 'java' }\n", "settings.gradle": ""},
 	"java-quarkus-gradle":        {"build.gradle": "plugins { id 'io.quarkus' }\njvmToolchain(21)\n"},
+
+	// .NET (ADR-0041).
+	"dotnet-web": {
+		"src/MyShop.Api/MyShop.Api.csproj":  `<Project Sdk="Microsoft.NET.Sdk.Web"><!-- <TargetFramework>net6.0</TargetFramework> --><PropertyGroup><TargetFrameworks>net8.0;net9.0;$(Extra)</TargetFrameworks></PropertyGroup></Project>`,
+		"src/Worker/Worker.csproj":          `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>`,
+		"tests/Api.Tests/Api.Tests.csproj":  `<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>`,
+		"src/Lib/Lib.fsproj":                `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>`,
+		"src/MyShop.Api/bin/Debug/x.csproj": "",
+		"global.json":                       "{\n  // pinned\n  \"sdk\": { \"version\": \"8.0.404\", \"rollForward\": \"latestFeature\" } /* \"url\": \"http://x\" */\n}",
+		".env.example":                      "ASPNETCORE_URLS=\nConnectionStrings__Db=\n",
+	},
+	"dotnet-console": {
+		"App.vbproj": `<Project><Sdk Name="Microsoft.NET.Sdk" /><PropertyGroup><OutputType>exe</OutputType><TargetFramework>netcoreapp3.1</TargetFramework><AssemblyName>helloWorldTool</AssemblyName></PropertyGroup></Project>`,
+	},
+	"dotnet-framework": {"Old.csproj": `<Project><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net48</TargetFramework></PropertyGroup></Project>`},
+	"dotnet-no-tfm":    {"A.csproj": `<Project Sdk="Microsoft.NET.Sdk.Razor"><PropertyGroup><AssemblyName>$(Name)</AssemblyName></PropertyGroup></Project>`},
+	"dotnet-library":   {"L.csproj": `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>`, "global.json": "{bad"},
+	"dotnet-tests-only": {
+		"T.csproj": `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net9.0</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include="Microsoft.NET.Test.Sdk" Version="17" /></ItemGroup></Project>`,
+		"M.csproj": `<Project Sdk="MSTest.Sdk/3.6.0"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net9.0</TargetFramework></PropertyGroup></Project>`,
+		"I.csproj": `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><IsTestProject>TRUE</IsTestProject><OutputType>Exe</OutputType><TargetFramework>net9.0</TargetFramework></PropertyGroup></Project>`,
+	},
+	"dotnet-windows-tfm": {"W.csproj": `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFrameworks>net48;net9.0-windows</TargetFrameworks></PropertyGroup></Project>`},
 }
 
 func writeFixtures(t *testing.T) string {
