@@ -17,3 +17,23 @@
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "SelfHost Helper engine"
   ${endIf}
 !macroend
+
+; Updating from v1.0.0: before the old version is uninstalled, its engine folder goes. Uninstalling
+; for an update first moves every old file into $PLUGINSDIR\old-install (to roll back on failure),
+; a path 4 characters longer than the install folder. v1.0.0's engine (resources\selfhost, about
+; 23,600 files of node_modules) has paths of up to 258 characters, so moved they pass Windows'
+; 259 and the move fails: "Failed to uninstall old application files ... : 2", every time.
+; Deleted in place, they fit. Nothing runs from there: that engine ran from copies elsewhere.
+; This is electron-builder's own check that the app isn't running, then the deletion. Defining this
+; macro skips electron-builder's declarations for its check (allowOnlyOneInstallerInstance.nsh),
+; so they're made here.
+!include "getProcessInfo.nsh"
+Var pid
+!macro customCheckAppRunning
+  !insertmacro IS_POWERSHELL_AVAILABLE
+  !insertmacro _CHECK_APP_RUNNING
+  ${if} ${FileExists} "$INSTDIR\resources\selfhost\*.*"
+    DetailPrint "Removing the engine v1.0.0 shipped inside the app"
+    RMDir /r "$INSTDIR\resources\selfhost"
+  ${endIf}
+!macroend
