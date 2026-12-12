@@ -35,6 +35,7 @@ type Launch struct {
 	Args       []string
 	Cwd        string
 	PathDirs   []string
+	Env        map[string]string // the runtime's settings
 	Production bool
 }
 
@@ -44,6 +45,8 @@ type Driver struct {
 	BaseEnv    map[string]string
 	// Self runs this executable: `static-server <root>` is added for static sites.
 	Self []string
+	// Runtimes finds or installs plans' runtimes; nil uses the Node on this computer.
+	Runtimes RuntimeProvider
 }
 
 // inside resolves a plan-relative folder, refusing anything outside root.
@@ -69,14 +72,24 @@ func (d *Driver) Prepare(ctx context.Context, c Context, plan contract.Plan) (*L
 	if err != nil {
 		return nil, err
 	}
-	rt, err := EnsureRuntime(plan.Runtime, func(l string) { c.Log(l, "system") })
+	say := func(l string) { c.Log(l, "system") }
+	var rt *Runtime
+	if d.Runtimes != nil {
+		pm := ""
+		if plan.PackageManager != nil {
+			pm = *plan.PackageManager
+		}
+		rt, err = d.Runtimes.Ensure(ctx, plan.Runtime, RuntimeOptions{PackageManager: pm, Workdir: workdir, Log: say})
+	} else {
+		rt, err = EnsureRuntime(plan.Runtime, say)
+	}
 	if err != nil {
 		return nil, err
 	}
 	if plan.Runtime != nil {
 		c.Log(fmt.Sprintf("Using %s %s (%s)", rt.Name, rt.Version, rt.Source), "system")
 	}
-	env := WithPath(merge(d.BaseEnv, c.Env), rt.PathDirs)
+	env := WithPath(merge(d.BaseEnv, rt.Env, c.Env), rt.PathDirs)
 	for _, phase := range []struct {
 		name  string
 		steps []contract.Step
@@ -98,7 +111,7 @@ func (d *Driver) Prepare(ctx context.Context, c Context, plan contract.Plan) (*L
 			}
 		}
 	}
-	launch := &Launch{Cwd: workdir, PathDirs: rt.PathDirs, Production: plan.Runtime != nil && plan.Runtime.Name == "node"}
+	launch := &Launch{Cwd: workdir, PathDirs: rt.PathDirs, Env: rt.Env, Production: plan.Runtime != nil && plan.Runtime.Name == "node"}
 	switch {
 	case plan.Start != nil:
 		launch.Command, launch.Args, err = rt.Resolve(*plan.Start)
@@ -141,7 +154,7 @@ func (d *Driver) Start(c Context, l *Launch) error {
 	if l.Production {
 		extra["NODE_ENV"] = "production"
 	}
-	env := WithPath(merge(d.BaseEnv, extra, c.Env), l.PathDirs)
+	env := WithPath(merge(d.BaseEnv, l.Env, extra, c.Env), l.PathDirs)
 	args, err := FillPlaceholders(l.Args, NativeHost, c.Env["PORT"])
 	if err != nil {
 		return err

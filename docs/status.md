@@ -390,8 +390,9 @@ behind the same API, data folder, supervisor protocol and log format. Milestone 
 the same smoke test as the Bun engine passes on Linux and Windows. `go test ./...` in
 `engine-go/` also checks detection against the TypeScript engine. Milestone 2 (parity for the
 desktop app) is under way: groups, team, app settings, stats and their history, the keychain,
-the console, jobs, push-to-deploy and schedules, files, search, Git, backups, domains, tunnels and remote access are ported, so every API route is served. From
-milestone 3, the Docker driver and databases are ported. The rest of milestones 3–5 (other
+the console, jobs, push-to-deploy and schedules, files, search, Git, backups, domains, tunnels and remote access are ported, so every API route is served. Node is
+now a managed runtime (downloaded and verified, ADR-0015). From milestone 3, the Docker driver
+and databases are ported. The rest of milestones 3–5 (other
 ecosystems, network, switch-over) is in the ADR.
 
 To release:

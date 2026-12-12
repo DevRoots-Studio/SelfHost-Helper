@@ -9,6 +9,7 @@ import (
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/docker"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/domains"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/remote"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/runtimes"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/tunnels"
 	"io/fs"
 	"log"
@@ -194,9 +195,12 @@ func Serve(version string, self []string) error {
 		home = dataDir
 	}
 	runner = &projects.Runner{
-		Events:     bus,
-		DB:         database,
-		Driver:     &native.Driver{Supervisor: link, BaseEnv: native.BaseEnv(), Self: self},
+		Events: bus,
+		DB:     database,
+		Driver: &native.Driver{Supervisor: link, BaseEnv: native.BaseEnv(), Self: self,
+			// Managed runtimes (10-toolchain), in the same folders as the TypeScript engine.
+			Runtimes: runtimes.Providers{"node": &runtimes.Node{DataDir: dataDir, Mirror: platform.Env("SELFHOST_NODE_MIRROR"),
+				System: func() string { return tools.Find("node") }, BaseEnv: native.BaseEnv}}},
 		Secrets:    box,
 		LogsDir:    logsDir,
 		StartWait:  60 * time.Second,

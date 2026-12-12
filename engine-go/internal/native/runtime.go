@@ -1,6 +1,7 @@
 package native
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -16,7 +17,27 @@ import (
 type Runtime struct {
 	Name, Version, Source string
 	PathDirs              []string
-	resolve               func(contract.Step) (string, []string, error)
+	// Env is added to the app's environment (e.g. a Python app's virtual environment).
+	Env     map[string]string
+	resolve func(contract.Step) (string, []string, error)
+}
+
+// NewRuntime is a runtime whose steps resolve through resolve.
+func NewRuntime(name, version, source string, pathDirs []string, resolve func(contract.Step) (string, []string, error)) *Runtime {
+	return &Runtime{Name: name, Version: version, Source: source, PathDirs: pathDirs, resolve: resolve}
+}
+
+// RuntimeOptions are what finding a runtime may need: the plan's package manager and folder,
+// and where to say what's happening.
+type RuntimeOptions struct {
+	PackageManager string
+	Workdir        string
+	Log            func(string)
+}
+
+// RuntimeProvider finds or installs the runtime a plan asks for (10-toolchain).
+type RuntimeProvider interface {
+	Ensure(ctx context.Context, spec *contract.PlanRuntime, opts RuntimeOptions) (*Runtime, error)
 }
 
 func (r *Runtime) Resolve(s contract.Step) (string, []string, error) {
