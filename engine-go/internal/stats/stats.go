@@ -1,5 +1,5 @@
 // Package stats is CPU and memory of each app (ADR-0030, ADR-0050): a native app's process tree
-// from the machine's process table. Running apps are sampled every 10 s for their history; an
+// from the machine's process table, a Docker app's container from Docker. Running apps are sampled every 10 s for their history; an
 // app someone is looking at, every few seconds.
 package stats
 
@@ -57,26 +57,49 @@ type Stats struct {
 
 type track struct {
 	workspaceID string
-	lastAsked   time.Time
-	recording   bool
-	history     []Sample
-	previous    map[int]float64 // CPU time of each process in the tree at the previous sample
-	previousAt  int64
-	processes   int
+	// driver is where the app runs: native apps are read from the process table, others from
+	// their driver.
+	driver     string
+	lastAsked  time.Time
+	recording  bool
+	history    []Sample
+	previous   map[int]float64 // CPU time of each process in the tree at the previous sample
+	previousAt int64
+	processes  int
+	// container is the latest sample of a container app (status, start, restarts).
+	container *ContainerSample
+	// measured: the latest sample had CPU and memory; unknown is never reported as 0 (ADR-0030).
+	measured bool
 }
 
-// Running is an app the supervisor runs, to record.
-type Running struct{ ID, WorkspaceID string }
+// ContainerSample is one reading of an app's container.
+type ContainerSample struct {
+	Status       string
+	StartedAt    *int64
+	Restarts     int
+	CPUPercent   *float64
+	MemoryBytes  *int64
+	ProcessCount *int
+}
+
+func live(c *ContainerSample) bool {
+	return c != nil && (c.Status == "running" || c.Status == "degraded" || c.Status == "starting")
+}
+
+// Running is an app to record: a native one the supervisor runs, or any Docker app.
+type Running struct{ ID, WorkspaceID, Driver string }
 
 // Service samples apps.
 type Service struct {
 	// States are the supervisor's process states by service id; nil when it isn't running.
 	States func() map[string]supervisor.State
 	// Running lists the apps to record.
-	Running   func() []Running
-	ReadTable func() (ProcessTable, error)
-	Recorder  *Recorder
-	Log       func(string)
+	Running func() []Running
+	// Containers is one sample of every app container of a workspace, by service id (Docker).
+	Containers func(ctx context.Context, workspaceID string) (map[string]*ContainerSample, error)
+	ReadTable  func() (ProcessTable, error)
+	Recorder   *Recorder
+	Log        func(string)
 
 	mu       sync.Mutex
 	tracks   map[string]*track
@@ -102,17 +125,21 @@ func (s *Service) watched() bool {
 }
 
 // Get is an app's stats; asking makes it watched (sampled every Interval for a while).
-func (s *Service) Get(workspaceID, id string) Stats {
+func (s *Service) Get(workspaceID, id, driver string) Stats {
 	s.mu.Lock()
 	s.init()
 	t := s.tracks[id]
+	if t != nil && t.driver != driver {
+		// Moved between native and Docker: the old numbers describe something else.
+		t = nil
+	}
 	if t == nil {
-		t = &track{workspaceID: workspaceID, previous: map[int]float64{}}
+		t = newTrack(workspaceID, driver)
 		s.tracks[id] = t
 	}
 	before := s.watched()
 	t.lastAsked = time.Now()
-	empty := len(t.history) == 0
+	empty := len(t.history) == 0 && t.container == nil
 	s.mu.Unlock()
 	if !before {
 		// Someone started watching: sample at the watching rate from now on.
@@ -129,6 +156,24 @@ func (s *Service) Get(workspaceID, id string) Stats {
 	defer s.mu.Unlock()
 	out := Stats{History: append([]Sample{}, t.history...), IntervalMs: Interval.Milliseconds(),
 		Host: Host{Cores: cores, Memory: total, FreeMemory: free}}
+	if t.driver != "native" {
+		c := t.container
+		out.Running = live(c)
+		if c != nil {
+			out.Restarts = c.Restarts
+		}
+		if out.Running {
+			out.StartedAt = c.StartedAt
+			if c.ProcessCount != nil {
+				out.Processes = *c.ProcessCount
+			}
+			if n := len(t.history); n > 0 && t.measured {
+				last := t.history[n-1]
+				out.CPU, out.Memory = &last.CPU, &last.Memory
+			}
+		}
+		return out
+	}
 	var state *supervisor.State
 	if s.States != nil {
 		if all := s.States(); all != nil {
@@ -162,8 +207,8 @@ func (s *Service) refreshRecording() {
 	for _, r := range running {
 		ids[r.ID] = true
 		t := s.tracks[r.ID]
-		if t == nil {
-			t = &track{workspaceID: r.WorkspaceID, previous: map[int]float64{}}
+		if t == nil || t.driver != r.Driver {
+			t = newTrack(r.WorkspaceID, r.Driver)
 			s.tracks[r.ID] = t
 		}
 		t.recording = true
@@ -173,6 +218,10 @@ func (s *Service) refreshRecording() {
 			t.recording = false
 		}
 	}
+}
+
+func newTrack(workspaceID, driver string) *track {
+	return &track{workspaceID: workspaceID, driver: driver, previous: map[int]float64{}}
 }
 
 // Sample reads every watched or recorded app once.
@@ -189,11 +238,79 @@ func (s *Service) Sample() {
 			delete(s.tracks, id)
 		}
 	}
-	ids := make([]string, 0, len(s.tracks))
-	for id := range s.tracks {
-		ids = append(ids, id)
+	var native []string
+	containers := map[string][]string{} // by workspace
+	for id, t := range s.tracks {
+		if t.driver == "native" {
+			native = append(native, id)
+		} else {
+			containers[t.workspaceID] = append(containers[t.workspaceID], id)
+		}
 	}
 	s.mu.Unlock()
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		s.sampleContainers(containers)
+	}()
+	s.sampleNative(native)
+	wg.Wait()
+}
+
+func (s *Service) push(id string, t *track, sample Sample, record bool) {
+	t.history = append(t.history, sample)
+	if len(t.history) > keep {
+		t.history = t.history[len(t.history)-keep:]
+	}
+	// Only a running app's samples are history: a stopped one leaves a gap, not zeros.
+	if record && s.Recorder != nil {
+		s.Recorder.Add(id, t.workspaceID, sample)
+	}
+}
+
+// sampleContainers reads Docker apps, one call per workspace.
+func (s *Service) sampleContainers(byWorkspace map[string][]string) {
+	if len(byWorkspace) == 0 || s.Containers == nil {
+		return
+	}
+	for workspaceID, ids := range byWorkspace {
+		samples, err := s.Containers(context.Background(), workspaceID)
+		at := time.Now().UnixMilli()
+		s.mu.Lock()
+		for _, id := range ids {
+			t := s.tracks[id]
+			if t == nil {
+				continue
+			}
+			if err != nil {
+				// Docker isn't reachable: the numbers are unknown, not zero.
+				t.measured = false
+				continue
+			}
+			sample := samples[id]
+			t.container = sample
+			switch {
+			case !live(sample):
+				// A stopped app is truly idle: the chart goes on at zero, like for native apps.
+				t.measured = true
+				s.push(id, t, Sample{T: at}, false)
+			case sample.CPUPercent != nil && sample.MemoryBytes != nil:
+				t.measured = true
+				s.push(id, t, Sample{T: at, CPU: math.Floor(*sample.CPUPercent*10+0.5) / 10, Memory: *sample.MemoryBytes}, t.recording)
+			default:
+				t.measured = false
+			}
+		}
+		s.mu.Unlock()
+		if err != nil && s.Log != nil {
+			s.Log("Couldn't read container stats: " + err.Error())
+		}
+	}
+}
+
+// sampleNative reads native apps' process trees from the process table.
+func (s *Service) sampleNative(ids []string) {
 	if len(ids) == 0 {
 		return
 	}
@@ -254,16 +371,8 @@ func (s *Service) Sample() {
 		if t.previousAt > 0 && at > t.previousAt {
 			cpu = math.Floor(cpuDelta/float64(at-t.previousAt)*1000+0.5) / 10
 		}
-		t.previous, t.previousAt, t.processes = current, at, len(tree)
-		sample := Sample{T: at, CPU: cpu, Memory: memory}
-		t.history = append(t.history, sample)
-		if len(t.history) > keep {
-			t.history = t.history[len(t.history)-keep:]
-		}
-		// Only a running app's samples are history: a stopped one leaves a gap, not zeros.
-		if pid != 0 && t.recording && s.Recorder != nil {
-			s.Recorder.Add(id, t.workspaceID, sample)
-		}
+		t.previous, t.previousAt, t.processes, t.measured = current, at, len(tree), true
+		s.push(id, t, Sample{T: at, CPU: cpu, Memory: memory}, pid != 0 && t.recording)
 	}
 }
 

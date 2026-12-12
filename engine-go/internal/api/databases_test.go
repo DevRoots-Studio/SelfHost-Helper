@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/docker"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/stats"
 )
 
 func latestState(t *testing.T, h http.Handler, token, projectID string) (string, map[string]any) {
@@ -126,6 +127,7 @@ func TestRealDocker(t *testing.T) {
 	runner.Docker = &docker.Driver{CLI: &docker.CLI{}}
 	runner.StartWait, runner.SettleWait = 3*time.Minute, time.Second
 	t.Cleanup(runner.Shutdown)
+	s.Stats = &stats.Service{Containers: stats.DockerSamples(runner.Docker)}
 	local := s.Handler(Local)
 	token := owner(t, local)
 
@@ -158,6 +160,11 @@ func TestRealDocker(t *testing.T) {
 	}
 	if out, _ := exec.Command("docker", "volume", "ls", "--quiet", "--filter", "name="+docker.VolumeName(id)).Output(); !strings.Contains(string(out), id) {
 		t.Fatal("no data volume")
+	}
+	// Its CPU and memory come from Docker.
+	st := do(t, local, "GET", "/services/"+id+"/stats", "", token).body
+	if st["running"] != true || st["memory"] == nil || st["memory"].(float64) <= 0 || st["cpu"] == nil || st["startedAt"] == nil || st["pid"] != nil {
+		t.Fatalf("stats %v", st)
 	}
 
 	// A static site, its Dockerfile made from the plan.

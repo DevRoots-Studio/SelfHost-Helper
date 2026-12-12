@@ -354,3 +354,96 @@ func (d *Driver) Forget(ctx context.Context, serviceID string, data bool) {
 		_, _ = d.CLI.Run(ctx, []string{"volume", "rm", "--force", VolumeName(serviceID)}, Options{})
 	}
 }
+
+// ContainerSample is one reading of an app's container: its status, start and restarts, and
+// CPU and memory when Docker reported them (unknown is never zero, ADR-0030).
+type ContainerSample struct {
+	Status    string
+	StartedAt *int64 // Unix milliseconds
+	Restarts  int
+	Sample
+}
+
+// SampleAll is one sample of every app container of a workspace, by service id.
+func (d *Driver) SampleAll(ctx context.Context, workspaceID string) (map[string]*ContainerSample, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	list, err := d.CLI.Run(ctx, []string{"ps", "--all", "--filter", "label=" + label + ".workspace=" + workspaceID,
+		"--format", "{{.ID}}\t" + `{{.Label "` + label + `.service"}}` + "\t{{.State}}\t{{.Status}}"}, Options{})
+	if err != nil {
+		return nil, err
+	}
+	if list.ExitCode != 0 {
+		return nil, fmt.Errorf("Docker couldn't list the apps: %s", firstLine(list.Stderr))
+	}
+	samples := map[string]*ContainerSample{}
+	byID := map[string]*ContainerSample{}
+	var ids []string
+	for _, line := range strings.Split(list.Stdout, "\n") {
+		id, rest, _ := strings.Cut(strings.TrimSpace(line), "\t")
+		if id == "" {
+			continue
+		}
+		serviceID, status, ok := ParsePsLine(rest)
+		if !ok {
+			continue
+		}
+		sample := &ContainerSample{Status: status}
+		samples[serviceID] = sample
+		if status == "running" || status == "degraded" {
+			byID[id] = sample
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return samples, nil
+	}
+	find := func(id string) *ContainerSample {
+		if s := byID[id]; s != nil {
+			return s
+		}
+		if len(id) > 12 {
+			return byID[id[:12]]
+		}
+		return nil
+	}
+	var inspect, stats Result
+	var inspectErr, statsErr error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		inspect, inspectErr = d.CLI.Run(ctx, append([]string{"inspect", "--format", "{{.Id}}\t{{.State.StartedAt}}\t{{.RestartCount}}"}, ids...), Options{})
+	}()
+	stats, statsErr = d.CLI.Run(ctx, append([]string{"stats", "--no-stream", "--format", "{{json .}}"}, ids...), Options{})
+	<-done
+	if inspectErr == nil {
+		for _, line := range strings.Split(inspect.Stdout, "\n") {
+			parts := strings.Split(strings.TrimSpace(line), "\t")
+			sample := find(parts[0])
+			if parts[0] == "" || sample == nil {
+				continue
+			}
+			if len(parts) > 1 {
+				if t, err := time.Parse(time.RFC3339Nano, parts[1]); err == nil && t.UnixMilli() > 0 {
+					ms := t.UnixMilli()
+					sample.StartedAt = &ms
+				}
+			}
+			if len(parts) > 2 {
+				sample.Restarts, _ = strconv.Atoi(strings.TrimSpace(parts[2]))
+			}
+		}
+	}
+	// Unknown, never zero: a container missing from the stats keeps only its status.
+	if statsErr == nil {
+		for _, line := range strings.Split(stats.Stdout, "\n") {
+			if strings.TrimSpace(line) == "" {
+				continue
+			}
+			if sample := find(StatsContainerID(line)); sample != nil {
+				sample.Sample = ParseStats(line)
+			}
+		}
+	}
+	return samples, nil
+}

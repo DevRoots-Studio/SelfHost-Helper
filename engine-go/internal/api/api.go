@@ -25,6 +25,7 @@ import (
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/auth"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/automation"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/contract"
+	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/db"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/events"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/onboarding"
 	"github.com/DevRoots-Studio/SelfHost-Helper/engine-go/internal/projects"
@@ -173,7 +174,11 @@ func (s *Server) Handler(t Transport) http.Handler {
 				if err := s.Projects.Check(r.Ctx, *r.Caller, id); err != nil {
 					return nil, err
 				}
-				return s.Stats.Get(r.Caller.WorkspaceID, id), nil
+				drivers, err := db.ServiceDrivers(r.Ctx, s.Projects.DB)
+				if err != nil {
+					return nil, err
+				}
+				return s.Stats.Get(r.Caller.WorkspaceID, id, drivers[id]), nil
 			}},
 			route{"GET", "/services/{id}/stats/history", perm(contract.MetricsView), func(r *Request) (any, error) {
 				id, rng := str(r, "id"), str(r, "range")

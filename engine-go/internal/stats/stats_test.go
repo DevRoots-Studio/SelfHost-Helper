@@ -57,10 +57,10 @@ func TestSamplesARunningAppsTree(t *testing.T) {
 	s := &Service{States: func() map[string]supervisor.State {
 		return map[string]supervisor.State{"svc": {ID: "svc", Pid: &pid, State: "running", Restarts: 2, StartedAt: &started}}
 	}}
-	first := s.Get("ws", "svc")
+	first := s.Get("ws", "svc", "native")
 	time.Sleep(1500 * time.Millisecond)
 	s.Sample()
-	got := s.Get("ws", "svc")
+	got := s.Get("ws", "svc", "native")
 	if !first.Running || got.Pid == nil || *got.Pid != pid || got.Restarts != 2 || got.Processes != 1 || len(got.History) != 2 {
 		t.Fatalf("%+v", got)
 	}
@@ -97,5 +97,45 @@ func TestRecorderRollsUpAndReads(t *testing.T) {
 	r.Forget(ctx, []string{"svc"})
 	if gone, _ := r.Read(ctx, "ws", "svc", "30d"); len(gone.Points) != 0 {
 		t.Fatalf("%+v", gone)
+	}
+}
+
+// Docker apps come from their container samples: unknown stays unknown, a stopped app is idle,
+// and an app moved between drivers starts over.
+func TestContainerApps(t *testing.T) {
+	cpu, mem, procs, started := 12.34, int64(64<<20), 3, time.Now().UnixMilli()
+	samples := map[string]*ContainerSample{
+		"web":     {Status: "running", StartedAt: &started, Restarts: 1, CPUPercent: &cpu, MemoryBytes: &mem, ProcessCount: &procs},
+		"unknown": {Status: "running"},
+		"stopped": {Status: "stopped", Restarts: 4},
+	}
+	var docker error
+	s := &Service{Containers: func(_ context.Context, ws string) (map[string]*ContainerSample, error) {
+		if ws != "ws" {
+			t.Errorf("workspace %q", ws)
+		}
+		return samples, docker
+	}}
+	web := s.Get("ws", "web", "docker")
+	if !web.Running || web.Pid != nil || web.StartedAt == nil || *web.StartedAt != started || web.Restarts != 1 || web.Processes != 3 ||
+		web.CPU == nil || *web.CPU != 12.3 || web.Memory == nil || *web.Memory != mem {
+		t.Fatalf("%+v", web)
+	}
+	if u := s.Get("ws", "unknown", "docker"); !u.Running || u.CPU != nil || u.Memory != nil {
+		t.Fatalf("unknown must not be zero: %+v", u)
+	}
+	st := s.Get("ws", "stopped", "docker")
+	if st.Running || st.CPU != nil || st.Restarts != 4 || len(st.History) == 0 || st.History[len(st.History)-1].CPU != 0 {
+		t.Fatalf("%+v", st)
+	}
+	// Docker goes away: the numbers become unknown.
+	docker = context.DeadlineExceeded
+	s.Sample()
+	if w := s.Get("ws", "web", "docker"); w.CPU != nil {
+		t.Fatalf("Docker unreachable must leave the numbers unknown: %+v", w)
+	}
+	// The app moves to the native driver: the container history doesn't follow it.
+	if n := s.Get("ws", "web", "native"); n.Running || len(n.History) != 1 || n.History[0].Memory != 0 {
+		t.Fatalf("%+v", n)
 	}
 }

@@ -225,15 +225,23 @@ func Serve(version string, self []string) error {
 		States:   runner.Driver.Statuses,
 		Recorder: &stats.Recorder{DB: database, Log: say},
 		Log:      say,
+		// Native apps the supervisor runs; every Docker app (its container sample says if it's up).
 		Running: func() []stats.Running {
+			drivers, err := db.ServiceDrivers(context.Background(), database)
+			if err != nil {
+				return nil
+			}
+			states := runner.Driver.Statuses()
 			var out []stats.Running
-			for id, st := range runner.Driver.Statuses() {
-				if st.State == "running" || st.State == "starting" {
-					out = append(out, stats.Running{ID: id, WorkspaceID: authService.WorkspaceID})
+			for id, driver := range drivers {
+				st, ok := states[id]
+				if driver != "native" || (ok && (st.State == "running" || st.State == "starting")) {
+					out = append(out, stats.Running{ID: id, WorkspaceID: authService.WorkspaceID, Driver: driver})
 				}
 			}
 			return out
 		},
+		Containers: stats.DockerSamples(runner.Docker),
 	}
 	// The app console: commands in an app's folder, stopped with the engine.
 	terminal := &projects.Terminal{Projects: service, BaseEnv: native.BaseEnv}

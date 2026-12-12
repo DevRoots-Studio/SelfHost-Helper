@@ -1,6 +1,6 @@
 # ADR-0060: The engine is rewritten in Go, behind the same API
 
-- **Status:** Accepted; milestones 1 and 2 done (`engine-go/`), later milestones below
+- **Status:** Accepted; milestones 1 to 3 done (`engine-go/`), later milestones below
 - **Date:** 2026-12-08
 - **Deciders:** Dead Signal
 
@@ -85,10 +85,13 @@ Kubernetes, Caddy, Tailscale, Syncthing and Traefik are written in: the same kin
    categories, logs export with secrets masked, invites and team, the OS keychain for the
    secrets key (matching `@napi-rs/keyring`'s entries, so an existing key is found), durable
    deployment jobs (ADR-0023), managed runtimes (download and verify Node, ADR-0015).
-3. **The other ecosystems and drivers**: Python, Go, Java, .NET, Ruby, PHP and Rust detectors and
-   runtimes; Docker and databases (ADR-0053); Git and scheduled deployments.
+3. **The other ecosystems and drivers** (done): Python, Go, Java, .NET, Ruby, PHP and Rust
+   detectors and runtimes; Docker and databases (ADR-0053), with container stats; Git and
+   scheduled deployments. Each runtime is tested against its real downloads on Linux and Windows
+   (opt-in: `SELFHOST_<LANG>_DOWNLOAD_TEST=1`).
 4. **Network**: remote access over TLS (ADR-0010), Caddy and domains, tunnels, backups and
-   restore, `install`/`update` (ADR-0059's commands, the same signed `engine.json`).
+   restore (these are ported), `install`/`update` (ADR-0059's commands, the same signed
+   `engine.json`).
 5. **Switch-over**: CI builds, smoke-tests and installs the Go engine on every OS; releases
    publish it instead of the Bun one; `apps/daemon` stays as the reference until then.
 
