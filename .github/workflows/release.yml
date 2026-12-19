@@ -81,6 +81,43 @@ jobs:
           # Sign (ad hoc) on pull requests too, as tag builds do: otherwise a PR never sees what
           # signing changes, like the engine's files before signIgnore (v1.0.0's first build).
           CSC_FOR_PULL_REQUEST: "true"
+      # Updating over v1.0.0, as its users do: v1.0.0 shipped the engine's node_modules inside the
+      # app, with paths too long for the uninstall an update runs first (installer.nsh). Install
+      # the real v1.0.0, then this build over it, both silently, on this throwaway runner.
+      - name: Update over v1.0.0
+        if: runner.os == 'Windows'
+        timeout-minutes: 20
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\1852d101-7912-5071-94cc-1b726b09882d"
+          $dir = "$env:LOCALAPPDATA\Programs\selfhost-helper"
+          $old = "$env:RUNNER_TEMP\SelfHost-Helper-1.0.0-win-x64.exe"
+          Invoke-WebRequest "https://github.com/DevRoots-Studio/SelfHost-Helper/releases/download/v1.0.0/SelfHost-Helper-1.0.0-win-x64.exe" -OutFile $old
+          $p = Start-Process $old -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "v1.0.0 didn't install (exit $($p.ExitCode))" }
+          if (-not (Test-Path "$dir\resources\selfhost")) { throw "v1.0.0 has no engine folder to test with" }
+          "v1.0.0 installed: $((Get-ItemProperty $key).DisplayVersion)"
+          Get-Process | Where-Object { $_.Path -like "$dir\*" } | Stop-Process -Force
+          $new = "apps\client\release\SelfHost-Helper-$env:SELFHOST_VERSION-win-x64.exe"
+          $p = Start-Process $new -ArgumentList "/S" -PassThru
+          if (-not $p.WaitForExit(480000)) {
+            # Stuck: say on what (a dialog waiting for a click, a process, the old folder).
+            Get-Process | Where-Object { $_.MainWindowTitle } | Select-Object Id, ProcessName, MainWindowTitle | Format-Table | Out-String -Width 200
+            Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $p.Id -or $_.Name -match "SelfHost|Un_A|Au_" } | Select-Object ProcessId, ParentProcessId, Name, CommandLine | Format-List | Out-String -Width 300
+            "files left in the old install: $(@(Get-ChildItem $dir -Recurse -File -ErrorAction SilentlyContinue).Count)"
+            "engine folder still there: $(Test-Path "$dir\resources\selfhost")"
+            $p | Stop-Process -Force
+            throw "the update didn't finish in 8 minutes"
+          }
+          if ($p.ExitCode -ne 0) { throw "the update didn't install (exit $($p.ExitCode))" }
+          $version = (Get-ItemProperty $key).DisplayVersion
+          if ($version -ne $env:SELFHOST_VERSION) { throw "installed: $version, not $env:SELFHOST_VERSION" }
+          if (Test-Path "$dir\resources\selfhost") { throw "v1.0.0's engine folder is still there" }
+          "updated to $version; v1.0.0's engine folder is gone"
+          Get-Process | Where-Object { $_.Path -like "$dir\*" } | Stop-Process -Force
+        env:
+          SELFHOST_VERSION: ${{ steps.version.outputs.value }}
       # Both Mac jobs write v1-mac.yml; kept apart here, the release job merges them.
       - name: Name the Mac update file by architecture
         if: runner.os == 'macOS'
