@@ -1,46 +1,49 @@
 # 14 — CI/CD (our own pipeline)
 
-GitHub Actions (ADR-0019).
+GitHub Actions (ADR-0019). Three workflows, each running only what a change can break.
 
 ## Workflows
 
-| Workflow | Trigger | Jobs |
-|---|---|---|
-| `ci.yml` | PR, push to `v1`/`main` | `lint` · `format` · `typecheck` · `unit` · `db` (matrix: sqlite, postgres service container) · `contracts` (API + permission registry + telemetry catalogue snapshots) · `boundaries` (dependency rules) · `build` (matrix: windows, macos, ubuntu) |
-| `e2e.yml` | nightly, `release/*`, label `run-e2e` | Playwright Electron E2E (matrix OS) against a real daemon; onboarding with sample apps |
-| `drivers.yml` | nightly, changes under `plugins/drivers/**` | Driver conformance: native (matrix OS), docker (ubuntu), kubernetes (`kind` on ubuntu) |
-| `supervisor.yml` | changes under `apps/supervisor/**`, nightly | Crash/reconnect/adoption tests per OS |
-| `importer.yml` | changes under importer, nightly | v0 fixture imports (st.db, legacy SQLite, corrupt/partial files) |
-| `release.yml` | Changesets "Version Packages" PR merged | Build + package client per OS, daemon binaries, Docker multi-arch image → GHCR, install script; V8-bytecode compile + integrity manifest signed with our Ed25519 release key (ADR-0032); sample archives (ADR-0033); checksums, SBOM (Syft/CycloneDX), provenance attestations; publish GitHub Release; update channels |
-| `v0-maintenance.yml` | push to `v0` | v0's existing lint/typecheck/build + release on `v0` channel |
-| `codeql.yml` | weekly + PR | CodeQL JS/TS |
+| Workflow          | Trigger                                                           | Jobs                                                                                                                                                                                                                                                                             |
+| ----------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`          | PR, push to `main`, weekly, by hand                               | `changes` (what the PR touches) · `lint` (ESLint, Prettier) · `test` (matrix: ubuntu, windows, macos): build, typecheck, tests, then the single-file engine compiled, run, installed and uninstalled                                                                              |
+| `release.yml`     | `v*` tag, by hand; PRs touching the packaging                     | Installers per platform (macOS Intel on tags only), the engine per platform signed into `engine.json`, an update over v1.0.0 on Windows, then a draft GitHub Release with checksums for a person to publish                                                                       |
+| `walkthrough.yml` | `v*` tag, by hand; PRs touching the walkthrough                   | The full walkthrough (`scripts/walkthroughs/full.mjs`) on macOS and Linux: the real app and engine, every managed language, domains through Caddy, backups and restore                                                                                                            |
+
+## Only what a change can break
+
+- **Docs-only pull requests** (`*.md`, `docs/**`) are only linted: `changes` skips `test`.
+- **Turborepo's cache** is kept between runs (`actions/cache` on `.turbo`, per OS; pull requests
+  read main's). A package whose files, dependencies and `SELFHOST_NETWORK_TESTS` haven't changed
+  replays its build, typecheck and test results instead of running them.
+- **Tests that download** real runtimes (Go, Java, .NET, Ruby, PHP, Python, Rust) or pull Docker
+  images are the slow ones (about three minutes of each run). They run with
+  `SELFHOST_NETWORK_TESTS=1`: on pull requests that touch what they test (`plugins/`, the
+  daemon's `toolchain`, `projects` and `workbench/git` modules, the lockfile, `ci.yml`), on every
+  merge to `main`, and every Monday, which catches the world changing under them (a runtime
+  release, a package advisory) without waiting for a change.
+- **Installers** are built on pull requests only when the packaging changes; the engine on its
+  own is already compiled, run and installed by `ci.yml` on every system.
 
 ## Principles
 
-- **Turborepo affected-only** on PRs; full runs nightly.
-- **Remote cache** for Turborepo (GitHub Actions cache).
-- **Required checks** on `v1` (later `main`): ci.yml jobs.
-- **Native addons** prebuilt per OS/arch in CI (prebuildify) and shipped; no compiler needed on user machines.
-- **Renovate** grouped updates, automerge for dev-deps patch with green CI.
+- **Native addons** prebuilt per OS/arch in CI and shipped; no compiler needed on user machines.
 - **Secrets** used only in `release.yml`, from the `production` environment, which only tag builds
-  use (pull requests never see it). Today that's `SELFHOST_RELEASE_KEY`: the Ed25519 release key (PKCS#8 PEM, made with
-  `openssl genpkey -algorithm ed25519`) that signs the engine's file list. A `v*` tag won't build
-  without it. Its public half is built into each app, which checks the engine it ships with.
-  After packaging, every installer job checks the packaged engine against its list the same way
-  (`apps/client/scripts/check-packaged.mjs`), because the packager can leave files out.
+  use (pull requests never see it). Today that's `SELFHOST_RELEASE_KEY`: the Ed25519 release key
+  (PKCS#8 PEM, made with `openssl genpkey -algorithm ed25519`) that signs the engine's file list.
+  A `v*` tag won't build without it. Its public half is built into each app and engine, which
+  check what they install against it.
 
 ## Release flow
 
 ```mermaid
 flowchart LR
-    PR[PRs with changesets] --> M[merge to v1]
-    M --> VP[Changesets opens<br/>'Version Packages' PR]
-    VP --> R[merge → release.yml]
-    R --> B[build matrix]
-    B --> P[publish: GitHub Release,<br/>GHCR, update feeds]
-    P --> CH{channel}
-    CH --> beta
-    CH --> stable
+    M[merge to main, CI green] --> T[push a v* tag]
+    T --> R[release.yml: installers,<br/>engines, engine.json]
+    T --> W[walkthrough.yml]
+    R --> D[draft GitHub Release]
+    D --> P[a person tests it,<br/>then publishes it as Latest]
 ```
 
-Pre-releases (`-beta.N`) publish to the `beta` channel; promoting to `stable` is a manual workflow dispatch.
+Installed apps update from the Latest release (`v1.yml`, `v1-mac.yml`, `v1-linux.yml`), and the
+engine from its signed `engine.json` there.

@@ -1,9 +1,20 @@
 name: CI
 
+# Every pull request and every merge to main: lint, then build and test on each desktop system.
+# Only what a change can break runs (docs/architecture/14-ci-cd.md):
+# - Docs-only changes are only linted.
+# - Packages a change doesn't touch replay their build, typecheck and test from Turborepo's cache.
+# - The slow tests that download real runtimes and pull Docker images (SELFHOST_NETWORK_TESTS) run
+#   on pull requests that touch what they test, on main, and once a week, which catches the world
+#   moving under them (a runtime release, a package advisory) without waiting for a change.
+
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -13,6 +24,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 env:
   # The Electron binary is only needed for E2E runs (see 14-ci-cd).
@@ -20,6 +32,32 @@ env:
   TURBO_TELEMETRY_DISABLED: "1"
 
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+      network: ${{ steps.files.outputs.network }}
+    steps:
+      - id: files
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"; echo "network=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(gh pr diff "$PR" --repo "$GITHUB_REPOSITORY" --name-only)
+          printf '%s\n' "$files"
+          # Anything but docs is code.
+          code=$(grep -qvE '(\.md$|^docs/|^LICENSE$)' <<<"$files" && echo true || echo false)
+          # What the downloading tests exercise: runtimes, detectors and drivers, deployments,
+          # Git, the dependencies, and this workflow.
+          network=$(grep -qE '^(plugins/|apps/daemon/src/modules/(toolchain|projects|workbench/git)/|pnpm-lock\.yaml$|\.node-version$|\.github/workflows/ci\.yml$)' <<<"$files" && echo true || echo false)
+          echo "code=$code" >> "$GITHUB_OUTPUT"; echo "network=$network" >> "$GITHUB_OUTPUT"
+          echo "code=$code network=$network"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+
   lint:
     name: Lint & format
     runs-on: ubuntu-latest
@@ -36,11 +74,15 @@ jobs:
 
   test:
     name: Build & test (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      SELFHOST_NETWORK_TESTS: ${{ needs.changes.outputs.network == 'true' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -48,14 +90,19 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+      # Turborepo's local cache, kept between runs: a package whose files, dependencies and
+      # SELFHOST_NETWORK_TESTS are unchanged replays its last result instead of running again.
+      # Pull requests read main's.
+      - uses: actions/cache@v6
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - run: pnpm run typecheck
-      # Includes the named-pipe (Windows) / unix-socket (macOS, Linux) transport tests, and
-      # tests that download real runtimes (uv, Python) the way users' computers do.
+      # Includes the named-pipe (Windows) / unix-socket (macOS, Linux) transport tests.
       - run: pnpm run test
-        env:
-          SELFHOST_NETWORK_TESTS: "1"
       # The single-file engine (ADR-0059), as users get it: compiled on this OS, then run. It
       # starts, hosts a Node app and a static site, and its command line talks to it.
       - name: Compile the engine

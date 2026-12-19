@@ -9,8 +9,12 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createDockerCli } from "./cli/docker-cli.js";
 import { DockerDriver, imageName } from "./docker-driver.js";
 
-/** Runs against a real Docker engine (the Linux CI runner has one); skipped elsewhere. */
+/**
+ * Runs against a real Docker engine (the Linux CI runner has one), pulling real images: with the
+ * other tests that download (SELFHOST_NETWORK_TESTS=1), and only where Docker runs.
+ */
 const hasDocker =
+  process.env.SELFHOST_NETWORK_TESTS === "1" &&
   process.platform === "linux" &&
   spawnSync("docker", ["version", "--format", "{{.Server.Version}}"], { timeout: 15_000 })
     .status === 0;
