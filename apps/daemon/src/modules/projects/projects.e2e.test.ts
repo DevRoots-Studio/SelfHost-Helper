@@ -566,7 +566,7 @@ describe("projects (end to end)", () => {
       const root = folder("slim-app", {
         "composer.json": JSON.stringify({
           name: "acme/hello-slim",
-          require: { php: "^8.2", "slim/slim": "4.15.3", "slim/psr7": "1.8.0" },
+          require: { php: "^8.2", "slim/slim": "4.16.2", "slim/psr7": "1.8.2" },
         }),
         "public/index.php": [
           "<?php",
