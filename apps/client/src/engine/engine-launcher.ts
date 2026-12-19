@@ -21,6 +21,11 @@ export interface EngineLauncherDeps {
   probe(): Promise<boolean>;
   /** Give up waiting after this long (default 30 s: the first start runs migrations). */
   timeoutMs?: number;
+  /**
+   * Runs before each start, once the engine is known not to answer (an installed engine older than
+   * this app updates itself here). Its failures are logged; the start goes on.
+   */
+  beforeStart?: () => Promise<void>;
   /** Test seam. */
   spawn?: typeof spawn;
 }
@@ -69,6 +74,14 @@ export class EngineLauncher {
     const plan = this.deps.plan();
     if (!plan) throw new EngineStartError("The engine isn't installed on this computer.");
     if (await this.deps.probe()) return; // someone else started it meanwhile
+    if (this.deps.beforeStart) {
+      try {
+        await this.deps.beforeStart();
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : error);
+      }
+      if (await this.deps.probe()) return; // the update started it
+    }
 
     fs.mkdirSync(path.dirname(this.deps.logFile), { recursive: true });
     // For this user only: the engine prints the owner setup code before anyone claimed it.

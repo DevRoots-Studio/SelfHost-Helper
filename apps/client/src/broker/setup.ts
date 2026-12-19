@@ -66,6 +66,7 @@ export function engineLauncher(
   localEndpoint: string,
   defaultEndpoint: string,
   probe: () => Promise<boolean>,
+  installer?: EngineInstaller,
 ): EngineLauncher {
   const installed = installedEngine();
   return new EngineLauncher({
@@ -79,6 +80,11 @@ export function engineLauncher(
       }),
     logFile: installed?.logFile ?? path.join(app.getPath("logs"), "engine.log"),
     probe,
+    ...(installer && {
+      beforeStart: async () => {
+        if (await installer.updateIfStale(app.getVersion())) console.log("Updated the engine");
+      },
+    }),
   });
 }
 
@@ -108,8 +114,8 @@ export async function createAppBroker() {
   const localEndpoint = process.env.SELFHOST_LOCAL_PIPE ?? defaultEndpoint;
   // Set below, once the broker exists: the launcher asks it whether the engine answers.
   let probe: () => Promise<boolean> = async () => false;
-  const engine = engineLauncher(localEndpoint, defaultEndpoint, () => probe());
   const installer = engineInstaller();
+  const engine = engineLauncher(localEndpoint, defaultEndpoint, () => probe(), installer);
   const broker = new Broker({
     vault: new ConnectionVault(
       path.join(app.getPath("userData"), "connections.json"),

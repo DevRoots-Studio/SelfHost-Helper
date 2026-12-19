@@ -94,6 +94,33 @@ describe("EngineInstaller", () => {
   });
 });
 
+describe("updateIfStale", () => {
+  it("updates an installed engine older than the app, even one that can't start", async () => {
+    const exe = path.join(dir, "selfhost");
+    fs.writeFileSync(exe, "");
+    const run = vi.fn<Run>(async (_command, args) => (args[0] === "--version" ? "1.1.0\n" : ""));
+    const installer = new EngineInstaller({ releaseKey: "key", exe, run });
+    expect(await installer.updateIfStale("1.1.1")).toBe(true);
+    expect(run.mock.calls).toEqual([
+      [exe, ["--version"]],
+      [exe, ["update"]],
+    ]);
+  });
+
+  it("leaves a current engine, a missing one and one that doesn't run", async () => {
+    const exe = path.join(dir, "selfhost");
+    const run = vi.fn<Run>(async () => "1.1.1");
+    const installer = new EngineInstaller({ releaseKey: "key", exe, run });
+    expect(await installer.updateIfStale("1.1.1")).toBe(false); // missing
+    expect(run).not.toHaveBeenCalled();
+    fs.writeFileSync(exe, "");
+    expect(await installer.updateIfStale("1.1.1")).toBe(false); // current
+    run.mockRejectedValueOnce(new Error("bad exe"));
+    expect(await installer.updateIfStale("1.2.0")).toBe(false); // doesn't run
+    expect(run).not.toHaveBeenCalledWith(exe, ["update"]);
+  });
+});
+
 describe("v1.0.0's engine leftovers", () => {
   it("are where v1.0.0 put them", () => {
     expect(
