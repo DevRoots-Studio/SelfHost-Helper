@@ -1,0 +1,24 @@
+@import "../../client-ui/src/styles/app.css";
+@source "../../client-ui/src";
+@source ".";
+
+/*
+ * The client's own CSS motion is off: a render seeks to a frame, so anything on a wall clock would
+ * be caught at a random point. Spinners and pulses are redrawn from the frame (ui/app-stage.tsx).
+ */
+.promo-ui,
+.promo-ui *,
+.promo-ui *::before,
+.promo-ui *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.promo-ui .animate-spin {
+  rotate: var(--promo-spin, 0deg);
+}
+.promo-ui .animate-pulse {
+  opacity: var(--promo-pulse, 1);
+}
+.promo-ui * {
+  scrollbar-width: none;
+}

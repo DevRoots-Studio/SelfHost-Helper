@@ -1,0 +1,37 @@
+{
+  "name": "@selfhost/promo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The 30-second promo video, made with Remotion from the client's real UI",
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "for t in blip-stream slow-jam cipher; do remotion render Promo-$t out/promo-$t.mp4 || exit 1; done && pnpm run tag out/promo-*.mp4",
+    "render:reel": "remotion render Reel out/reel.mp4 && pnpm run tag out/reel.mp4",
+    "screens": "for s in home overview console code git deployments tunnel; do remotion still Screen-$s public/reels/$s.jpeg --scale=2 --image-format=jpeg --jpeg-quality=90 || exit 1; done",
+    "tag": "node scripts/tag.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@effect/atom-react": "4.1.7",
+    "@remotion/cli": "4.0.550",
+    "@remotion/media": "4.0.550",
+    "@remotion/tailwind-v4": "4.0.550",
+    "@remotion/transitions": "4.0.550",
+    "@selfhost/contracts": "workspace:*",
+    "@tanstack/react-router": "1.170.46",
+    "effect": "4.1.7",
+    "lucide-react": "1.82.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@selfhost/config": "workspace:*",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.0"
+  }
+}

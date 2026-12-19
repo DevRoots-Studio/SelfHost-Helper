@@ -43,3 +43,7 @@ pnpm-debug.log*
 scripts/walkthroughs/fake-docker/docker.exe
 # What an installer ships, laid out by apps/client/scripts/stage.mjs
 apps/client/stage/
+
+# Reference footage for the promo videos, not ours to share.
+/ref.mp4
+/ref2.mp4

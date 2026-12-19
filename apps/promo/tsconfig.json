@@ -1,0 +1,9 @@
+{
+  "extends": "@selfhost/config/tsconfig/react.json",
+  "compilerOptions": {
+    // Said again here: Remotion's bundler reads this file alone, without what it extends.
+    "jsx": "react-jsx",
+    "paths": { "@app/*": ["../client-ui/src/*"] }
+  },
+  "include": ["src", "remotion.config.ts"]
+}
