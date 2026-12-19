@@ -88,6 +88,44 @@ describe("EngineLauncher", () => {
     await expect(started).rejects.toThrow(/exit code 1[\s\S]*already using/);
   });
 
+  it("runs beforeStart first, and doesn't spawn when it started the engine", async () => {
+    const { spawn, calls } = fakeSpawn();
+    let up = false;
+    const beforeStart = vi.fn(async () => {
+      up = true; // as `selfhost update` does when the engine was running
+    });
+    const launcher = new EngineLauncher({
+      plan,
+      logFile: path.join(dir, "engine.log"),
+      probe: async () => up,
+      beforeStart,
+      spawn,
+    });
+    await launcher.start();
+    expect(beforeStart).toHaveBeenCalledOnce();
+    expect(calls).not.toHaveBeenCalled();
+  });
+
+  it("starts anyway when beforeStart fails", async () => {
+    const { spawn, calls, child } = fakeSpawn();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const launcher = new EngineLauncher({
+      plan,
+      logFile: path.join(dir, "engine.log"),
+      probe: async () => false,
+      beforeStart: async () => {
+        throw new Error("offline");
+      },
+      spawn,
+    });
+    const started = launcher.start();
+    setTimeout(() => child.emit("exit", 1, null), 50);
+    await expect(started).rejects.toThrow(/exit code 1/);
+    expect(calls).toHaveBeenCalledOnce();
+    expect(error).toHaveBeenCalledWith("offline");
+    error.mockRestore();
+  });
+
   it("says Node.js is needed when the command is missing", async () => {
     const { spawn, child } = fakeSpawn();
     const launcher = new EngineLauncher({

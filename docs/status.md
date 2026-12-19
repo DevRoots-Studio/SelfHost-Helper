@@ -391,6 +391,11 @@ The compile script now `require`s the addon directly so it's embedded, `selfhost
 to `@selfhost/db` (`useSqliteAddon`), and in CI the smoke test moves the addon packages out of
 `node_modules` until the engine answers. Ships in 1.1.1.
 
+The app used to ask the engine to update only once it answered, which a 1.1.0 engine never does,
+so an app updated to 1.1.1 kept starting the broken engine. Before starting the installed engine,
+the app now reads its `--version` and runs its `update` when it's older than the app (1.1.0's
+`update` works). Ships in 1.1.1.
+
 After that, an engine rewrite in a compiled language (Rust or another) is on the table, behind
 the same API.
 

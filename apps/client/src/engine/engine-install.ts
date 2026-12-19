@@ -126,6 +126,22 @@ export class EngineInstaller {
     await (this.deps.run ?? defaultRun)(this.deps.exe, ["update"]);
     return true;
   }
+
+  /**
+   * Before starting the installed engine: update it first when it's older than this app. An engine
+   * that can't start (1.1.0 couldn't) never answers to be asked once running, but its `--version`
+   * and `update` still work. Resolves with whether it ran; failures are the caller's to log.
+   */
+  async updateIfStale(appVersion: string): Promise<boolean> {
+    if (!fs.existsSync(this.deps.exe)) return false;
+    let installed: string;
+    try {
+      installed = (await (this.deps.run ?? defaultRun)(this.deps.exe, ["--version"])).trim();
+    } catch {
+      return false; // the start says why it doesn't run
+    }
+    return this.updateIfOlder(appVersion, installed);
+  }
 }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
