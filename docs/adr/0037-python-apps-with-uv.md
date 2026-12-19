@@ -58,4 +58,5 @@ command-line arguments rather than reading `PORT`.
 - `${HOST}`/`${PORT}` are open to every language. Go, Ruby and PHP servers that take the port as an argument
   will use them too.
 - Tests that download real runtimes run in CI on all three OSes (`SELFHOST_NETWORK_TESTS=1`) and are skipped
-  elsewhere.
+  elsewhere. Since December 2026, on pull requests only when they touch what those tests cover, and always on
+  `main` and weekly (docs/architecture/14-ci-cd.md).

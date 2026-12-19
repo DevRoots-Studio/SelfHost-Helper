@@ -1,8 +1,9 @@
 name: Release
 
 # Installers for every platform (apps/client/electron-builder.yml, docs/architecture/13).
-# A pull request that touches the packaging builds them to prove they still build; pushing a
-# v* tag also drafts a GitHub Release with them and their checksums, for a person to publish.
+# A pull request that touches the packaging builds them to prove they still build (the engine on
+# its own is compiled, run and installed by CI on every system already); pushing a v* tag also
+# drafts a GitHub Release with them and their checksums, for a person to publish.
 
 on:
   push:
@@ -12,9 +13,8 @@ on:
       - .github/workflows/release.yml
       - apps/client/electron-builder.yml
       - apps/client/scripts/stage.mjs
-      - apps/client/src/engine/**
       - apps/client/build/**
-      - apps/engine/**
+      - apps/engine/scripts/compile.mjs
   workflow_dispatch:
 
 concurrency:

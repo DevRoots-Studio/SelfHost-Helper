@@ -122,8 +122,11 @@ not only through the API or CLI.
     `config`
   - plugins: detectors and drivers
 - **CI** on Windows, macOS and Ubuntu (ADR-0019): lint, format, build, typecheck and tests. The
-  Docker driver also runs a real-Docker test on Ubuntu. Workflow actions are on their current
-  major versions (checkout 7, pnpm/action-setup 6, setup-node 7, upload-artifact 7,
+  Docker driver also runs a real-Docker test on Ubuntu. Only what a change can break runs
+  (docs/architecture/14-ci-cd.md): docs-only PRs are only linted, untouched packages replay from
+  Turborepo's cache, and the downloading tests (`SELFHOST_NETWORK_TESTS`) run on PRs that touch
+  what they test, on `main` and weekly. Workflow actions are on their current major versions
+  (checkout 7, pnpm/action-setup 6, setup-node 7, cache 6, upload-artifact 7,
   download-artifact 8); bump them when a run prints a deprecation warning.
 - **Daemon** (ADR-0006): NestJS with Fastify and oRPC, and a deny-by-default access gate on every
   procedure (ADR-0009). By default it listens only on a per-user pipe or socket (owner-only from
