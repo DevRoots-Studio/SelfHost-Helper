@@ -240,7 +240,7 @@ function Wizard({ connectionId }: { connectionId: string }) {
   );
 }
 
-function StepBody({
+export function StepBody({
   title,
   description,
   children,
@@ -490,7 +490,7 @@ function CloneSource({
   );
 }
 
-function ReviewStep({
+export function ReviewStep({
   draft,
   onBack,
   onNext,
@@ -787,7 +787,7 @@ const PHASES = [
   { label: "Running", states: ["running"] },
 ] as const;
 
-function LaunchStep({
+export function LaunchStep({
   connectionId,
   projectId,
   onRunning,
