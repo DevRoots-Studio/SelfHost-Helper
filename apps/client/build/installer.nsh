@@ -23,7 +23,10 @@
 ; a path 4 characters longer than the install folder. v1.0.0's engine (resources\selfhost, about
 ; 23,600 files of node_modules) has paths of up to 258 characters, so moved they pass Windows'
 ; 259 and the move fails: "Failed to uninstall old application files ... : 2", every time.
-; Deleted in place, they fit. Nothing runs from there: that engine ran from copies elsewhere.
+; Deleted in place first, with the long-path prefix: with a user name longer than 5 letters
+; they pass 259 already, which NSIS's RMDir can't delete (on CI, runneradmin's install kept the
+; deepest files, the uninstall failed on them, and its error waited for a click). Nothing runs
+; from there: that engine ran from copies elsewhere.
 ; This is electron-builder's own check that the app isn't running, then the deletion. Defining this
 ; macro skips electron-builder's declarations for its check (allowOnlyOneInstallerInstance.nsh),
 ; so they're made here.
@@ -34,6 +37,8 @@ Var pid
   !insertmacro _CHECK_APP_RUNNING
   ${if} ${FileExists} "$INSTDIR\resources\selfhost\*.*"
     DetailPrint "Removing the engine v1.0.0 shipped inside the app"
+    nsExec::Exec `"$SYSDIR\cmd.exe" /C rd /s /q "\\?\$INSTDIR\resources\selfhost"`
+    Pop $0
     RMDir /r "$INSTDIR\resources\selfhost"
   ${endIf}
 !macroend

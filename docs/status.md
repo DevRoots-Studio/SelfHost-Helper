@@ -387,8 +387,10 @@ becomes one executable, installed apart from the desktop app, in four steps (ADR
 **Updating from v1.0.0 on Windows fails in 1.1.0** ("Failed to uninstall old application
 files ... : 2"). The uninstall an update runs first moves the old files to a temporary folder
 with a longer path, and v1.0.0's bundled engine had paths of up to 258 characters. The installer
-now deletes that folder in place first (`apps/client/build/installer.nsh`), and `release.yml`
-installs v1.0.0, then the new build over it, on Windows. Ships in 1.1.1. Until then, deleting
+now deletes that folder in place first (`apps/client/build/installer.nsh`), with the long-path
+prefix: with a user name longer than 5 letters its paths pass 259 already, which NSIS's `RMDir`
+can't delete. `release.yml` installs v1.0.0, then the new build over it, on Windows. Ships in
+1.1.1. Until then, deleting
 `%LOCALAPPDATA%\Programs\selfhost-helper\resources\selfhost` lets 1.1.0 install.
 
 **1.1.0's engine doesn't start on users' computers** (pulled back to a pre-release on 12 Dec
