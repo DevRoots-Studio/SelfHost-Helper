@@ -258,6 +258,26 @@ not only through the API or CLI.
     now"; while the webhook works, polling slows to hourly. App settings shows the payload URL
     (built from the engine's internet address, typed once per device) and the secret, once
 
+### CLI client (`apps/cli`, ADR-0026)
+
+- Full command-line client alternative to the desktop app, bundled inside the single-file `selfhost`
+  engine as well as runnable directly with Node.
+- Multi-workspace support (`selfhost workspace`, `-w/--workspace`) with AES-256-GCM encrypted
+  refresh tokens (OS keychain or owner-only `0600` key file), automatic single-flight token
+  rotation, local owner auto-sign-in over the local pipe (ADR-0039), and pinned-TLS remote
+  workspaces (`selfhost join selfhost://join?...`, `selfhost login --address ...`).
+- Complete coverage of all daemon routers: apps/services (`apps`, `deploy`, `deployments`,
+  `groups`), one-click databases (`db`), env & secrets (`env`), live & exported logs (`logs`),
+  live & historical stats (`stats`), remote console execution (`exec`, `terminal`), files &
+  search (`files`), full Git (`git`), Cloudflare tunnels & Caddy domains (`tunnel`, `domains`),
+  automation (`automation`), encrypted backups (`backups`), remote access (`remote`), team &
+  RBAC (`members`, `roles`, `invites`, `devices`, `audit`), live `events` stream, and starter
+  `examples`. Every command supports `--json`.
+- Interactive full-screen terminal dashboard (`selfhost ui` / `selfhost top`) with live event
+  updates, multi-tab views (Overview, Logs, Env, Git, Network, System), inline command runner,
+  and live workspace switcher.
+- Shell tab-completion generator (`selfhost completion bash|zsh|fish|powershell`).
+
 ### Toolchain (ADR-0015)
 
 - Finds host tools safely: Node, pnpm, npm, Git, gh, Docker, cloudflared, kubectl, ripgrep, …

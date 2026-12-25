@@ -51,6 +51,7 @@ Windows and AppImage installs update themselves. The others tell you when a new 
 
 - **The engine** runs on your computer (or a server) and hosts your apps. It keeps running when the app is closed.
 - **The desktop app** connects to one engine or many, local or remote, and switches between them.
+- **The CLI (`selfhost`)** is a full command-line and terminal-dashboard (`selfhost ui`) alternative to the desktop app, bundled right inside the single-file engine.
 - **Each engine is a workspace**, owned by one person and shared with a team through roles.
 
 | You want to…                      | Read                                                                                   |

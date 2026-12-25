@@ -1,5 +1,7 @@
 import type { DaemonClient } from "@selfhost/client-sdk";
 import type { CapabilityInfo, FeatureStatus, FixAction, Toolchain } from "@selfhost/contracts";
+import { parseOptions } from "../core/args.js";
+import type { CliContext } from "../core/context.js";
 import { reportUnreachable, type Output } from "./output.js";
 
 const MARK: Record<CapabilityInfo["state"] | FeatureStatus["state"], string> = {
@@ -56,13 +58,34 @@ export function formatToolchain(toolchain: Toolchain): string[] {
 export async function toolsCommand(
   client: DaemonClient,
   out: Output,
-  opts: { refresh?: boolean } = {},
+  opts: { refresh?: boolean; json?: boolean } = {},
 ): Promise<number> {
   try {
     const toolchain = await (opts.refresh ? client.toolchain.refresh() : client.toolchain.get());
+    if (opts.json) {
+      out.log(JSON.stringify(toolchain, null, 2));
+      return 0;
+    }
     for (const line of formatToolchain(toolchain)) out.log(line);
     return 0;
   } catch (error) {
     return reportUnreachable(error, out);
   }
+}
+
+export async function runToolsCommand(ctx: CliContext, argv: readonly string[]): Promise<number> {
+  const { options } = parseOptions(argv, {
+    refresh: { type: "boolean", short: "r" },
+  });
+  // Local daemon allows toolchain without auth; remote workspaces need auth.
+  await ctx.sessions.init();
+  const active = ctx.globals.workspace
+    ? ctx.sessions.vault.find(ctx.globals.workspace)
+    : ctx.sessions.vault.active();
+  const client =
+    !ctx.globals.pipe && active?.kind === "remote" ? await ctx.client() : await ctx.publicClient();
+  return toolsCommand(client, ctx.out, {
+    refresh: options.refresh ?? false,
+    json: ctx.globals.json,
+  });
 }

@@ -1,13 +1,23 @@
 import type { DaemonClient } from "@selfhost/client-sdk";
+import type { CliContext } from "../core/context.js";
 import { reportUnreachable, type Output } from "./output.js";
 
 /**
  * `selfhost pair` — show the owner setup code (ADR-0008). Works only over the local pipe, so only
  * someone signed in to this machine as the daemon's user can see it.
  */
-export async function pairCommand(client: DaemonClient, out: Output): Promise<number> {
+export async function pairCommand(
+  client: DaemonClient,
+  out: Output,
+  opts: { json?: boolean } = {},
+): Promise<number> {
   try {
-    const { ownerClaimed, setupCode } = await client.auth.setupStatus();
+    const status = await client.auth.setupStatus();
+    if (opts.json) {
+      out.log(JSON.stringify(status, null, 2));
+      return 0;
+    }
+    const { ownerClaimed, setupCode } = status;
     if (ownerClaimed || !setupCode) {
       out.log("This daemon already has an owner. Ask them for an invite to join.");
       return 0;
@@ -20,4 +30,9 @@ export async function pairCommand(client: DaemonClient, out: Output): Promise<nu
   } catch (error) {
     return reportUnreachable(error, out);
   }
+}
+
+export async function runPairCommand(ctx: CliContext): Promise<number> {
+  const client = await ctx.publicClient();
+  return pairCommand(client, ctx.out, { json: ctx.globals.json });
 }
