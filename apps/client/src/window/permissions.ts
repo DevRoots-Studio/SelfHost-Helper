@@ -11,7 +11,12 @@ const ALLOWED = new Set(["clipboard-sanitized-write"]);
 export function lockPermissions(allowedOrigin: string): void {
   const ours = (url: string | undefined) => {
     try {
-      return !!url && new URL(url).origin === allowedOrigin;
+      if (!url) return false;
+      const requested = new URL(url);
+      const allowed = new URL(allowedOrigin);
+      // Node's URL implementation reports custom schemes such as app://ui as having a
+      // "null" origin even when Electron registered the scheme as standard and secure.
+      return requested.protocol === allowed.protocol && requested.host === allowed.host;
     } catch {
       return false;
     }
@@ -20,7 +25,8 @@ export function lockPermissions(allowedOrigin: string): void {
     callback(ALLOWED.has(permission) && ours(details.requestingUrl ?? contents?.getURL()));
   });
   session.defaultSession.setPermissionCheckHandler(
-    (_contents, permission, requestingOrigin) => ALLOWED.has(permission) && ours(requestingOrigin),
+    (_contents, permission, requestingOrigin, details) =>
+      ALLOWED.has(permission) && ours(details.requestingUrl ?? requestingOrigin),
   );
   // Device pickers (USB, serial, HID, Bluetooth) are never offered.
   session.defaultSession.setDevicePermissionHandler(() => false);
