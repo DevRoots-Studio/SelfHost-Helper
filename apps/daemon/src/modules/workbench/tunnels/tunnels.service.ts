@@ -194,7 +194,14 @@ export class TunnelsService {
         set("starting");
         const args =
           row.kind === "quick"
-            ? ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${service.port}`]
+            ? [
+                "tunnel",
+                "--no-autoupdate",
+                "--config",
+                this.opts.cloudflared.quickConfig(),
+                "--url",
+                `http://127.0.0.1:${service.port}`,
+              ]
             : ["tunnel", "--no-autoupdate", "run"];
         const env = { ...process.env };
         // The token goes in the environment, not the arguments, so other users can't read it.

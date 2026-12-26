@@ -8,22 +8,26 @@ export type ManagedPackageManager = "pnpm" | "yarn";
 interface Package {
   /** npm package spec to install. */
   spec: string;
-  /** Script to run with node, relative to the install prefix. */
-  bin: string;
+  /** Scripts to run with node, relative to the install prefix; the first one that exists is used. */
+  bins: string[];
 }
 
 /** Which npm package provides a package manager version (Corepack isn't bundled from Node 25). */
 export function packageFor(name: ManagedPackageManager, version: string | undefined): Package {
   if (name === "pnpm") {
-    return { spec: `pnpm@${version ?? "latest"}`, bin: "node_modules/pnpm/bin/pnpm.cjs" };
+    // pnpm 11 renamed its script from .cjs to .mjs, and "latest" can be either side of that.
+    return {
+      spec: `pnpm@${version ?? "latest"}`,
+      bins: ["node_modules/pnpm/bin/pnpm.mjs", "node_modules/pnpm/bin/pnpm.cjs"],
+    };
   }
   const major = Number(version?.split(".")[0] ?? 1);
   return major >= 2
     ? {
         spec: `@yarnpkg/cli-dist@${version}`,
-        bin: "node_modules/@yarnpkg/cli-dist/bin/yarn.js",
+        bins: ["node_modules/@yarnpkg/cli-dist/bin/yarn.js"],
       }
-    : { spec: `yarn@${version ?? "1"}`, bin: "node_modules/yarn/bin/yarn.js" };
+    : { spec: `yarn@${version ?? "1"}`, bins: ["node_modules/yarn/bin/yarn.js"] };
 }
 
 /**
@@ -42,8 +46,10 @@ export async function ensurePackageManager(opts: {
 }): Promise<string> {
   const pkg = packageFor(opts.name, opts.version);
   const prefix = path.join(opts.toolsDir, opts.name, opts.version ?? "latest");
-  const script = path.join(prefix, ...pkg.bin.split("/"));
-  if (fs.existsSync(path.join(prefix, INSTALL_MARKER)) && fs.existsSync(script)) return script;
+  const findScript = () =>
+    pkg.bins.map((bin) => path.join(prefix, ...bin.split("/"))).find((file) => fs.existsSync(file));
+  const installed = findScript();
+  if (installed && fs.existsSync(path.join(prefix, INSTALL_MARKER))) return installed;
 
   opts.log(`Installing ${pkg.spec}…`);
   fs.mkdirSync(prefix, { recursive: true });
@@ -64,7 +70,8 @@ export async function ensurePackageManager(opts: {
     },
     { cwd: prefix, env: opts.env, signal: opts.signal, log: (line) => opts.log(line) },
   );
-  if (!fs.existsSync(script)) throw new Error(`${pkg.spec} installed without ${pkg.bin}`);
+  const script = findScript();
+  if (!script) throw new Error(`${pkg.spec} installed without ${pkg.bins.join(" or ")}`);
   fs.writeFileSync(path.join(prefix, INSTALL_MARKER), new Date().toISOString());
   return script;
 }
