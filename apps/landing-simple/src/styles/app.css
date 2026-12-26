@@ -1,4 +1,7 @@
 @import "@fontsource-variable/rubik";
 @import "./base.css";
 @import "./house.css";
+@import "./clouds.css";
 @import "./sections.css";
+@import "./rooms.css";
+@import "./things.css";

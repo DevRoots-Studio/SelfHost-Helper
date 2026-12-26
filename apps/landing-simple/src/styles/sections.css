@@ -2,7 +2,7 @@
 .sky {
   position: absolute;
   inset: 0 0 auto;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -41,7 +41,7 @@
   flex-direction: column;
   align-items: center;
   position: relative;
-  margin-top: calc(var(--house) * -0.265);
+  margin: calc(var(--house) * -0.265) calc(var(--slab) * -1) 0;
   padding-inline: var(--gutter);
   text-align: center;
 }
@@ -65,57 +65,16 @@
   color: var(--ink-soft);
 }
 
-/* The rooms below share one gutter and one measure. */
-.window,
-.does,
-.get {
-  padding-inline: var(--gutter);
-  margin-top: clamp(6rem, 13vw, 10rem);
-}
-.window h2,
-.does h2,
-.get h2 {
-  font-size: clamp(2.25rem, 5.2vw, 3.75rem);
-  line-height: 1.02;
-}
-
-.window p {
-  max-width: 34rem;
-  margin-top: 1.25rem;
-  font-size: 1.25rem;
-  line-height: 1.5;
-  color: var(--ink-soft);
-}
-.window img {
-  margin-top: clamp(2rem, 5vw, 3.5rem);
-  border-radius: clamp(0.9rem, 1.8vw, 1.25rem);
-}
-
-.does dl {
-  display: grid;
-  gap: 2.25rem;
-  margin-top: clamp(2.5rem, 6vw, 4.5rem);
-}
-.does dt {
-  font-size: 1.5rem;
-  font-weight: 500;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
-  color: var(--cobalt);
-}
-.does dd {
-  margin-top: 0.4rem;
-  color: var(--ink-soft);
-}
-
+/* Ground floor */
 .get .slots {
-  margin-top: 2rem;
+  margin-top: 1.5rem;
 }
 .notes {
   display: grid;
-  gap: 1.5rem;
-  max-width: 40rem;
-  margin-top: 2.25rem;
+  gap: 1.125rem;
+  max-width: 34rem;
+  margin-top: 1.75rem;
+  padding-bottom: 2.5rem;
   color: var(--ink-soft);
 }
 .notes b {
@@ -129,9 +88,8 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.75rem 2rem;
-  width: min(100% - 3rem, 55rem);
-  margin: 0 auto;
-  padding-block: 2.5rem 3rem;
+  padding: 2.5rem max(1.5rem, calc((100% - var(--house)) / 2 + var(--slab))) 3rem;
+  background: var(--ink);
   color: var(--white);
   font-size: 1rem;
 }
@@ -153,14 +111,5 @@
   }
   .hero p {
     max-width: 33rem;
-  }
-  .does dl > div {
-    display: grid;
-    grid-template-columns: 2fr 3fr;
-    gap: 2rem;
-    align-items: baseline;
-  }
-  .does dd {
-    margin-top: 0;
   }
 }

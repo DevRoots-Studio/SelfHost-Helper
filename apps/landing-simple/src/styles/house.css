@@ -7,27 +7,29 @@
   --house: min(100vw - 1.5rem, 65rem);
   --peak: 4.5rem;
   --gutter: clamp(1.25rem, 6.5vw, 5rem);
+  --slab: clamp(0.625rem, 1.5vw, 1.125rem);
+  position: relative;
   overflow-x: clip;
 }
 
 main {
-  width: var(--house);
-  margin: 0 auto;
+  position: relative;
   padding-top: var(--peak);
   color: var(--white);
 }
 
 .roof {
   display: block;
-  width: 100%;
+  width: var(--house);
+  margin: 0 auto;
 }
 
 .house {
   /* flow-root: the hero reaches up into the roof without dragging the walls along. */
   display: flow-root;
-  margin-top: -1px;
-  padding-bottom: clamp(3.5rem, 9vw, 7rem);
-  border-radius: 0 0 clamp(2rem, 7vw, 5rem) clamp(2rem, 7vw, 5rem);
+  width: var(--house);
+  margin: -3px auto 0;
+  padding: 0 var(--slab) var(--slab);
   background: var(--white);
   color: var(--ink);
 }
