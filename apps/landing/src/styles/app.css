@@ -1,0 +1,165 @@
+@import "tailwindcss";
+@import "@fontsource-variable/familjen-grotesk";
+@import "@fontsource-variable/geist-mono";
+
+/*
+ * One dark page: warm near-black ink, off-white type, and a colour per idea taken from the app's
+ * own status colours (running green, link blue, deploy amber, database red, backup teal). The
+ * brand blue is the app icon's tile.
+ */
+@theme {
+  --font-sans: "Familjen Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+
+  --color-ink: #0c0d0c;
+  --color-ink-2: #141513;
+  --color-ink-3: #1c1d1b;
+  --color-line: #2b2c29;
+  --color-paper: #f2f0e8;
+  --color-dim: #9a988f;
+  --color-faint: #8a887f;
+
+  --color-brand: #5b7bff;
+  --color-brand-deep: #2639c9;
+  --color-run: #4fdc8c;
+  --color-link: #8aa2ff;
+  --color-deploy: #f6a83a;
+  --color-db: #ff7a6a;
+  --color-seal: #45d6c8;
+
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    background: var(--color-ink);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  html.lenis,
+  html.lenis body {
+    height: auto;
+  }
+  .lenis.lenis-smooth {
+    scroll-behavior: auto !important;
+  }
+  body {
+    background: var(--color-ink);
+    color: var(--color-paper);
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "ss02";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overflow-x: clip;
+  }
+  ::selection {
+    background: var(--color-brand);
+    color: white;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-link);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+}
+
+@layer components {
+  /* The page's measure: wide, with a gutter that grows with the window. */
+  .wrap {
+    width: 100%;
+    max-width: 88rem;
+    margin-inline: auto;
+    padding-inline: clamp(1rem, 4vw, 3rem);
+  }
+
+  /* Display type: tight, heavy, set for big sizes. */
+  .display {
+    font-weight: 600;
+    letter-spacing: -0.045em;
+    line-height: 0.88;
+  }
+  .title {
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    line-height: 1.02;
+  }
+
+  /* Pill buttons. The primary one has a ring that fills in from the left on hover. */
+  .btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    height: 3.25rem;
+    padding-inline: 1.6rem;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 1.0625rem;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    isolation: isolate;
+    transition:
+      color 0.35s var(--ease-out-strong),
+      transform 0.35s var(--ease-out-strong);
+  }
+  .btn:active {
+    transform: scale(0.97);
+  }
+  .btn-primary {
+    color: var(--color-ink);
+    background: var(--color-paper);
+    overflow: hidden;
+  }
+  .btn-primary::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(90deg, var(--color-run), #b9f5cf);
+    transform: translateX(-101%);
+    transition: transform 0.5s var(--ease-out-strong);
+  }
+  .btn-primary:hover::before {
+    transform: translateX(0);
+  }
+  .btn-ghost {
+    color: var(--color-paper);
+    box-shadow: inset 0 0 0 1.5px var(--color-paper);
+  }
+  .btn-ghost:hover {
+    background: color-mix(in oklab, var(--color-paper) 8%, transparent);
+  }
+  .btn-sm {
+    height: 2.4rem;
+    padding-inline: 1.1rem;
+    font-size: 0.95rem;
+  }
+
+  /* Shapes and screenshots sit on a hairline frame, like the app's own cards. */
+  .shot {
+    border-radius: 14px;
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--color-paper) 12%, transparent),
+      0 40px 80px -30px rgb(0 0 0 / 0.8);
+    overflow: hidden;
+    background: #000;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    font-feature-settings: normal;
+  }
+}
+
+/*
+ * What animates in starts hidden, but only once we know scripts run (routes/__root.tsx), and
+ * never for people who asked for less motion: lib/motion.ts skips the animations for them.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .js [data-intro] {
+    visibility: hidden;
+  }
+}
