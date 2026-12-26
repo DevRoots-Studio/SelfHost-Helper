@@ -1,0 +1,260 @@
+@import "tailwindcss";
+@import "@fontsource-variable/familjen-grotesk";
+@import "@fontsource-variable/geist-mono";
+
+/*
+ * Three colours with fixed jobs. Black is the app's own dark background, so screenshots sit in the
+ * page without a seam. Cobalt is the app icon's tile, used as large fields rather than tints.
+ * Green means one thing, as it does in the app: running.
+ */
+@theme {
+  --font-sans: "Familjen Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+
+  --color-ink: #000000;
+  --color-ink-2: #0c0c0f;
+  --color-ink-3: #19191d;
+  --color-line: #27272b;
+  --color-paper: #ffffff;
+  --color-fog: #eceef4;
+  --color-dim: #a1a1aa;
+  --color-faint: #85858f;
+
+  --color-brand: #2f4bff;
+  --color-brand-deep: #1a2fc4;
+  --color-brand-soft: #8fa4ff;
+  --color-run: #10b981;
+
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    background: var(--color-ink);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  html.lenis,
+  html.lenis body {
+    height: auto;
+  }
+  .lenis.lenis-smooth {
+    scroll-behavior: auto !important;
+  }
+  body {
+    background: var(--color-ink);
+    color: var(--color-paper);
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "ss02";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overflow-x: clip;
+  }
+  ::selection {
+    background: var(--color-brand);
+    color: white;
+  }
+  :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+}
+
+@layer components {
+  /* The page's measure: wide, with a gutter that grows with the window. */
+  .wrap {
+    width: 100%;
+    max-width: 88rem;
+    margin-inline: auto;
+    padding-inline: clamp(1rem, 4vw, 3rem);
+  }
+
+  /* Display type: tight, heavy, set for big sizes. */
+  .display {
+    font-weight: 600;
+    letter-spacing: -0.045em;
+    line-height: 0.88;
+  }
+  .title {
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    line-height: 1.02;
+    text-wrap: balance;
+  }
+
+  /*
+   * Hides what slides in from below. Clips the whole line, never single letters, and leaves room
+   * around it: tight tracking and leading push glyphs outside their own boxes.
+   */
+  .clip-line {
+    clip-path: inset(-0.06em -0.12em -0.2em);
+  }
+
+  /* Pill buttons. The primary one has a ring that fills in from the left on hover. */
+  .btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    height: 3.25rem;
+    padding-inline: 1.6rem;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 1.0625rem;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    isolation: isolate;
+    transition:
+      color 0.35s var(--ease-out-strong),
+      transform 0.35s var(--ease-out-strong);
+  }
+  .btn:active {
+    transform: scale(0.97);
+  }
+  .btn-primary {
+    color: var(--color-ink);
+    background: var(--color-paper);
+    overflow: hidden;
+  }
+  .btn-primary::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--color-brand);
+    transform: translateX(-101%);
+    transition: transform 0.5s var(--ease-out-strong);
+  }
+  .btn-primary:hover {
+    color: white;
+  }
+  .btn-primary:hover::before {
+    transform: translateX(0);
+  }
+  .btn-ghost {
+    color: var(--color-paper);
+    box-shadow: inset 0 0 0 1.5px var(--color-paper);
+  }
+  .btn-ghost:hover {
+    background: color-mix(in oklab, var(--color-paper) 8%, transparent);
+  }
+  .btn-sm {
+    height: 2.4rem;
+    padding-inline: 1.1rem;
+    font-size: 0.95rem;
+  }
+
+  /* Shapes and screenshots sit on a hairline frame, like the app's own cards. */
+  .shot {
+    border-radius: 14px;
+    box-shadow: 0 0 0 1px var(--color-line);
+    overflow: hidden;
+    background: #000;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    font-feature-settings: normal;
+  }
+}
+
+/*
+ * The folder scene (sections/folder.tsx). As written it is a heading, the app's window and a
+ * caption, one after the other. With scripts and motion they share one pinned screen instead,
+ * and the folder the window comes out of appears.
+ */
+[data-folder-part] {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .js .folder-stage {
+    position: relative;
+    height: 100svh;
+    padding: 0;
+    overflow: hidden;
+    perspective: 1800px;
+  }
+  .js .folder-stage > * {
+    position: absolute;
+  }
+  .js .folder-stage [data-heading] {
+    inset: 13svh 0 auto;
+  }
+  .js .folder-stage [data-window] {
+    inset: 0;
+    margin: auto;
+    top: -7svh;
+    width: min(92vw, 118svh);
+    height: fit-content;
+  }
+  .js .folder-stage [data-caption] {
+    inset: auto 0 5svh;
+  }
+  .js .folder-stage [data-folder-part] {
+    display: block;
+    width: min(76vw, 74svh);
+    aspect-ratio: 100 / 68;
+    inset: auto 0 6svh;
+    margin-inline: auto;
+  }
+}
+
+/* On a tall, narrow screen the folder scene gathers towards the middle. */
+@media (prefers-reduced-motion: no-preference) and (max-aspect-ratio: 3/4) {
+  .js .folder-stage [data-heading] {
+    inset: 20svh 0 auto;
+  }
+  .js .folder-stage [data-folder-part] {
+    width: 84vw;
+    inset: auto 0 20svh;
+  }
+  .js .folder-stage [data-caption] {
+    inset: auto 0 20svh;
+  }
+}
+
+/*
+ * The "No terminals..." strip (sections/no-more.tsx). As written it is a wrapped list; with
+ * scripts and motion it becomes one long line that the page scrolls sideways.
+ */
+.no-more-frame {
+  padding-block: 6rem;
+}
+.no-more-track {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35em 0.45em;
+  padding-inline: clamp(1rem, 4vw, 3rem);
+  font-size: clamp(1.9rem, 6.4vw, 6rem);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .js .no-more-frame {
+    display: flex;
+    align-items: center;
+    height: 100svh;
+    padding-block: 0;
+  }
+  .js .no-more-track {
+    flex-wrap: nowrap;
+    gap: 0.45em;
+    width: max-content;
+    padding-right: 6vw;
+    font-size: clamp(3.6rem, 10vw, 10rem);
+    white-space: nowrap;
+  }
+}
+
+/*
+ * What animates in starts hidden, but only once we know scripts run (routes/__root.tsx), and
+ * never for people who asked for less motion: lib/motion.ts skips the animations for them.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .js [data-intro] {
+    visibility: hidden;
+  }
+}
