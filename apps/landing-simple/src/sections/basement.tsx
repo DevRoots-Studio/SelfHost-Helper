@@ -1,6 +1,6 @@
-import { Safe } from "../components/rooms/furniture";
+import { Rack } from "../components/rooms/rack";
 import { Room } from "../components/rooms/room";
-import { Rack } from "../components/rooms/shelves";
+import { Safe } from "../components/rooms/safe";
 
 /** Below ground: the engine that everything above runs on, and the safe. */
 export function Basement() {

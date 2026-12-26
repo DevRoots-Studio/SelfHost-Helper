@@ -72,6 +72,16 @@
   }
 }
 
+/* What the things tell you. Room for three lines, so the room doesn't jump. */
+.note {
+  min-height: 4.65em;
+  margin-top: 1.25rem;
+  color: var(--words);
+}
+.note b {
+  font-weight: 600;
+}
+
 /* The lights */
 .room {
   transition: filter 0.6s ease-out;

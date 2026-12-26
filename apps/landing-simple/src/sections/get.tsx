@@ -1,17 +1,22 @@
+import { useState } from "react";
 import { DownloadSlot } from "../components/house/download-slot";
+import { Choice } from "../components/rooms/choice";
+import { FrontDoor } from "../components/rooms/front-door";
 import { SYSTEMS } from "../content/systems";
-import { usePlatform } from "../lib/platform";
+import { usePlatform, type Platform } from "../lib/platform";
 
-/** The ground floor: the download again, with what to expect from it on the visitor's system. */
+/** The ground floor: the download again, with what to expect from it on the system you pick. */
 export function Get() {
-  const platform = usePlatform();
-  const yours = SYSTEMS.filter((s) => s.id === platform);
-  const shown = yours.length ? yours : SYSTEMS;
+  const yours = usePlatform();
+  const [picked, setPicked] = useState<Platform | null>(null);
+  const platform = picked ?? yours;
+  const shown = platform ? SYSTEMS.filter((s) => s.id === platform) : SYSTEMS;
   return (
     <section id="get" className="room white get" aria-labelledby="get-title">
       <h2 id="get-title">Move your apps in</h2>
+      <Choice label="Your system" options={SYSTEMS} value={platform} onChange={setPicked} />
       <div className="slots">
-        <DownloadSlot />
+        <DownloadSlot platform={platform} />
       </div>
       <div className="notes">
         {shown.map((s) => (
@@ -25,6 +30,7 @@ export function Get() {
           terminal.
         </p>
       </div>
+      <FrontDoor />
     </section>
   );
 }
