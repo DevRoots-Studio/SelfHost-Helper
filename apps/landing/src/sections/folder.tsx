@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { asset } from "../lib/asset";
 import { gsap, useMotion } from "../lib/motion";
 
 /**
@@ -76,7 +77,7 @@ export function Folder() {
 
         <div data-window className="mx-auto mt-14 w-[min(92vw,70rem)]">
           <img
-            src="/shots/overview.png"
+            src={asset("shots/overview.png")}
             width={1280}
             height={800}
             alt="hello-app running in SelfHost Helper, with its CPU, memory, setup and console"
