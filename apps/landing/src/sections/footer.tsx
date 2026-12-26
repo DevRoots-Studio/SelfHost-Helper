@@ -35,7 +35,10 @@ export function Footer() {
               <ul className="mt-4 space-y-2.5">
                 {col.links.map((link) => (
                   <li key={link.label}>
-                    <a href={link.href} className="text-[1.05rem] transition-colors hover:text-run">
+                    <a
+                      href={link.href}
+                      className="text-[1.05rem] transition-colors hover:text-brand-soft"
+                    >
                       {link.label}
                     </a>
                   </li>

@@ -63,27 +63,23 @@ export function NoMore() {
       <h2 id="no-more" className="sr-only">
         No terminals, process managers, Dockerfiles or reverse proxies to learn
       </h2>
-      <div className="flex h-svh items-center">
-        <div
-          data-track
-          aria-hidden
-          className="display flex w-max items-center gap-[0.45em] pr-[6vw] pl-[clamp(1rem,4vw,3rem)] text-[clamp(3.6rem,10vw,10rem)] whitespace-nowrap"
-        >
+      <div className="no-more-frame">
+        <div data-track aria-hidden className="display no-more-track">
           {GONE.map((word) => (
             <span key={word} data-gone className="relative inline-flex items-baseline gap-[0.22em]">
               <span className="text-dim">No</span>
               <span>{word}.</span>
               <span
                 data-strike
-                className="absolute top-[54%] -right-[0.1em] -left-[0.1em] h-[0.09em] origin-left rounded-full bg-db"
+                className="absolute top-[54%] -right-[0.1em] -left-[0.1em] h-[0.09em] origin-left bg-brand"
               />
             </span>
           ))}
-          <span data-final className="inline-flex items-baseline gap-[0.22em] pl-[0.3em]">
+          <span data-final className="inline-flex items-baseline gap-[0.22em]">
             <span>Just</span>
             <span>your</span>
             <span>app,</span>
-            <span className="inline-flex items-center gap-[0.18em] text-run">
+            <span className="inline-flex items-center gap-[0.18em]">
               running
               <span className="relative inline-block size-[0.28em]">
                 <span className="absolute inset-0 animate-ping rounded-full bg-run opacity-60" />

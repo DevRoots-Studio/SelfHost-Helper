@@ -3,29 +3,27 @@
 @import "@fontsource-variable/geist-mono";
 
 /*
- * One dark page: warm near-black ink, off-white type, and a colour per idea taken from the app's
- * own status colours (running green, link blue, deploy amber, database red, backup teal). The
- * brand blue is the app icon's tile.
+ * Three colours with fixed jobs. Black is the app's own dark background, so screenshots sit in the
+ * page without a seam. Cobalt is the app icon's tile, used as large fields rather than tints.
+ * Green means one thing, as it does in the app: running.
  */
 @theme {
   --font-sans: "Familjen Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
 
-  --color-ink: #0c0d0c;
-  --color-ink-2: #141513;
-  --color-ink-3: #1c1d1b;
-  --color-line: #2b2c29;
-  --color-paper: #f2f0e8;
-  --color-dim: #9a988f;
-  --color-faint: #8a887f;
+  --color-ink: #000000;
+  --color-ink-2: #0c0c0f;
+  --color-ink-3: #19191d;
+  --color-line: #27272b;
+  --color-paper: #ffffff;
+  --color-fog: #eceef4;
+  --color-dim: #a1a1aa;
+  --color-faint: #85858f;
 
-  --color-brand: #5b7bff;
-  --color-brand-deep: #2639c9;
-  --color-run: #4fdc8c;
-  --color-link: #8aa2ff;
-  --color-deploy: #f6a83a;
-  --color-db: #ff7a6a;
-  --color-seal: #45d6c8;
+  --color-brand: #2f4bff;
+  --color-brand-deep: #1a2fc4;
+  --color-brand-soft: #8fa4ff;
+  --color-run: #10b981;
 
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -60,7 +58,7 @@
     color: white;
   }
   :focus-visible {
-    outline: 2px solid var(--color-link);
+    outline: 2px solid currentColor;
     outline-offset: 3px;
     border-radius: 4px;
   }
@@ -85,6 +83,15 @@
     font-weight: 500;
     letter-spacing: -0.03em;
     line-height: 1.02;
+    text-wrap: balance;
+  }
+
+  /*
+   * Hides what slides in from below. Clips the whole line, never single letters, and leaves room
+   * around it: tight tracking and leading push glyphs outside their own boxes.
+   */
+  .clip-line {
+    clip-path: inset(-0.06em -0.12em -0.2em);
   }
 
   /* Pill buttons. The primary one has a ring that fills in from the left on hover. */
@@ -118,9 +125,12 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: linear-gradient(90deg, var(--color-run), #b9f5cf);
+    background: var(--color-brand);
     transform: translateX(-101%);
     transition: transform 0.5s var(--ease-out-strong);
+  }
+  .btn-primary:hover {
+    color: white;
   }
   .btn-primary:hover::before {
     transform: translateX(0);
@@ -141,9 +151,7 @@
   /* Shapes and screenshots sit on a hairline frame, like the app's own cards. */
   .shot {
     border-radius: 14px;
-    box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--color-paper) 12%, transparent),
-      0 40px 80px -30px rgb(0 0 0 / 0.8);
+    box-shadow: 0 0 0 1px var(--color-line);
     overflow: hidden;
     background: #000;
   }
@@ -151,6 +159,93 @@
   .mono {
     font-family: var(--font-mono);
     font-feature-settings: normal;
+  }
+}
+
+/*
+ * The folder scene (sections/folder.tsx). As written it is a heading, the app's window and a
+ * caption, one after the other. With scripts and motion they share one pinned screen instead,
+ * and the folder the window comes out of appears.
+ */
+[data-folder-part] {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .js .folder-stage {
+    position: relative;
+    height: 100svh;
+    padding: 0;
+    overflow: hidden;
+    perspective: 1800px;
+  }
+  .js .folder-stage > * {
+    position: absolute;
+  }
+  .js .folder-stage [data-heading] {
+    inset: 13svh 0 auto;
+  }
+  .js .folder-stage [data-window] {
+    inset: 0;
+    margin: auto;
+    top: -7svh;
+    width: min(92vw, 118svh);
+    height: fit-content;
+  }
+  .js .folder-stage [data-caption] {
+    inset: auto 0 5svh;
+  }
+  .js .folder-stage [data-folder-part] {
+    display: block;
+    width: min(76vw, 74svh);
+    aspect-ratio: 100 / 68;
+    inset: auto 0 6svh;
+    margin-inline: auto;
+  }
+}
+
+/* On a tall, narrow screen the folder scene gathers towards the middle. */
+@media (prefers-reduced-motion: no-preference) and (max-aspect-ratio: 3/4) {
+  .js .folder-stage [data-heading] {
+    inset: 20svh 0 auto;
+  }
+  .js .folder-stage [data-folder-part] {
+    width: 84vw;
+    inset: auto 0 20svh;
+  }
+  .js .folder-stage [data-caption] {
+    inset: auto 0 20svh;
+  }
+}
+
+/*
+ * The "No terminals..." strip (sections/no-more.tsx). As written it is a wrapped list; with
+ * scripts and motion it becomes one long line that the page scrolls sideways.
+ */
+.no-more-frame {
+  padding-block: 6rem;
+}
+.no-more-track {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35em 0.45em;
+  padding-inline: clamp(1rem, 4vw, 3rem);
+  font-size: clamp(1.9rem, 6.4vw, 6rem);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .js .no-more-frame {
+    display: flex;
+    align-items: center;
+    height: 100svh;
+    padding-block: 0;
+  }
+  .js .no-more-track {
+    flex-wrap: nowrap;
+    gap: 0.45em;
+    width: max-content;
+    padding-right: 6vw;
+    font-size: clamp(3.6rem, 10vw, 10rem);
+    white-space: nowrap;
   }
 }
 

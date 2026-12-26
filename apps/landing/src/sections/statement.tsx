@@ -48,11 +48,11 @@ export function Statement() {
           data-text
           className="title max-w-[22ch] text-[clamp(2.1rem,5.6vw,5.4rem)] leading-[1.04]"
         >
-          Point it at <Mark color="var(--color-link)">a folder</Mark> or{" "}
-          <Mark color="var(--color-link)">a Git link</Mark>. It works out what the app is, downloads
-          what it needs, <Mark color="var(--color-run)">runs it</Mark>,{" "}
-          <Mark color="var(--color-deploy)">brings it back</Mark> when it crashes, and helps you put
-          it <Mark color="var(--color-seal)">on the internet</Mark>.
+          Point it at <Mark color="var(--color-brand-soft)">a folder</Mark> or{" "}
+          <Mark color="var(--color-brand-soft)">a Git link</Mark>. It works out what the app is,
+          downloads what it needs, <Mark color="var(--color-brand-soft)">runs it</Mark>,{" "}
+          <Mark color="var(--color-brand-soft)">brings it back</Mark> when it crashes, and helps you
+          put it <Mark color="var(--color-brand-soft)">on the internet</Mark>.
         </p>
       </div>
     </section>

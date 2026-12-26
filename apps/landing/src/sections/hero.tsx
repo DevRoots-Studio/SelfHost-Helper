@@ -4,18 +4,21 @@ import { DownloadButton } from "../components/ui/download-button";
 import { LINKS } from "../content/site";
 import { SplitText, gsap, useMotion } from "../lib/motion";
 
-/** The words the slot rolls through before it settles. Colors follow the feature palette. */
+/** The words the slot rolls through before it settles. */
 const ROLL = [
-  { word: "Node.js", color: "var(--color-run)" },
-  { word: "Python", color: "var(--color-link)" },
-  { word: "Go", color: "var(--color-seal)" },
-  { word: "Rust", color: "var(--color-db)" },
-  { word: ".NET", color: "var(--color-link)" },
-  { word: "Java", color: "var(--color-deploy)" },
-  { word: "PHP", color: "var(--color-seal)" },
-  { word: "Ruby", color: "var(--color-db)" },
+  { word: "Node.js", color: "var(--color-brand-soft)" },
+  { word: "Python", color: "var(--color-brand-soft)" },
+  { word: "Go", color: "var(--color-brand-soft)" },
+  { word: "Rust", color: "var(--color-brand-soft)" },
+  { word: ".NET", color: "var(--color-brand-soft)" },
+  { word: "Java", color: "var(--color-brand-soft)" },
+  { word: "PHP", color: "var(--color-brand-soft)" },
+  { word: "Ruby", color: "var(--color-brand-soft)" },
   { word: "anything.", color: "var(--color-paper)" },
 ];
+
+/** The reel's resting place, on the last word: each word is 1.08em tall with a 0.4em gap. */
+const REEL_END = `translateY(${-(ROLL.length - 1) * 1.48}em)`;
 
 export function Hero() {
   const ref = useRef<HTMLElement>(null);
@@ -24,20 +27,20 @@ export function Hero() {
     const q = gsap.utils.selector(root);
     gsap.set(q("[data-intro]"), { visibility: "visible" });
 
-    const split = SplitText.create(q("[data-host]"), { type: "chars", mask: "chars" });
+    const split = SplitText.create(q("[data-host]"), { type: "chars" });
     const slot = q("[data-slot]")[0] as HTMLElement;
     const words = q("[data-roll]") as HTMLElement[];
     // Without scripts the reel rests on its last word; the intro starts it from the first.
     gsap.set(q("[data-reel]"), { y: 0 });
     const tl = gsap.timeline({ delay: 0.15 });
 
-    tl.from(split.chars, { yPercent: 115, rotate: 10, duration: 1.1, stagger: 0.06 })
+    tl.from(split.chars, { yPercent: 150, rotate: 10, duration: 1.1, stagger: 0.06 })
       .from(
         q("[data-tile]"),
         { scale: 0, rotate: -160, duration: 1.4, ease: "elastic.out(1, 0.55)" },
         0.35,
       )
-      .from(slot, { yPercent: 115, duration: 1 }, 0.3);
+      .from(slot, { yPercent: 150, duration: 1 }, 0.3);
 
     // Roll through the runtimes: each one holds for a beat, the slot resizes to fit it.
     words.forEach((word, i) => {
@@ -49,7 +52,10 @@ export function Hero() {
       tl.to(q("[data-reel]"), { y: -word.offsetTop, duration: 0.55, ease: "expo.inOut" }, at);
       tl.to(slot, { width: word.offsetWidth, duration: 0.55, ease: "expo.inOut" }, at);
     });
-    tl.set(slot, { width: "auto" });
+    // Rest in em, not the measured px, so the word stays in its slot when the window resizes.
+    tl.set(slot, { width: "auto" }).call(() => {
+      (q("[data-reel]")[0] as HTMLElement).style.transform = REEL_END;
+    });
 
     tl.from(q("[data-rise]"), { y: 40, autoAlpha: 0, duration: 1.1, stagger: 0.1 }, 1.2).from(
       q("[data-rule]"),
@@ -78,29 +84,29 @@ export function Hero() {
   }, ref);
 
   return (
-    <section ref={ref} id="top" className="relative pt-[8.5rem] pb-16 md:pt-44 md:pb-24">
+    <section ref={ref} id="top" className="relative pt-[8.5rem] pb-16 md:pt-36 md:pb-24">
       <div className="wrap">
         <h1 className="sr-only">Host anything on your own computer with SelfHost Helper</h1>
-        <div data-headline aria-hidden className="display text-[clamp(4.6rem,21vw,17rem)]">
+        <div
+          data-headline
+          aria-hidden
+          className="display text-[clamp(4.6rem,min(21vw,28svh),21rem)]"
+        >
           <div className="flex items-center gap-[0.06em]">
-            <span data-host data-intro>
+            <span data-host data-intro className="clip-line inline-block">
               Host
             </span>
             <span data-tile data-intro className="inline-block w-[0.72em] translate-y-[0.04em]">
-              <LogoTile className="block w-full drop-shadow-[0_24px_30px_rgba(0,0,0,0.5)]" />
+              <LogoTile className="block w-full" />
             </span>
           </div>
-          <div className="-mt-[0.1em] overflow-hidden">
+          <div className="clip-line -mt-[0.1em]">
             <span
               data-slot
               data-intro
-              className="relative inline-block h-[1.08em] overflow-hidden align-top whitespace-nowrap"
+              className="relative inline-block h-[1.08em] [clip-path:inset(0.1em_-0.12em_-0.2em)] align-top whitespace-nowrap"
             >
-              <span
-                data-reel
-                className="flex flex-col gap-[0.4em]"
-                style={{ transform: `translateY(${-(ROLL.length - 1) * 1.48}em)` }}
-              >
+              <span data-reel className="flex flex-col gap-[0.4em]" style={{ transform: REEL_END }}>
                 {ROLL.map(({ word, color }) => (
                   <span
                     key={word}
@@ -116,7 +122,7 @@ export function Hero() {
           </div>
         </div>
 
-        <div data-rule data-intro className="mt-12 h-px bg-line md:mt-16" />
+        <div data-rule data-intro className="mt-12 h-px bg-line" />
 
         <div className="mt-8 grid gap-8 md:mt-10 md:grid-cols-[1fr_auto] md:items-end">
           <p
