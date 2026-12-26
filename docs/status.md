@@ -234,7 +234,8 @@ not only through the API or CLI.
   init, remotes, and cloning an app from a Git address. It runs the computer's own Git and never asks for anything on a terminal.
 - **UI:**
   - guided Add app dialog
-  - app pages with Overview (live CPU and memory), Console, Code (CodeMirror, VS Code shortcuts,
+  - app pages with Overview (addresses, what is running and how recent starts went, CPU and memory
+    with each deployment marked), Console, Code (CodeMirror, VS Code shortcuts,
     quick open), Git and Tunnel tabs
   - app settings dialog: name, color, icon, how it runs, restart policy, start with the computer,
     native or Docker, limits
