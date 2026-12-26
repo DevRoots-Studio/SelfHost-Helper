@@ -567,6 +567,9 @@ describe("projects (end to end)", () => {
         "composer.json": JSON.stringify({
           name: "acme/hello-slim",
           require: { php: "^8.2", "slim/slim": "4.16.2", "slim/psr7": "1.8.2" },
+          // The versions are pinned so the test is steady; Composer would otherwise refuse them
+          // the day one gets a security advisory.
+          config: { audit: { "block-insecure": false } },
         }),
         "public/index.php": [
           "<?php",
