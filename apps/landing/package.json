@@ -3,13 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The public landing page — TanStack Start, prerendered to static files and hosted on Vercel",
+  "description": "The big, animated landing page — TanStack Start, prerendered to static files and published at /show",
   "scripts": {
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "dev": "vite --port 5180 --strictPort",
-    "preview": "vite preview --port 5181 --outDir dist/client"
+    "preview": "vite preview --port 5181 --strictPort"
   },
   "dependencies": {
     "@fontsource-variable/familjen-grotesk": "5.3.0",

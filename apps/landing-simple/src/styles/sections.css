@@ -1,0 +1,115 @@
+/* Sky */
+.sky {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem clamp(1rem, 3vw, 2.5rem);
+  color: var(--white);
+  font-size: 1rem;
+  font-weight: 500;
+}
+.sky a {
+  padding-block: 0.5rem;
+  text-decoration: none;
+}
+.sky nav {
+  display: flex;
+  gap: 2rem;
+}
+.sky nav a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+.name {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.name svg {
+  width: 1.5rem;
+}
+.wide {
+  display: none;
+}
+
+/* Hero: the headline sits in the gable, so it starts where the roof is wide enough for it. */
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  margin: calc(var(--house) * -0.265) calc(var(--slab) * -1) 0;
+  padding-inline: var(--gutter);
+  text-align: center;
+}
+.hero h1 {
+  font-size: clamp(3.4rem, calc(var(--house) * 0.165), 6.5rem);
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+}
+.hero p {
+  max-width: 31rem;
+  margin-top: 1.5rem;
+  font-size: 1.25rem;
+  line-height: 1.45;
+}
+.hero .slots {
+  margin-top: 2rem;
+}
+.hero .small {
+  margin-top: 1.125rem;
+  font-size: 1rem;
+  color: var(--ink-soft);
+}
+
+/* Ground floor */
+.get .slots {
+  margin-top: 1.5rem;
+}
+.notes {
+  display: grid;
+  gap: 1.125rem;
+  max-width: 34rem;
+  margin-top: 1.75rem;
+  padding-bottom: 2.5rem;
+  color: var(--ink-soft);
+}
+.notes b {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+/* Ground */
+.ground {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
+  padding: 2.5rem max(1.5rem, calc((100% - var(--house)) / 2 + var(--slab))) 3rem;
+  background: var(--ink);
+  color: var(--white);
+  font-size: 1rem;
+}
+.ground ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.75rem;
+}
+.ground a {
+  text-underline-offset: 0.25em;
+}
+
+@media (min-width: 48rem) {
+  .wide {
+    display: block;
+  }
+  .hero {
+    margin-top: calc(var(--house) * -0.325);
+  }
+  .hero p {
+    max-width: 33rem;
+  }
+}

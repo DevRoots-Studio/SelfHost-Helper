@@ -1,3 +1,5 @@
+import { asset } from "../lib/asset";
+
 /** The feature rows (sections/features.tsx). Wording follows the README's "What it does". */
 export type Feature = {
   id: string;
@@ -28,7 +30,7 @@ export const FEATURES: Feature[] = [
     colors: ["#8fa4ff", "#2f4bff"],
     shape: "arch",
     shot: {
-      src: "/shots/tunnel.png",
+      src: asset("shots/tunnel.png"),
       width: 776,
       height: 860,
       alt: "An app's Tunnel tab: a quick link or your own domain",
@@ -50,7 +52,7 @@ export const FEATURES: Feature[] = [
     colors: ["#5b74ff", "#1a2fc4"],
     shape: "drop",
     shot: {
-      src: "/shots/database.png",
+      src: asset("shots/database.png"),
       width: 1033,
       height: 791,
       alt: "Connecting a Redis database adds REDIS_URL",

@@ -1,0 +1,96 @@
+/*
+ * The house cut open. White is the building itself: the outer walls, the floors and the walls
+ * between rooms are all the same thickness, --slab.
+ */
+.house > .room,
+.floor {
+  margin-top: var(--slab);
+}
+.house > .study {
+  margin-top: clamp(3.5rem, 8vw, 6rem);
+}
+.floor {
+  display: grid;
+  gap: var(--slab);
+}
+
+.room {
+  --words: var(--ink);
+  --quiet: var(--ink-soft);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: clamp(1.75rem, 4vw, 3rem) clamp(1.25rem, 3.6vw, 2.75rem) 0;
+  overflow: clip;
+  border-radius: 0.375rem;
+  color: var(--words);
+  scroll-margin-top: 1rem;
+}
+.pale {
+  background: var(--cobalt-pale);
+}
+.tint {
+  --quiet: #333c66;
+  background: var(--cobalt-tint);
+}
+.cobalt {
+  --words: var(--white);
+  --quiet: var(--white);
+  background: var(--cobalt);
+}
+.night {
+  --words: var(--white);
+  --quiet: #c3caee;
+  background: #1a2354;
+}
+.room h2 {
+  font-size: clamp(1.75rem, 3.2vw, 2.375rem);
+  line-height: 1.08;
+}
+.wall p {
+  max-width: 31rem;
+  margin-top: 0.75rem;
+  color: var(--quiet);
+}
+.night code {
+  color: inherit;
+}
+/* Whatever stands in the room stands on its floor. */
+.room > :last-child:not(.wall, .notes) {
+  margin-top: auto;
+}
+
+@media (min-width: 48rem) {
+  .floor {
+    grid-template-columns: 3fr 2fr;
+  }
+  .turned {
+    grid-template-columns: 2fr 3fr;
+  }
+  .floor > .room {
+    min-height: 31rem;
+  }
+}
+
+/* The lights */
+.room {
+  transition: filter 0.6s ease-out;
+}
+.room[data-light="off"] {
+  filter: brightness(0.74);
+}
+
+/* Ground */
+.under {
+  background: var(--ink);
+}
+.cellar {
+  padding-bottom: var(--slab);
+  margin-top: 0;
+  border-radius: 0 0 clamp(1.5rem, 4vw, 3rem) clamp(1.5rem, 4vw, 3rem);
+}
+.cellar .floor {
+  margin-top: 0;
+  overflow: clip;
+  border-radius: 0.375rem 0.375rem clamp(1rem, 3.2vw, 2.25rem) clamp(1rem, 3.2vw, 2.25rem);
+}
