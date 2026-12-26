@@ -3,9 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "A second, simpler public landing page — TanStack Start, prerendered to static files for Vercel",
+  "description": "The public landing page — TanStack Start, prerendered to static files for Vercel, with apps/landing at /show",
   "scripts": {
     "build": "vite build",
+    "build:site": "vite build && node scripts/add-show.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "dev": "vite --port 5190 --strictPort",

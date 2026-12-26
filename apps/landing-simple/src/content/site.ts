@@ -8,6 +8,8 @@ export const SITE = {
 };
 
 export const LINKS = {
+  /** The big, animated page (apps/landing), which `build:site` puts under this one. */
+  show: "/show/",
   repo: REPO,
   releases: `${REPO}/releases/latest`,
   status: `${REPO}/blob/main/docs/status.md`,

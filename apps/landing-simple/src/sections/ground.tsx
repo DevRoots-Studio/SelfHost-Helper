@@ -7,6 +7,9 @@ export function Ground() {
       <p>Source-available. Free to use and modify, including commercially.</p>
       <ul>
         <li>
+          <a href={LINKS.show}>See the animated version</a>
+        </li>
+        <li>
           <a href={LINKS.license}>License</a>
         </li>
         <li>

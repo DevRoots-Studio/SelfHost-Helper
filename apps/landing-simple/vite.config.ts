@@ -13,7 +13,7 @@ export default defineConfig({
   server: { fs: { allow: [".", "../../node_modules"] } },
   plugins: [
     tanstackStart({
-      prerender: { enabled: true, crawlLinks: true, failOnError: true },
+      prerender: { enabled: true, crawlLinks: false, failOnError: true },
     }),
     viteReact(),
   ],
