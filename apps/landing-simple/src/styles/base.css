@@ -63,6 +63,16 @@ a {
   color: inherit;
 }
 
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
 code {
   font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
   font-size: 0.9em;
@@ -82,7 +92,9 @@ code {
 }
 
 .sky :focus-visible,
-.ground :focus-visible {
+.ground :focus-visible,
+.cobalt :focus-visible,
+.night :focus-visible {
   outline-color: var(--white);
 }
 

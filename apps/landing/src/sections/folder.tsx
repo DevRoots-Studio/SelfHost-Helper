@@ -80,7 +80,7 @@ export function Folder() {
             src={asset("shots/overview.png")}
             width={1280}
             height={800}
-            alt="hello-app running in SelfHost Helper, with its CPU, memory, setup and console"
+            alt="hello-app running in SelfHost Helper, with who can reach it, its CPU and memory, and its last versions"
             className="block h-auto w-full rounded-[clamp(6px,1vw,14px)]"
           />
         </div>
