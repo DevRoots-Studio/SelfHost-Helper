@@ -10,7 +10,7 @@ import { useMe } from "../../workspace/use-me";
 import { deploymentsAtom, logTailAtom } from "../atoms";
 import { StatusDot, deploymentLabel } from "../status";
 
-const TRIGGER: Record<Deployment["trigger"], string> = {
+export const TRIGGER: Record<Deployment["trigger"], string> = {
   manual: "Started by hand",
   autostart: "Started automatically",
   git: "Started by a Git change",
