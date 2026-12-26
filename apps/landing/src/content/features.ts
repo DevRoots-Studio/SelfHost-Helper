@@ -4,10 +4,11 @@ export type Feature = {
   name: string;
   line: string;
   detail: string;
-  /** Two stops for the row's shape, and the title color. */
+  /** Two stops for the row's shape, from the cobalt family. */
   colors: [string, string];
   shape: "pill" | "arch" | "stack" | "drop" | "seal";
-  shot?: { src: string; alt: string };
+  /** With its real size, so the page keeps its height while the image loads. */
+  shot?: { src: string; alt: string; width: number; height: number };
 };
 
 export const FEATURES: Feature[] = [
@@ -16,7 +17,7 @@ export const FEATURES: Feature[] = [
     name: "Keeps running",
     line: "It restarts your app when it crashes and starts it again when the computer does.",
     detail: "Close the window and your apps keep going. The engine runs on its own.",
-    colors: ["#7ef0a8", "#1fa860"],
+    colors: ["#ffffff", "#8fa4ff"],
     shape: "pill",
   },
   {
@@ -24,16 +25,21 @@ export const FEATURES: Feature[] = [
     name: "Goes online",
     line: "Use your own domain with automatic HTTPS, or a Cloudflare tunnel when you can't open ports.",
     detail: "No reverse proxy to set up. Certificates are set up and renewed for you.",
-    colors: ["#9fb4ff", "#2f4fe0"],
+    colors: ["#8fa4ff", "#2f4bff"],
     shape: "arch",
-    shot: { src: "/shots/tunnel.png", alt: "An app's Tunnel tab: a quick link or your own domain" },
+    shot: {
+      src: "/shots/tunnel.png",
+      width: 776,
+      height: 860,
+      alt: "An app's Tunnel tab: a quick link or your own domain",
+    },
   },
   {
     id: "current",
     name: "Stays current",
     line: "Deploy on every push from GitHub, GitLab, Gitea, Forgejo or Bitbucket, or on a schedule.",
     detail: "Every deployment is kept, with its errors in plain words.",
-    colors: ["#ffd27a", "#f08a1c"],
+    colors: ["#ffffff", "#c3ceff"],
     shape: "stack",
   },
   {
@@ -41,16 +47,21 @@ export const FEATURES: Feature[] = [
     name: "Databases",
     line: "PostgreSQL, MySQL, MariaDB, Redis or MongoDB in one click, connected to your app for you.",
     detail: "The connection setting lands in your app's environment, ready on its next start.",
-    colors: ["#ffa596", "#e2453a"],
+    colors: ["#5b74ff", "#1a2fc4"],
     shape: "drop",
-    shot: { src: "/shots/database.png", alt: "Connecting a Redis database adds REDIS_URL" },
+    shot: {
+      src: "/shots/database.png",
+      width: 1033,
+      height: 791,
+      alt: "Connecting a Redis database adds REDIS_URL",
+    },
   },
   {
     id: "backups",
     name: "Backups",
     line: "Save every app's settings and secrets in one passphrase-sealed file, and restore it anywhere.",
     detail: "Move to a new computer without setting anything up twice.",
-    colors: ["#8ff0e6", "#14a398"],
+    colors: ["#c3ceff", "#2f4bff"],
     shape: "seal",
   },
 ];

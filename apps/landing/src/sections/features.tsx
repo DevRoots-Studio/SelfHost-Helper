@@ -100,11 +100,7 @@ export function Features() {
                 <Shape feature={feature} />
               </div>
               <div>
-                <h3
-                  data-rise
-                  className="title text-[clamp(1.9rem,3vw,2.8rem)]"
-                  style={{ color: feature.colors[0] }}
-                >
+                <h3 data-rise className="title text-[clamp(1.9rem,3vw,2.8rem)] text-brand-soft">
                   {feature.name}
                 </h3>
                 <p
@@ -120,9 +116,11 @@ export function Features() {
                   <img
                     data-rise
                     src={feature.shot.src}
+                    width={feature.shot.width}
+                    height={feature.shot.height}
                     alt={feature.shot.alt}
                     loading="lazy"
-                    className="shot mt-10 w-full max-w-[34rem]"
+                    className="shot mt-10 h-auto w-full max-w-[34rem]"
                   />
                 )}
               </div>
