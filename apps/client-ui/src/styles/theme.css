@@ -208,6 +208,41 @@
   }
 }
 
+/* The Overview's route: a dashed wire, and light running along a live one toward the app.
+   Its stops sit side by side from @3xl up and stacked below (overview/route/stop.tsx). */
+.route-dashes {
+  background-image: repeating-linear-gradient(to bottom, currentColor 0 5px, transparent 5px 10px);
+}
+.route-flow {
+  background-image: linear-gradient(to bottom, transparent, var(--success), transparent);
+  animation: route-flow-down 2.6s var(--ease-in-out) infinite;
+}
+@container (width >= 48rem) {
+  .route-dashes {
+    background-image: repeating-linear-gradient(to right, currentColor 0 5px, transparent 5px 10px);
+  }
+  .route-flow {
+    background-image: linear-gradient(to right, transparent, var(--success), transparent);
+    animation-name: route-flow-across;
+  }
+}
+@keyframes route-flow-down {
+  from {
+    translate: 0 -100%;
+  }
+  to {
+    translate: 0 100%;
+  }
+}
+@keyframes route-flow-across {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 100% 0;
+  }
+}
+
 /* A loading placeholder (components/ui/skeleton.tsx): a soft highlight sweeps across the
    accent fill. It fades in after 150 ms so a fast load never flashes one. Reduced motion
    swaps the sweep for a slow opacity breathe. */

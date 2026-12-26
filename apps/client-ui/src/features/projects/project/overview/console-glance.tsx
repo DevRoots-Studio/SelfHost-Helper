@@ -7,6 +7,7 @@ import { ansiCss, hasAnsi, parseAnsi } from "../../../../lib/ansi";
 import { cn } from "../../../../lib/cn";
 import { count } from "../../../../lib/count";
 import { logTailAtom } from "../../atoms";
+import { PANEL } from "./layout";
 
 /** The last lines the app printed, live, with how many were errors; the console is one click. */
 export function ConsoleGlance({
@@ -22,19 +23,22 @@ export function ConsoleGlance({
   const recent = lines.slice(-16);
   const errors = recent.filter((l) => l.stream === "stderr").length;
   const live = service.status === "running";
+  const said =
+    recent.length === 0
+      ? undefined
+      : errors > 0
+        ? `${live ? "Live · " : ""}${count(errors, "error", "errors")} in the last ${recent.length} lines`
+        : live
+          ? "Live · the last lines it printed"
+          : "The last lines it printed";
   return (
     <Panel
-      title="Console"
-      className="[&>header]:min-h-11"
-      description={
-        recent.length === 0
-          ? undefined
-          : errors > 0
-            ? `${live ? "Live · " : ""}${count(errors, "error", "errors")} in the last ${recent.length} lines`
-            : live
-              ? "Live · the last lines it printed"
-              : "The last lines it printed"
+      title={
+        <>
+          Console <span className="ms-1 text-xs font-normal text-muted-foreground">{said}</span>
+        </>
       }
+      className={PANEL}
       actions={
         <Button
           variant="ghost"

@@ -4,16 +4,15 @@ import { useRemote } from "../../../../lib/state/remote";
 import { useMe } from "../../../workspace/use-me";
 import { projectAtom } from "../../atoms";
 import { TabPage } from "../project-layout";
-import { Addresses } from "./addresses";
 import { ConsoleGlance } from "./console-glance";
 import { Notes } from "./notes";
-import { RunningNow } from "./running-now";
+import { AppRoute } from "./route/app-route";
 import { Setup } from "./setup";
-import { Usage } from "./usage";
+import { Usage } from "./usage/usage";
 
 /**
- * The app at a glance, in the order people ask: where it opens, what's running and since when,
- * how it's doing, and what it just said. How it's set up and its notes sit beside the output.
+ * The app at a glance, in the order people ask: can it be reached and where, how it's doing and
+ * since which version, and what it just said. How it's set up and its notes sit beside the output.
  */
 export function OverviewTab({
   connectionId,
@@ -49,12 +48,13 @@ export function OverviewTab({
             {latest.error}
           </Alert>
         )}
-        <div className="grid gap-x-12 gap-y-8 @3xl:grid-cols-2">
-          {service.port !== null && (
-            <Addresses {...ids} service={service} showPublic={can("EXPOSURE_VIEW")} />
-          )}
-          <RunningNow {...ids} service={service} showStats={can("METRICS_VIEW")} />
-        </div>
+        <AppRoute
+          connectionId={connectionId}
+          project={project}
+          service={service}
+          showPublic={can("EXPOSURE_VIEW")}
+          showStats={can("METRICS_VIEW")}
+        />
         {can("METRICS_VIEW") && <Usage connectionId={connectionId} service={service} />}
         <div className="grid gap-x-12 gap-y-8 @4xl:grid-cols-[minmax(0,1fr)_minmax(17rem,22rem)]">
           {can("LOGS_VIEW") && <ConsoleGlance {...ids} service={service} />}
