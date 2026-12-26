@@ -1,6 +1,9 @@
-import { Letterbox, Shutters } from "../components/rooms/furniture";
+import { Bookshelf } from "../components/rooms/bookshelf";
+import { Jars } from "../components/rooms/jars";
+import { Keys } from "../components/rooms/keys";
+import { Letterbox } from "../components/rooms/letterbox";
 import { Room } from "../components/rooms/room";
-import { Bookshelf, Jars, Keys } from "../components/rooms/shelves";
+import { Shutters } from "../components/rooms/shutters";
 import { Get } from "./get";
 
 /** The floors above ground: a wide room and a narrow one, changing sides on the way down. */
