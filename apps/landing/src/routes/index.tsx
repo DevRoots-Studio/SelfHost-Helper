@@ -3,13 +3,12 @@ import { SmoothScroll } from "../lib/smooth-scroll";
 import { Cli } from "../sections/cli";
 import { Download } from "../sections/download";
 import { Features } from "../sections/features";
+import { Folder } from "../sections/folder";
 import { Footer } from "../sections/footer";
 import { Hero } from "../sections/hero";
 import { Nav } from "../sections/nav";
 import { NoMore } from "../sections/no-more";
 import { Runtimes } from "../sections/runtimes";
-import { Seam } from "../sections/seam";
-import { Showcase } from "../sections/showcase";
 import { Statement } from "../sections/statement";
 import { Team } from "../sections/team";
 
@@ -31,9 +30,8 @@ function Home() {
         <Statement />
         <NoMore />
         <Runtimes />
-        <Seam />
+        <Folder />
         <Features />
-        <Showcase />
         <Team />
         <Cli />
         <Download />
