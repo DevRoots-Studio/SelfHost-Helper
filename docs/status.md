@@ -509,11 +509,11 @@ To release:
     workspace (they can't add apps). The first-run guide and the examples repo are done.
 16. **Tray** with live controls for every workspace (16). Start minimized and launch at login.
 17. **Product analytics**, opt-in through PostHog (ADR-0016).
-18. **Landing page** (`apps/landing`): built. TanStack Start prerendered to static files, GSAP
-    (ScrollTrigger, SplitText, MorphSVG) and Lenis for the motion, real screenshots from
-    `pr-assets`. Left: a Vercel project pointed at the repo (root directory `apps/landing`, which
-    reads `vercel.json` there), a domain, and a social preview image cut for 1200×630.
-    A second, simpler version to compare it with is in `apps/landing-simple`; one of the two goes live.
+18. **Landing page**: built, as two pages on one site. `apps/landing-simple` is the main one, and
+    `apps/landing` (GSAP, Lenis) is the big, animated one at `/show`; each links to the other.
+    Both are TanStack Start prerendered to static files. `pnpm --filter @selfhost/landing-simple
+build:site` builds the two together. Left: a Vercel project pointed at the repo (root directory
+    `apps/landing-simple`, which reads `vercel.json` there) and a domain.
 
 ---
 
