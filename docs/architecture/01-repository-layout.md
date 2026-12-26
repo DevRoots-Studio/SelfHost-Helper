@@ -55,6 +55,7 @@ No flat `src/` folders: sources are grouped by concern, and only entry points si
 | `apps/client-ui` | `routes/` (file-based), `features/<feature>/`, `components/`, `lib/` |
 | `apps/cli` | `commands/<command>.ts` |
 | `apps/landing` | `routes/`, `sections/<section>.tsx` (one per page section), `content/` (copy and links), `components/`, `lib/` (motion, scrolling) |
+| `apps/landing-simple` | `routes/`, `sections/<section>.tsx`, `content/` (copy and links), `components/house/` (the roof and the bars), `lib/`, `styles/` |
 
 When a folder grows past a handful of files or mixes concerns, split it further.
 

@@ -513,6 +513,7 @@ To release:
     (ScrollTrigger, SplitText, MorphSVG) and Lenis for the motion, real screenshots from
     `pr-assets`. Left: a Vercel project pointed at the repo (root directory `apps/landing`, which
     reads `vercel.json` there), a domain, and a social preview image cut for 1200×630.
+    A second, simpler version to compare it with is in `apps/landing-simple`; one of the two goes live.
 
 ---
 
