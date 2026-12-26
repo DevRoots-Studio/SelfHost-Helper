@@ -10,15 +10,12 @@ export interface Point {
 /** Something that happened at a moment, drawn as a line across the chart. */
 export interface Marker {
   t: number;
-  label: string;
   bad?: boolean;
 }
 
 /** The plot's own units; it stretches to its box, so only shapes go in it, never text. */
 const W = 1000;
 const H = 100;
-/** Markers closer than this share of the width don't both get a label. */
-const LABEL_ROOM = 0.05;
 
 /**
  * One series over time: a line over a faint fill, a recessive grid with the axis' top and zero,
@@ -37,7 +34,6 @@ export function AreaChart({
   markers = [],
   minMax = 1,
   bytes = false,
-  timeAxis = false,
   waiting,
 }: {
   points: readonly Point[];
@@ -45,7 +41,7 @@ export function AreaChart({
   format(value: number): string;
   /** The chart's content in words, for its name; the page shows it too (D1). */
   summary: string;
-  /** How a point's time reads in the tooltip and on the axis. */
+  /** How a point's time reads in the tooltip. */
   timeFormat: Intl.DateTimeFormat;
   /** The longest time between two samples that still counts as unbroken. */
   gap: number;
@@ -56,8 +52,6 @@ export function AreaChart({
   minMax?: number;
   /** Round the axis top in binary units. */
   bytes?: boolean;
-  /** Write the first and last moment under the plot. */
-  timeAxis?: boolean;
   /** Shown over the chart until it has two points to draw a line between. */
   waiting: string;
 }) {
@@ -83,15 +77,7 @@ export function AreaChart({
       })
     : [];
 
-  let labelled = -1;
-  const marks = (drawn ? markers : [])
-    .filter((m) => m.t >= t0 && m.t <= t1)
-    .sort((a, b) => a.t - b.t)
-    .map((m) => {
-      const show = labelled < 0 || x(m.t) - labelled > LABEL_ROOM;
-      if (show) labelled = x(m.t);
-      return { ...m, show };
-    });
+  const marks = (drawn ? markers : []).filter((m) => m.t >= t0 && m.t <= t1);
 
   const nearest = (t: number) =>
     points.reduce(
@@ -130,7 +116,7 @@ export function AreaChart({
         role="img"
         tabIndex={0}
         aria-label={`${label}. ${summary}.${drawn ? " Use the arrow keys to read each point." : ""}`}
-        className="relative h-36 touch-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
+        className="relative h-28 touch-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
         onPointerMove={onMove}
         onPointerLeave={() => !keyboard && onAt(null)}
         onKeyDown={onKeyDown}
@@ -179,26 +165,14 @@ export function AreaChart({
         </svg>
         {marks.map((m) => (
           <span
-            key={`${m.label}.${m.t}`}
+            key={m.t}
             aria-hidden="true"
             className={cn(
               "pointer-events-none absolute inset-y-0 border-s border-dashed",
-              m.bad ? "border-destructive/70" : "border-foreground/30",
+              m.bad ? "border-destructive/70" : "border-foreground/25",
             )}
             style={{ left: `${x(m.t) * 100}%` }}
-          >
-            {m.show && (
-              <span
-                className={cn(
-                  "absolute top-0.5 rounded-sm bg-background px-1",
-                  x(m.t) > 0.94 ? "end-1" : "start-1",
-                  m.bad && "text-destructive-foreground",
-                )}
-              >
-                {m.label}
-              </span>
-            )}
-          </span>
+          />
         ))}
         {read && (
           <>
@@ -230,16 +204,6 @@ export function AreaChart({
         <span className="absolute top-0 -translate-y-1/2">{format(max)}</span>
         <span className="absolute bottom-0 translate-y-1/2">0</span>
       </div>
-      {timeAxis && (
-        <div aria-hidden="true" className="flex h-4 justify-between">
-          {drawn && (
-            <>
-              <span>{timeFormat.format(t0)}</span>
-              <span>{timeFormat.format(t1)}</span>
-            </>
-          )}
-        </div>
-      )}
       <p role="status" className="sr-only">
         {keyboard && read ? `${timeFormat.format(read.t)}, ${format(read.value)}` : ""}
       </p>

@@ -1,15 +1,16 @@
 import type { HistoryRange, Service, ServiceStats } from "@selfhost/contracts";
 import { Suspense, useState } from "react";
-import { AreaChart, type Marker, type Point } from "../../../../components/charts/area-chart";
-import { overTheLast } from "../../../../components/charts/scale";
-import { Panel, SegmentedControl, Skeleton } from "../../../../components/ui";
-import { cn } from "../../../../lib/cn";
-import { useRemote } from "../../../../lib/state/remote";
-import { deploymentsAtom, historyAtom, statsAtom } from "../../atoms";
-import { capitalize, cores, formatBytes, formatCpu } from "./format";
-import { PANEL } from "./layout";
-import { Measure } from "./measure";
+import { AreaChart, type Marker, type Point } from "../../../../../components/charts/area-chart";
+import { overTheLast } from "../../../../../components/charts/scale";
+import { Panel, SegmentedControl, Skeleton } from "../../../../../components/ui";
+import { cn } from "../../../../../lib/cn";
+import { useRemote } from "../../../../../lib/state/remote";
+import { deploymentsAtom, historyAtom, statsAtom } from "../../../atoms";
+import { capitalize, cores, formatBytes, formatCpu } from "../format";
+import { PANEL } from "../layout";
+import { Measure } from "../measure";
 import { startResult } from "./starts";
+import { VersionsLane } from "./versions-lane";
 
 type UsageRange = "live" | HistoryRange;
 
@@ -67,7 +68,7 @@ interface Series {
 
 /**
  * CPU and memory as two lanes over one time axis. Reading a moment in one reads it in the other,
- * and each deployment is marked, so a jump can be matched to the version that caused it.
+ * and under them is which version ran when, so a jump can be matched to the version it came with.
  */
 export function Usage({ connectionId, service }: { connectionId: string; service: Service }) {
   const [range, setRange] = useUsageRange(service.id);
@@ -234,7 +235,6 @@ function LanePair({
   const [at, setAt] = useState<number | null>(null);
   const markers: Marker[] = deployments.map((d) => ({
     t: d.startedAt ?? d.createdAt,
-    label: `#${d.number}`,
     bad: startResult(d.state) === "failed",
   }));
 
@@ -284,7 +284,14 @@ function LanePair({
         format={formatBytes}
         minMax={64 * 1024 * 1024}
         bytes
-        timeAxis
+      />
+      <VersionsLane
+        connectionId={connectionId}
+        projectId={service.projectId}
+        deployments={deployments}
+        points={series.cpu}
+        at={at}
+        timeFormat={series.timeFormat}
       />
     </div>
   );
@@ -313,7 +320,6 @@ function Lane({
   format(value: number): string;
   minMax: number;
   bytes?: boolean;
-  timeAxis?: boolean;
 }) {
   return (
     <section

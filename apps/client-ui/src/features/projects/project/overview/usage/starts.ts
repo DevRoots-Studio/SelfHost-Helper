@@ -1,5 +1,5 @@
 import type { Deployment, DeploymentState } from "@selfhost/contracts";
-import { count } from "../../../../lib/count";
+import { count } from "../../../../../lib/count";
 
 /** How a start of the app went, whatever happened to it afterwards. */
 export type StartResult = "worked" | "live" | "failed" | "going";
