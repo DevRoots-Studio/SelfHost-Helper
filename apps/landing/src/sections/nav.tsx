@@ -22,9 +22,16 @@ export function Nav() {
     ScrollTrigger.create({
       start: 120,
       end: "max",
-      onUpdate: (self) => (self.direction === 1 ? hide.play() : hide.reverse()),
+      onUpdate: (self) =>
+        self.direction === 1 && !root.querySelector(":focus-visible")
+          ? hide.play()
+          : hide.reverse(),
       onLeaveBack: () => hide.reverse(),
     });
+    // Tabbing into the header brings it back.
+    const show = () => hide.reverse();
+    root.addEventListener("focusin", show);
+    return () => root.removeEventListener("focusin", show);
   }, ref);
 
   return (

@@ -5,8 +5,9 @@ import { SITE } from "../content/site";
 import appCss from "../styles/app.css?url";
 
 // Marks the page as scripted before first paint, so elements that animate in start hidden
-// (styles/app.css) instead of flashing at their final place. Without JS everything just shows.
-const JS_FLAG = `document.documentElement.classList.add("js")`;
+// (styles/app.css) instead of flashing at their final place. Without JS everything just shows,
+// and it does too if the bundle (lib/motion.ts) hasn't arrived after a few seconds.
+const JS_FLAG = `(function(d){d.classList.add("js");setTimeout(function(){d.dataset.motion||d.classList.remove("js")},5000)})(document.documentElement)`;
 
 export const Route = createRootRoute({
   head: () => ({
@@ -15,7 +16,7 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: SITE.title },
       { name: "description", content: SITE.description },
-      { name: "theme-color", content: "#0c0d0c" },
+      { name: "theme-color", content: "#000000" },
       { property: "og:title", content: SITE.title },
       { property: "og:description", content: SITE.description },
       { property: "og:type", content: "website" },

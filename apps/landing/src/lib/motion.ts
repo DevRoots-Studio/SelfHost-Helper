@@ -17,6 +17,9 @@ if (typeof window !== "undefined") {
     ScrambleTextPlugin,
   );
   gsap.defaults({ ease: "expo.out", duration: 1 });
+  // Tells the inline script in routes/__root.tsx that the bundle arrived, however late.
+  document.documentElement.classList.add("js");
+  document.documentElement.dataset.motion = "ready";
 }
 
 export { gsap, ScrollTrigger, SplitText, useGSAP };
@@ -26,7 +29,7 @@ export { gsap, ScrollTrigger, SplitText, useGSAP };
  * whatever started hidden for the intro ([data-intro]) is shown as it is.
  */
 export function useMotion(
-  build: (context: { root: HTMLElement }) => void,
+  build: (context: { root: HTMLElement }) => void | (() => void),
   scope: React.RefObject<HTMLElement | null>,
 ) {
   useGSAP(
