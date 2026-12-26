@@ -1,0 +1,131 @@
+/*
+ * The house. Its proportions are the app icon's: the roof's angle and rounding (roof.tsx), and
+ * bars with a corner a third of their height and a light a quarter of it in from the end.
+ * --house is its width, which the roof's height and the headline's size follow.
+ */
+.page {
+  --house: min(100vw - 1.5rem, 65rem);
+  --peak: 4.5rem;
+  --gutter: clamp(1.25rem, 6.5vw, 5rem);
+  overflow-x: clip;
+}
+
+main {
+  width: var(--house);
+  margin: 0 auto;
+  padding-top: var(--peak);
+  color: var(--white);
+}
+
+.roof {
+  display: block;
+  width: 100%;
+}
+
+.house {
+  /* flow-root: the hero reaches up into the roof without dragging the walls along. */
+  display: flow-root;
+  margin-top: -1px;
+  padding-bottom: clamp(3.5rem, 9vw, 7rem);
+  border-radius: 0 0 clamp(2rem, 7vw, 5rem) clamp(2rem, 7vw, 5rem);
+  background: var(--white);
+  color: var(--ink);
+}
+
+@media (min-width: 48rem) {
+  .page {
+    --peak: 2.5rem;
+  }
+}
+
+/* Bars */
+.slots {
+  display: grid;
+  gap: 0.75rem;
+  width: min(100%, 27rem);
+}
+
+.slot {
+  --height: 4.5rem;
+  --light: 1.125rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--height);
+  padding: 0 1.125rem 0 1.625rem;
+  border-radius: calc(var(--height) * 0.36);
+  background: var(--cobalt);
+  color: var(--white);
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-align: left;
+  text-decoration: none;
+  transition: background-color 0.2s;
+}
+.slot-quiet {
+  background: var(--cobalt-pale);
+  color: var(--cobalt-deep);
+}
+.slot:focus-visible {
+  border-radius: calc(var(--height) * 0.36);
+}
+
+.light {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: currentColor;
+  transform: scale(0.5);
+  transition: transform 0.25s var(--ease);
+}
+.light svg {
+  width: 1.5rem;
+  color: var(--cobalt);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.slot-quiet .light svg {
+  color: var(--cobalt-pale);
+}
+.slot:is(:hover, :focus-visible) .light {
+  transform: none;
+}
+.slot:is(:hover, :focus-visible) .light svg {
+  opacity: 1;
+}
+.slot:not(.slot-quiet):hover {
+  background: var(--cobalt-deep);
+}
+.slot:not(.slot-quiet):hover .light svg {
+  color: var(--cobalt-deep);
+}
+
+/* Once, on arrival: the house comes up into place and its two lights switch on. */
+@media (prefers-reduced-motion: no-preference) {
+  main {
+    animation: rise 0.7s var(--ease);
+  }
+  .hero .light {
+    animation: switch-on 0.35s var(--ease) 0.6s backwards;
+  }
+  .hero .slot-quiet .light {
+    animation-delay: 0.72s;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(7rem);
+  }
+}
+@keyframes switch-on {
+  from {
+    transform: translateX(-1.5rem) scale(0.5);
+    opacity: 0.4;
+  }
+}
