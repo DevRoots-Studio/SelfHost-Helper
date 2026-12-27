@@ -69,6 +69,50 @@ Global options:
 `;
 
 export const COMMAND_HELP: Record<string, string> = {
+  install: `selfhost install — Install this engine for you
+
+Usage:
+  selfhost install
+
+Copies it to your programs, starts it at login and starts it now. No administrator needed.
+An engine that's already installed is replaced; your apps and their data stay.`,
+
+  uninstall: `selfhost uninstall — Remove the engine
+
+Usage:
+  selfhost uninstall
+
+Stops the engine and every app it runs, and removes it from login. Your apps' data stays.`,
+
+  update: `selfhost update — Update the engine to the newest release
+
+Usage:
+  selfhost update [--check]
+
+Options:
+  --check   Only say whether there's a newer version
+
+Your apps keep running while the engine restarts.`,
+
+  start: `selfhost start — Start the engine in the background
+
+Usage:
+  selfhost start`,
+
+  stop: `selfhost stop — Stop the engine
+
+Usage:
+  selfhost stop
+
+Your apps keep running. "selfhost start" brings the engine back.`,
+
+  serve: `selfhost serve — Run the engine in this terminal
+
+Usage:
+  selfhost serve
+
+Stops when you close the terminal. "selfhost start" runs it in the background instead.`,
+
   login: `selfhost login — Sign in to a local or remote engine as owner
 
 Usage:
