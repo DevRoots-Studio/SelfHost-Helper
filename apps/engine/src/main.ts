@@ -16,6 +16,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { checkArgs } from "./command-args.js";
 
 /** Set by the compile script (`--define`); unset when this file runs any other way. */
 declare const SELFHOST_VERSION: string | undefined;
@@ -28,7 +29,14 @@ const releaseKey =
 
 const [command, ...rest] = process.argv.slice(2);
 
-switch (command) {
+const asked = checkArgs(command, rest);
+if (asked.do === "refuse") {
+  console.error(asked.message);
+  process.exit(1);
+}
+
+// Asking for help goes to the command line, which has the text.
+switch (asked.do === "help" ? "help" : command) {
   case "serve": {
     const { useMigrationsFrom, useSqliteAddon } = await import("@selfhost/db");
     // Embedded by the compile script (`--asset`), under the executable's own folder.
