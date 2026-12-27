@@ -43,3 +43,8 @@ pnpm-debug.log*
 scripts/walkthroughs/fake-docker/docker.exe
 # What an installer ships, laid out by apps/client/scripts/stage.mjs
 apps/client/stage/
+
+# Coding agents' own folders: personal settings, and skills installed from skills-lock.json
+/.agents/
+/.claude/
+/.grok/
