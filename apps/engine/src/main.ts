@@ -106,6 +106,8 @@ switch (asked.do === "help" ? "help" : command) {
   }
   default: {
     const { runCli } = await import("@selfhost/cli/run");
-    process.exitCode = await runCli(process.argv.slice(2), version);
+    // Only the question is passed on: other words beside --help mustn't get in its way.
+    const args = asked.do === "help" && command ? [command, "--help"] : process.argv.slice(2);
+    process.exitCode = await runCli(args, version);
   }
 }
