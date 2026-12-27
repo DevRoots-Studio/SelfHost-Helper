@@ -239,7 +239,12 @@ fs.mkdirSync(path.join(phpDir, "public"), { recursive: true });
 fs.writeFileSync(
   path.join(phpDir, "composer.json"),
   JSON.stringify(
-    { name: "acme/links", require: { php: "^8.2", "slim/slim": "4.15.3", "slim/psr7": "1.8.0" } },
+    {
+      name: "acme/links",
+      require: { php: "^8.2", "slim/slim": "4.15.3", "slim/psr7": "1.8.0" },
+      // Pinned versions: Composer would refuse them the day one gets a security advisory.
+      config: { audit: { "block-insecure": false } },
+    },
     null,
     2,
   ) + "\n",

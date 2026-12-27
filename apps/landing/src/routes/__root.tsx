@@ -2,7 +2,11 @@
 import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { SITE } from "../content/site";
+import { asset } from "../lib/asset";
 import appCss from "../styles/app.css?url";
+
+/** Where the built site will live, or "" when the build doesn't know (vite.config.ts). */
+declare const __SITE_ORIGIN__: string;
 
 // Marks the page as scripted before first paint, so elements that animate in start hidden
 // (styles/app.css) instead of flashing at their final place. Without JS everything just shows,
@@ -20,13 +24,13 @@ export const Route = createRootRoute({
       { property: "og:title", content: SITE.title },
       { property: "og:description", content: SITE.description },
       { property: "og:type", content: "website" },
-      { property: "og:image", content: "/shots/overview.png" },
+      { property: "og:image", content: `${__SITE_ORIGIN__}${asset("shots/overview.png")}` },
       { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
-      { rel: "apple-touch-icon", href: "/icon.png" },
+      { rel: "icon", type: "image/svg+xml", href: asset("favicon.svg") },
+      { rel: "apple-touch-icon", href: asset("icon.png") },
     ],
   }),
   shellComponent: RootDocument,

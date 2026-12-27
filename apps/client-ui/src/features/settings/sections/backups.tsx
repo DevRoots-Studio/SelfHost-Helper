@@ -25,7 +25,7 @@ import { relativeTime } from "../../../lib/relative-time";
 import { refresh } from "../../../lib/state/registry";
 import { remote, useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
-import { formatBytes } from "../../projects/project/overview-tab";
+import { formatBytes } from "../../projects/project/overview/format";
 import { useMe } from "../../workspace/use-me";
 import { SettingsPage } from "../settings-dialog";
 

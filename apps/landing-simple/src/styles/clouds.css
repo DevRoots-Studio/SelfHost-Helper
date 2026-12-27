@@ -1,0 +1,115 @@
+/* Behind the house, one step lighter than the sky, so they never compete with the words. */
+.clouds {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+.cloud {
+  --drift: 1.5rem;
+  position: absolute;
+  fill: var(--cobalt-light);
+}
+.cloud circle {
+  fill: var(--cobalt-tint);
+}
+
+.cloud:nth-child(1) {
+  top: 5.5rem;
+  left: 0.6rem;
+  width: 5rem;
+}
+.cloud:nth-child(2) {
+  --drift: -1.5rem;
+  top: 6.5rem;
+  right: -0.9rem;
+  width: 5rem;
+}
+.cloud:nth-child(n + 3) {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .cloud:nth-child(1) {
+    top: 7rem;
+    left: 5vw;
+    width: clamp(7rem, 15vw, 15rem);
+  }
+  .cloud:nth-child(2) {
+    top: 8.5rem;
+    right: 4vw;
+    width: clamp(6.5rem, 13vw, 13rem);
+  }
+}
+
+/* Wide enough for sky beside the walls. */
+@media (min-width: 72rem) {
+  .cloud:nth-child(n + 3) {
+    display: block;
+  }
+  .cloud:nth-child(3) {
+    top: 21rem;
+    left: -4rem;
+    width: 12rem;
+  }
+  .cloud:nth-child(4) {
+    --drift: -1.5rem;
+    top: 25rem;
+    right: -5rem;
+    width: 17rem;
+  }
+  .cloud:nth-child(5) {
+    top: 66rem;
+    left: -6rem;
+    width: 16rem;
+  }
+  .cloud:nth-child(6) {
+    --drift: -1.5rem;
+    top: 88rem;
+    right: -5rem;
+    width: 15rem;
+  }
+  .cloud:nth-child(7) {
+    top: 122rem;
+    left: -3rem;
+    width: 11rem;
+  }
+  .cloud:nth-child(8) {
+    --drift: -1.5rem;
+    top: 146rem;
+    right: -7rem;
+    width: 16rem;
+  }
+}
+
+/* A slow drift of their own, and they part a little as you scroll down past the roof. */
+@media (prefers-reduced-motion: no-preference) {
+  .cloud {
+    animation: drift 14s ease-in-out infinite alternate;
+  }
+  @supports (animation-timeline: scroll()) {
+    .cloud {
+      animation:
+        drift 14s ease-in-out infinite alternate,
+        part linear both;
+      animation-timeline: auto, scroll(root);
+      animation-range:
+        normal,
+        0 100vh;
+    }
+    .cloud:nth-child(n + 5) {
+      animation: drift 14s ease-in-out infinite alternate;
+      animation-timeline: auto;
+    }
+  }
+}
+@keyframes drift {
+  to {
+    translate: var(--drift) 0;
+  }
+}
+@keyframes part {
+  to {
+    transform: translate(calc(var(--drift) * -5), 9rem);
+  }
+}

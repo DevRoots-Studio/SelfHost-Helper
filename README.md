@@ -94,7 +94,8 @@ Set `SELFHOST_LISTEN=tcp:7420` to expose the daemon on `127.0.0.1:7420` for debu
 | `apps/cli`                     | The `selfhost` command                                          |
 | `apps/client`                  | Electron shell (main process owns daemon connections)           |
 | `apps/client-ui`               | TanStack Start SPA rendered inside the client                   |
-| `apps/landing`                 | The public landing page (TanStack Start, prerendered, Vercel)   |
+| `apps/landing-simple`          | The public landing page (TanStack Start, prerendered, Vercel)   |
+| `apps/landing`                 | Its big, animated version, published at `/show`                 |
 | `packages/contracts`           | API contracts, permission registry, shared constants (no I/O)   |
 | `packages/domain`              | Pure domain logic (permissions math, plans)                     |
 | `packages/plugin-sdk`          | Detector / Driver / Provider interfaces                         |

@@ -1,5 +1,6 @@
 import { Logo } from "../components/brand/logo";
 import { LINKS } from "../content/site";
+import { underMainPage } from "../lib/asset";
 
 const COLUMNS = [
   {
@@ -16,6 +17,7 @@ const COLUMNS = [
       { label: "What's done and next", href: LINKS.status },
       { label: "How it's built", href: LINKS.architecture },
       { label: "License", href: LINKS.license },
+      ...(underMainPage ? [{ label: "The short version of this page", href: "/" }] : []),
     ],
   },
 ];

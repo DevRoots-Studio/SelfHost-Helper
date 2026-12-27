@@ -1,13 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "pnpm install --frozen-lockfile --filter @selfhost/landing...",
-  "buildCommand": "pnpm --filter @selfhost/landing build",
+  "installCommand": "pnpm install --frozen-lockfile --filter @selfhost/landing-simple... --filter @selfhost/landing...",
+  "buildCommand": "pnpm --filter @selfhost/landing-simple build:site",
   "outputDirectory": "dist/client",
   "cleanUrls": true,
   "headers": [
     {
-      "source": "/assets/(.*)",
+      "source": "/(show/)?assets/(.*)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     }
   ]

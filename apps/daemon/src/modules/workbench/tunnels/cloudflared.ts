@@ -69,6 +69,17 @@ export class Cloudflared {
     return this.#ready;
   }
 
+  /**
+   * A config file of our own for quick tunnels. Without one cloudflared reads the user's
+   * ~/.cloudflared/config.yml, and the ingress rules there win over `--url`.
+   */
+  quickConfig(): string {
+    const file = path.join(path.dirname(this.#managed), "quick-tunnel.yml");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, "no-autoupdate: true\n");
+    return file;
+  }
+
   async #locate(log: (line: string) => void): Promise<string> {
     const configured = process.env.SELFHOST_CLOUDFLARED;
     if (configured) {
