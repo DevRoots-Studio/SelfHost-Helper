@@ -16,6 +16,7 @@ import "./gateway/context.js";
 import { EventsModule } from "./modules/events/events.module.js";
 import { LogsModule } from "./modules/logs/logs.module.js";
 import { RemoteAccessModule } from "./modules/remote-access/remote-access.module.js";
+import { RemoteAccessService } from "./modules/remote-access/remote-access.service.js";
 import { ToolchainModule } from "./modules/toolchain/toolchain.module.js";
 import { ProjectsModule } from "./modules/projects/projects.module.js";
 import { SystemModule } from "./modules/system/system.module.js";
@@ -58,16 +59,20 @@ export class AppModule {
         CoreModule,
         AuthModule,
         ORPCModule.forRootAsync({
-          imports: [AuthModule],
-          inject: [REQUEST, AuthService],
-          useFactory: (request: FastifyRequest, auth: AuthService) => ({
+          imports: [AuthModule, RemoteAccessModule],
+          inject: [REQUEST, AuthService, RemoteAccessService],
+          useFactory: (
+            request: FastifyRequest,
+            auth: AuthService,
+            remote: RemoteAccessService,
+          ) => ({
             context: {
               // TLS connections come from the remote listener: never local, whatever else listens.
               transport: (request.raw.socket as { encrypted?: boolean } | undefined)?.encrypted
                 ? "network"
                 : transport,
               authorization: request.headers.authorization,
-              address: request.raw.socket?.remoteAddress,
+              address: remote.addressOf(request),
             } satisfies GatewayContext,
             interceptors: [accessGate(auth, codeAttempts)],
             sendResponseInterceptors: [markReplySent],

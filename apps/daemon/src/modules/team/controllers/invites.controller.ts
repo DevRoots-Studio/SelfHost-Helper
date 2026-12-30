@@ -48,7 +48,11 @@ export class InvitesController {
         const effectiveAddress = matchesTunnelOrigin ? target.address : (address ?? target.address);
         const payload = { code: invite.code, address: effectiveAddress };
         const link = formatInviteLink(payload);
-        const webLink = target.joinOrigin ? formatWebInviteLink(target.joinOrigin, payload) : null;
+        // The join page only vouches for this engine's own address, so another one gets no page.
+        const webLink =
+          target.joinOrigin && effectiveAddress === target.address
+            ? formatWebInviteLink(target.joinOrigin, payload)
+            : null;
         return { ...invite, link, webLink, transport: "tunnel" as const };
       }
 
