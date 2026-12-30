@@ -179,6 +179,59 @@ describe("team & remote access commands", () => {
             logs: [],
           },
         }),
+        updateSubdomains: async ({
+          baseDomain,
+          overrides,
+          appHostPattern,
+        }: {
+          baseDomain: string | null;
+          overrides?: { api?: string | null };
+          appHostPattern?: string | null;
+        }) => {
+          const clean = baseDomain?.replace(/^\*\./, "") ?? "";
+          return {
+            enabled: false,
+            host: "0.0.0.0",
+            port: 7443,
+            managedByEnvironment: false,
+            listening: false,
+            fingerprint: "SHA256:abc",
+            error: null,
+            tunnel: {
+              mode: "token" as const,
+              configured: true,
+              autoStart: true,
+              state: "online" as const,
+              apiUrl: clean ? `https://${overrides?.api ?? `api.${clean}`}` : null,
+              joinUrl: clean ? `https://join.${clean}` : null,
+              hooksUrl: clean ? `https://hooks.${clean}` : null,
+              statusUrl: clean ? `https://status.${clean}` : null,
+              subdomains: clean
+                ? {
+                    baseDomain: clean,
+                    prefixes: {
+                      api: "api",
+                      join: "join",
+                      hooks: "hooks",
+                      status: "status",
+                      apps: baseDomain?.startsWith("*.") ? "" : "apps",
+                    },
+                    ...(overrides?.api ? { overrides: { api: overrides.api } } : {}),
+                    api: overrides?.api ?? `api.${clean}`,
+                    join: `join.${clean}`,
+                    hooks: `hooks.${clean}`,
+                    status: `status.${clean}`,
+                    appsBase: baseDomain?.startsWith("*.") ? clean : `apps.${clean}`,
+                    appsPattern: baseDomain?.startsWith("*.") ? `*.${clean}` : `*.apps.${clean}`,
+                    appHostPattern: appHostPattern ?? null,
+                  }
+                : null,
+              originUrl: "https://127.0.0.1:7443",
+              error: null,
+              logs: [],
+            },
+          };
+        },
       },
     });
 
@@ -231,6 +284,22 @@ describe("team & remote access commands", () => {
       expect(out.lines.join("\n")).toContain("https://hooks.shh.example.com");
       expect(out.lines.join("\n")).toContain("https://status.shh.example.com");
       expect(out.lines.join("\n")).toContain("*.apps.shh.example.com");
+
+      out.lines.length = 0;
+      expect(
+        await runRemoteCommand(ctx, [
+          "subdomains",
+          "--domain",
+          "*.workspace1.example.com",
+          "--api-host",
+          "engine.custom.io",
+          "--app-pattern",
+          "*.workspace1.example.com",
+        ]),
+      ).toBe(0);
+      expect(out.lines.join("\n")).toContain("engine.custom.io");
+      expect(out.lines.join("\n")).toContain("*.workspace1.example.com");
+      expect(out.lines.join("\n")).toContain("App pattern: *.workspace1.example.com");
 
       out.lines.length = 0;
       expect(await runRemoteCommand(ctx, ["tunnel", "stop"])).toBe(0);

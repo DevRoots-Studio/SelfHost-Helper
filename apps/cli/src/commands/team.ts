@@ -3,11 +3,13 @@ import {
   DANGEROUS_PERMISSIONS,
   Permission,
   SUBDOMAIN_SPECS,
+  activeAppHostPattern,
   parsePermissions,
   permissionNames,
   permissionsOf,
   serializePermissions,
   type PermissionName,
+  type SubdomainOverrides,
   type SubdomainPrefixesPatch,
 } from "@selfhost/contracts";
 import { parseIntOption, parseOptions, UsageError } from "../core/args.js";
@@ -405,11 +407,33 @@ function readPrefixPatch(options: {
   apps?: string;
 }): SubdomainPrefixesPatch | undefined {
   const patch: SubdomainPrefixesPatch = {};
-  if (options.api) patch.api = options.api;
-  if (options.join) patch.join = options.join;
-  if (options.hooks) patch.hooks = options.hooks;
-  if (options.status) patch.status = options.status;
-  if (options.apps) patch.apps = options.apps;
+  if (options.api !== undefined) patch.api = options.api;
+  if (options.join !== undefined) patch.join = options.join;
+  if (options.hooks !== undefined) patch.hooks = options.hooks;
+  if (options.status !== undefined) patch.status = options.status;
+  if (options.apps !== undefined) {
+    patch.apps = options.apps.toLowerCase() === "none" ? "" : options.apps;
+  }
+  return Object.keys(patch).length > 0 ? patch : undefined;
+}
+
+function readOverridesPatch(options: {
+  "api-host"?: string;
+  "join-host"?: string;
+  "hooks-host"?: string;
+  "status-host"?: string;
+  "apps-host"?: string;
+}): SubdomainOverrides | undefined {
+  const patch: SubdomainOverrides = {};
+  const set = (key: keyof SubdomainOverrides, raw: string | undefined) => {
+    if (raw === undefined) return;
+    patch[key] = raw.toLowerCase() === "none" || raw.trim() === "" ? null : raw;
+  };
+  set("api", options["api-host"]);
+  set("join", options["join-host"]);
+  set("hooks", options["hooks-host"]);
+  set("status", options["status-host"]);
+  set("apps", options["apps-host"]);
   return Object.keys(patch).length > 0 ? patch : undefined;
 }
 
@@ -455,6 +479,7 @@ export async function runRemoteCommand(ctx: CliContext, argv: readonly string[])
         for (const line of formatTable(["ROLE", "SUBDOMAIN", "PURPOSE"], rows, ctx.style)) {
           ctx.out.log(line);
         }
+        ctx.out.log(`  App pattern: ${activeAppHostPattern(subMap)}`);
       }
       return 0;
     }
@@ -499,6 +524,12 @@ export async function runRemoteCommand(ctx: CliContext, argv: readonly string[])
             hooks: { type: "string" },
             status: { type: "string" },
             apps: { type: "string" },
+            "api-host": { type: "string" },
+            "join-host": { type: "string" },
+            "hooks-host": { type: "string" },
+            "status-host": { type: "string" },
+            "apps-host": { type: "string" },
+            "app-pattern": { type: "string" },
             autostart: { type: "boolean" },
             "no-autostart": { type: "boolean" },
           });
@@ -511,6 +542,13 @@ export async function runRemoteCommand(ctx: CliContext, argv: readonly string[])
               ? "token"
               : "quick";
           const prefixes = readPrefixPatch(options);
+          const overrides = readOverridesPatch(options);
+          const appHostPattern =
+            options["app-pattern"] !== undefined
+              ? options["app-pattern"].toLowerCase() === "none"
+                ? null
+                : options["app-pattern"]
+              : undefined;
           const autoStart = options["no-autostart"] ? false : (options.autostart ?? true);
           const state = await client.remoteAccess.startTunnel({
             mode,
@@ -518,6 +556,8 @@ export async function runRemoteCommand(ctx: CliContext, argv: readonly string[])
             ...(options.token ? { token: options.token } : {}),
             ...(options.domain ? { baseDomain: options.domain } : {}),
             ...(prefixes ? { prefixes } : {}),
+            ...(overrides ? { overrides } : {}),
+            ...(appHostPattern !== undefined ? { appHostPattern } : {}),
           });
           if (ctx.printJson(state)) return 0;
           ctx.out.log(
@@ -532,6 +572,9 @@ export async function runRemoteCommand(ctx: CliContext, argv: readonly string[])
             ctx.out.log(`  Webhooks: https://${state.tunnel.subdomains.hooks}`);
             ctx.out.log(`  Status:   https://${state.tunnel.subdomains.status}`);
             ctx.out.log(`  Apps:     ${state.tunnel.subdomains.appsPattern}`);
+            if (state.tunnel.subdomains.appHostPattern) {
+              ctx.out.log(`  Pattern:  ${state.tunnel.subdomains.appHostPattern}`);
+            }
           }
           return 0;
         }
@@ -566,13 +609,32 @@ export async function runRemoteCommand(ctx: CliContext, argv: readonly string[])
         hooks: { type: "string" },
         status: { type: "string" },
         apps: { type: "string" },
+        "api-host": { type: "string" },
+        "join-host": { type: "string" },
+        "hooks-host": { type: "string" },
+        "status-host": { type: "string" },
+        "apps-host": { type: "string" },
+        "app-pattern": { type: "string" },
       });
-      if (options.domain === undefined) {
+      const prefixes = readPrefixPatch(options);
+      const overrides = readOverridesPatch(options);
+      const appHostPattern =
+        options["app-pattern"] !== undefined
+          ? options["app-pattern"].toLowerCase() === "none"
+            ? null
+            : options["app-pattern"]
+          : undefined;
+      const hasMutation =
+        options.domain !== undefined ||
+        prefixes !== undefined ||
+        overrides !== undefined ||
+        appHostPattern !== undefined;
+      if (!hasMutation) {
         const current = await client.remoteAccess.get();
         if (ctx.printJson(current.tunnel?.subdomains ?? null)) return 0;
         if (!current.tunnel?.subdomains) {
           ctx.out.log(
-            'No subdomains configured. Set one with "selfhost remote subdomains --domain <domain>".',
+            'No subdomains configured. Set one with "selfhost remote subdomains --domain <domain|*.domain>".',
           );
           return 0;
         }
@@ -585,13 +647,26 @@ export async function runRemoteCommand(ctx: CliContext, argv: readonly string[])
         for (const line of formatTable(["ROLE", "SUBDOMAIN", "PURPOSE"], rows, ctx.style)) {
           ctx.out.log(line);
         }
+        ctx.out.log(`  App pattern: ${activeAppHostPattern(subMap)}`);
         return 0;
       }
-      const baseDomain = options.domain.toLowerCase() === "none" ? null : options.domain;
-      const prefixes = readPrefixPatch(options);
+      let baseDomain: string | null;
+      if (options.domain !== undefined) {
+        baseDomain = options.domain.toLowerCase() === "none" ? null : options.domain;
+      } else {
+        const current = await client.remoteAccess.get();
+        baseDomain = current.tunnel?.subdomains?.baseDomain ?? null;
+        if (!baseDomain) {
+          throw new UsageError(
+            'No base domain is set yet. Pass "--domain <domain|*.domain>" along with your options.',
+          );
+        }
+      }
       const state = await client.remoteAccess.updateSubdomains({
         baseDomain,
         ...(prefixes ? { prefixes } : {}),
+        ...(overrides ? { overrides } : {}),
+        ...(appHostPattern !== undefined ? { appHostPattern } : {}),
       });
       if (ctx.printJson(state)) return 0;
       if (!state.tunnel.subdomains) {
@@ -610,6 +685,7 @@ export async function runRemoteCommand(ctx: CliContext, argv: readonly string[])
       for (const line of formatTable(["ROLE", "SUBDOMAIN", "PURPOSE"], rows, ctx.style)) {
         ctx.out.log(line);
       }
+      ctx.out.log(`  App pattern: ${activeAppHostPattern(subMap)}`);
       return 0;
     }
 

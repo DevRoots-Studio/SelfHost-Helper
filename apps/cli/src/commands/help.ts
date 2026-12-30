@@ -303,12 +303,18 @@ Subcommands:
   enable [--host <host>] [--port <port>]
   disable
   tunnel status
-  tunnel start [--quick | --token <token> --domain <base-domain>]
-               [--api <prefix>] [--join <prefix>] [--hooks <prefix>] [--status <prefix>] [--apps <prefix>]
+  tunnel start [--quick | --token <token> --domain <domain|*.domain>]
+               [--api <prefix>] [--join <prefix>] [--hooks <prefix>] [--status <prefix>] [--apps <prefix|none>]
+               [--api-host <host>] [--join-host <host>] [--hooks-host <host>] [--status-host <host>] [--apps-host <host>]
+               [--app-pattern <glob|/regex/>]
                [--autostart | --no-autostart]
   tunnel stop
   tunnel remove
-  subdomains [--domain <base-domain|none>] [--api <p>] [--join <p>] [--hooks <p>] [--status <p>] [--apps <p>]`,
+  subdomains [--domain <domain|*.domain|none>]
+             [--api <p>] [--join <p>] [--hooks <p>] [--status <p>] [--apps <p|none>]
+             [--api-host <host|none>] [--join-host <host|none>] [--hooks-host <host|none>]
+             [--status-host <host|none>] [--apps-host <host|none>]
+             [--app-pattern <glob|/regex/|none>]`,
 
   members: `selfhost members — Manage workspace members
 
