@@ -52,6 +52,23 @@ export const APP_SETTINGS_SEARCH: readonly Entry[] = [
     terms: ["PORT", "listen", "listening", "address", "localhost", "network"],
   },
   {
+    id: "public-access",
+    title: "Tunnel & domains",
+    section: "running",
+    terms: [
+      "tunnel",
+      "domain",
+      "domains",
+      "subdomain",
+      "wildcard",
+      "cloudflare",
+      "https",
+      "public",
+      "url",
+      "exposure",
+    ],
+  },
+  {
     id: "install",
     title: "Install steps",
     section: "commands",
@@ -163,6 +180,8 @@ export interface AppSearchContext {
   canRemove: boolean;
   /** May edit settings (connecting a database adds one). */
   canEditEnv?: boolean;
+  /** May see tunnel and domain settings. */
+  canViewExposure?: boolean;
   /** The app is itself a database (ADR-0053). */
   database?: boolean;
 }
@@ -181,6 +200,8 @@ export function appSettingsIndex(ctx: AppSearchContext): readonly Entry[] {
         return ctx.hasService && ctx.docker;
       case "port":
         return ctx.hasService && ctx.hasPort;
+      case "public-access":
+        return ctx.hasService && ctx.hasPort && !!ctx.canViewExposure;
       case "install":
       case "build":
       case "workdir":

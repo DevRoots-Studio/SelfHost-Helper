@@ -224,9 +224,26 @@ export const SETTINGS_SEARCH: readonly SearchEntry<SettingsSectionId>[] = [
   },
   {
     id: "remote-subdomains",
-    title: "Purpose-built subdomains",
+    title: "Workspace domains & subdomains",
     section: "remote-access",
-    terms: ["subdomains", "domain", "api", "join", "hooks", "webhooks", "status", "apps"],
+    terms: [
+      "subdomains",
+      "domain",
+      "wildcard",
+      "override",
+      "api",
+      "join",
+      "hooks",
+      "webhooks",
+      "status",
+      "apps",
+    ],
+  },
+  {
+    id: "remote-app-pattern",
+    title: "Allowed app hostname pattern",
+    section: "remote-access",
+    terms: ["wildcard", "regex", "glob", "pattern", "hostname", "apps", "domain"],
   },
   {
     id: "remote-access",

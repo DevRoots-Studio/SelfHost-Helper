@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { deploymentsAtom, projectsAtom, tunnelAtom } from "../projects/atoms";
 import { auditAtom, devicesAtom, invitesAtom, meAtom, membersAtom, rolesAtom } from "./atoms";
 import { categoriesAtom } from "../shell/sidebar-state";
+import { remoteAccessAtom, workspaceDomainsAtom } from "../settings/sections/remote-access";
 import { atomsFor } from "./live-events";
 
 describe("live events", () => {
@@ -40,6 +41,7 @@ describe("live events", () => {
       rolesAtom("c1"),
       invitesAtom("c1"),
       categoriesAtom("c1"),
+      workspaceDomainsAtom("c1"),
     ]);
   });
 
@@ -68,5 +70,16 @@ describe("live events", () => {
         state: "online",
       }),
     ).toEqual([tunnelAtom("c1:s1")]);
+  });
+
+  it("reloads remote access and workspace domains when remoteAccess changes", () => {
+    expect(
+      atomsFor("c1", {
+        type: "remoteAccess.changed",
+        workspaceId: "w",
+        at: 1,
+        state: "online",
+      }),
+    ).toEqual([remoteAccessAtom("c1"), workspaceDomainsAtom("c1")]);
   });
 });

@@ -1,10 +1,16 @@
 import {
+  DEFAULT_SUBDOMAIN_PREFIXES,
+  SUBDOMAIN_ROLES,
   SUBDOMAIN_SPECS,
+  activeAppHostPattern,
   appSubdomainFor,
-  normalizeBaseDomain,
+  parseAppHostPattern,
+  parseWorkspaceDomain,
   resolveSubdomains,
   type RemoteAccess,
   type RemoteTunnelStatus,
+  type ResolvedSubdomains,
+  type SubdomainOverrides,
   type SubdomainRole,
 } from "@selfhost/contracts";
 import { Atom } from "effect/reactivity";
@@ -16,7 +22,9 @@ import {
   KeyRoundIcon,
   Loader2Icon,
   PowerIcon,
+  RotateCcwIcon,
   ShuffleIcon,
+  SlidersHorizontalIcon,
   TerminalIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -47,6 +55,14 @@ export const remoteAccessAtom = Atom.family((connectionId: string) =>
   remote(async () => (await daemon(connectionId)).remoteAccess.get(), {
     label: `remoteAccess:${connectionId}`,
     refreshMs: 5_000,
+  }),
+);
+
+/** Non-sensitive workspace domain & tunnel summary readable by any workspace member. */
+export const workspaceDomainsAtom = Atom.family((connectionId: string) =>
+  remote(async () => (await daemon(connectionId)).remoteAccess.subdomains(), {
+    label: `workspaceDomains:${connectionId}`,
+    refreshMs: 15_000,
   }),
 );
 
@@ -89,6 +105,54 @@ const TUNNEL_STATE: Record<
   failed: { label: "Problem", variant: "destructive" },
 };
 
+interface DomainDraft {
+  domainInput: string;
+  prefixes: Record<SubdomainRole, string>;
+  overrides: Record<SubdomainRole, string>;
+  appHostPattern: string;
+}
+
+function draftFromSubdomains(sub: ResolvedSubdomains | null): DomainDraft {
+  const prefixes: Record<SubdomainRole, string> = {
+    api: sub?.prefixes.api ?? DEFAULT_SUBDOMAIN_PREFIXES.api,
+    join: sub?.prefixes.join ?? DEFAULT_SUBDOMAIN_PREFIXES.join,
+    hooks: sub?.prefixes.hooks ?? DEFAULT_SUBDOMAIN_PREFIXES.hooks,
+    status: sub?.prefixes.status ?? DEFAULT_SUBDOMAIN_PREFIXES.status,
+    apps: sub?.prefixes.apps ?? DEFAULT_SUBDOMAIN_PREFIXES.apps,
+  };
+  const overrides: Record<SubdomainRole, string> = {
+    api: sub?.overrides?.api ?? "",
+    join: sub?.overrides?.join ?? "",
+    hooks: sub?.overrides?.hooks ?? "",
+    status: sub?.overrides?.status ?? "",
+    apps: sub?.overrides?.apps ? `*.${sub.overrides.apps}` : "",
+  };
+  const domainInput = sub
+    ? prefixes.apps === "" && !overrides.apps
+      ? `*.${sub.baseDomain}`
+      : sub.baseDomain
+    : "";
+  return {
+    domainInput,
+    prefixes,
+    overrides,
+    appHostPattern: sub?.appHostPattern ?? "",
+  };
+}
+
+function buildOverridesPatch(overrides: Record<SubdomainRole, string>): SubdomainOverrides {
+  const patch: SubdomainOverrides = {};
+  for (const role of SUBDOMAIN_ROLES) {
+    const trimmed = overrides[role].trim();
+    patch[role] = trimmed ? trimmed : null;
+  }
+  return patch;
+}
+
+function sameDraft(a: DomainDraft, b: DomainDraft): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 function EngineTunnelSection({
   connectionId,
   access,
@@ -97,30 +161,88 @@ function EngineTunnelSection({
   access: RemoteAccess;
 }) {
   const tunnel = access.tunnel;
+  const savedKey = JSON.stringify(tunnel.subdomains ?? null);
+  const [baselineKey, setBaselineKey] = useState(savedKey);
+  const [draft, setDraft] = useState<DomainDraft>(() => draftFromSubdomains(tunnel.subdomains));
   const [mode, setMode] = useState<"quick" | "token">(tunnel.mode === "token" ? "token" : "quick");
   const [token, setToken] = useState("");
-  const [baseDomain, setBaseDomain] = useState(tunnel.subdomains?.baseDomain ?? "");
-  const [prefixes, setPrefixes] = useState<Record<SubdomainRole, string>>({
-    api: tunnel.subdomains?.prefixes.api ?? "api",
-    join: tunnel.subdomains?.prefixes.join ?? "join",
-    hooks: tunnel.subdomains?.prefixes.hooks ?? "hooks",
-    status: tunnel.subdomains?.prefixes.status ?? "status",
-    apps: tunnel.subdomains?.prefixes.apps ?? "apps",
-  });
   const [autoStart, setAutoStart] = useState(tunnel.configured ? tunnel.autoStart : true);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [showDomainEditor, setShowDomainEditor] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
 
-  const reload = () => refresh(remoteAccessAtom(connectionId), auditAtom(connectionId));
+  const savedDraft = draftFromSubdomains(tunnel.subdomains);
+  const dirty = !sameDraft(draft, savedDraft);
+
+  // Sync external updates quietly when the owner hasn't edited locally.
+  if (savedKey !== baselineKey) {
+    setBaselineKey(savedKey);
+    if (!dirty) {
+      setDraft(savedDraft);
+    }
+  }
+
+  const reload = () =>
+    refresh(
+      remoteAccessAtom(connectionId),
+      workspaceDomainsAtom(connectionId),
+      auditAtom(connectionId),
+    );
+
+  const parsedDomain = parseWorkspaceDomain(draft.domainInput);
+  const directRootApps =
+    (draft.prefixes.apps === "" || Boolean(parsedDomain?.wildcardApps)) &&
+    !draft.overrides.apps.trim();
+  const effectivePrefixes: Record<SubdomainRole, string> = {
+    ...draft.prefixes,
+    apps: directRootApps ? "" : draft.prefixes.apps,
+  };
+
+  const trimmedPattern = draft.appHostPattern.trim();
+  const parsedPattern = trimmedPattern ? parseAppHostPattern(trimmedPattern) : null;
+  const patternError = parsedPattern && !parsedPattern.ok ? parsedPattern.error : null;
+
+  let previewSubdomains: ResolvedSubdomains | null = null;
+  let configError: string | null = null;
+  if (draft.domainInput.trim()) {
+    if (!parsedDomain) {
+      configError =
+        "Enter a domain or wildcard like workspace1.example.com or *.workspace1.example.com.";
+    } else if (!patternError) {
+      try {
+        const candidateOverrides: SubdomainOverrides = {};
+        for (const role of SUBDOMAIN_ROLES) {
+          const val = draft.overrides[role].trim();
+          if (val) candidateOverrides[role] = val;
+        }
+        previewSubdomains = resolveSubdomains(parsedDomain.baseDomain, effectivePrefixes, {
+          overrides: candidateOverrides,
+          appHostPattern: trimmedPattern || null,
+        });
+      } catch (error) {
+        configError = error instanceof Error ? error.message : "Invalid subdomain configuration.";
+      }
+    }
+  }
+
+  const exampleAppHost = previewSubdomains ? appSubdomainFor(previewSubdomains, "my-app") : null;
+  const examplePatternWarning =
+    exampleAppHost && parsedPattern?.ok && !parsedPattern.compiled.test(exampleAppHost)
+      ? `Example app "${exampleAppHost}" doesn't match "${trimmedPattern}".`
+      : null;
 
   const start = useAction(async () => {
+    const cleanDomain = draft.domainInput.trim();
     await (
       await daemon(connectionId)
     ).remoteAccess.startTunnel({
       mode,
       autoStart,
       ...(mode === "token" && token.trim() ? { token: token.trim() } : {}),
-      ...(mode === "token" && baseDomain.trim() ? { baseDomain: baseDomain.trim() } : {}),
-      ...(mode === "token" ? { prefixes } : {}),
+      ...(mode === "token" && cleanDomain ? { baseDomain: cleanDomain } : {}),
+      ...(mode === "token" ? { prefixes: effectivePrefixes } : {}),
+      ...(mode === "token" ? { overrides: buildOverridesPatch(draft.overrides) } : {}),
+      ...(mode === "token" ? { appHostPattern: trimmedPattern ? trimmedPattern : null } : {}),
     });
     setToken("");
     reload();
@@ -134,46 +256,89 @@ function EngineTunnelSection({
   const remove = useAction(async () => {
     await (await daemon(connectionId)).remoteAccess.removeTunnel();
     setConfirmRemove(false);
-    setBaseDomain("");
+    setDraft(draftFromSubdomains(null));
     reload();
   });
 
   const saveSubdomains = useAction(async () => {
-    const clean = baseDomain.trim();
-    await (
+    const cleanDomain = draft.domainInput.trim();
+    const updated = await (
       await daemon(connectionId)
     ).remoteAccess.updateSubdomains({
-      baseDomain: clean ? clean : null,
-      prefixes,
+      baseDomain: cleanDomain ? cleanDomain : null,
+      prefixes: effectivePrefixes,
+      overrides: buildOverridesPatch(draft.overrides),
+      appHostPattern: trimmedPattern ? trimmedPattern : null,
     });
+    const nextDraft = draftFromSubdomains(updated.tunnel.subdomains);
+    setDraft(nextDraft);
+    setBaselineKey(JSON.stringify(updated.tunnel.subdomains ?? null));
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 2500);
     reload();
   });
 
   const running = tunnel.state !== "off";
   const busy = tunnel.state === "installing" || tunnel.state === "starting";
   const reuseToken = tunnel.mode === "token" && tunnel.configured;
-  const normalizedDomain = normalizeBaseDomain(baseDomain);
-
-  let previewSubdomains: ReturnType<typeof resolveSubdomains> | null = null;
-  let prefixError: string | null = null;
-  if (normalizedDomain) {
-    try {
-      previewSubdomains = resolveSubdomains(normalizedDomain, prefixes);
-    } catch (error) {
-      prefixError = error instanceof Error ? error.message : "Invalid subdomain prefixes";
-    }
-  }
-
-  const activeSubdomains = tunnel.subdomains ?? previewSubdomains;
+  const activeSubdomains = previewSubdomains ?? tunnel.subdomains;
   const canStart =
     mode === "quick"
       ? true
-      : Boolean(normalizedDomain && !prefixError && (token.trim().length >= 20 || reuseToken));
+      : Boolean(
+          previewSubdomains &&
+          !configError &&
+          !patternError &&
+          (token.trim().length >= 20 || reuseToken),
+        );
+  const canSaveDomains =
+    (!draft.domainInput.trim() || Boolean(previewSubdomains)) && !configError && !patternError;
   const badge = TUNNEL_STATE[tunnel.state];
+
+  const showDomainsSection =
+    mode === "token" || tunnel.mode === "token" || tunnel.subdomains !== null || showDomainEditor;
+
+  const hasCustomOverrides = SUBDOMAIN_ROLES.some(
+    (role) =>
+      draft.overrides[role].trim() !== "" ||
+      (role !== "apps" && draft.prefixes[role] !== DEFAULT_SUBDOMAIN_PREFIXES[role]),
+  );
+
+  const onDomainInputChange = (value: string) => {
+    const nextParsed = parseWorkspaceDomain(value);
+    setDraft((prev) => ({
+      ...prev,
+      domainInput: value,
+      prefixes: {
+        ...prev.prefixes,
+        ...(nextParsed?.wildcardApps ? { apps: "" } : {}),
+      },
+    }));
+  };
+
+  const onToggleDirectRootApps = (checked: boolean) => {
+    setDraft((prev) => {
+      const stripped = prev.domainInput.trim().replace(/^\*\./, "");
+      return {
+        ...prev,
+        domainInput: stripped ? (checked ? `*.${stripped}` : stripped) : prev.domainInput,
+        prefixes: {
+          ...prev.prefixes,
+          apps: checked ? "" : DEFAULT_SUBDOMAIN_PREFIXES.apps,
+        },
+        overrides: checked ? { ...prev.overrides, apps: "" } : prev.overrides,
+      };
+    });
+  };
 
   const onStartSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (canStart) void start.run();
+  };
+
+  const onSaveDomainsSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    if (canSaveDomains) void saveSubdomains.run();
   };
 
   return (
@@ -252,26 +417,14 @@ function EngineTunnelSection({
                 icon={<GlobeIcon />}
                 title="Your domain (subdomains)"
               >
-                Use a Cloudflare named tunnel and your domain to get stable purpose-built subdomains
-                for API, invites, webhooks, status, and apps.
+                Use a Cloudflare named tunnel and your workspace domain (or wildcard like{" "}
+                <span className="font-mono">*.workspace1.domain.com</span>) for stable engine and
+                app hostnames.
               </ModeCard>
             </div>
 
             {mode === "token" && (
               <div className="flex flex-col gap-4">
-                <Field
-                  label="Base domain"
-                  description="SelfHost Helper creates five dedicated subdomains under this domain (e.g. api., join., hooks., status., *.apps.)."
-                >
-                  <Input
-                    aria-label="Base domain"
-                    value={baseDomain}
-                    onChange={(e) => setBaseDomain(e.target.value)}
-                    placeholder="shh.example.com"
-                    className="font-mono"
-                    spellCheck={false}
-                  />
-                </Field>
                 <Field
                   label="Cloudflare tunnel token"
                   description={
@@ -290,31 +443,12 @@ function EngineTunnelSection({
                     className="font-mono"
                   />
                 </Field>
-                <details className="rounded-lg border border-border px-3 py-2">
-                  <summary className="cursor-pointer text-xs font-medium text-muted-foreground select-none">
-                    Customize subdomain prefixes (optional)
-                  </summary>
-                  <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
-                    {SUBDOMAIN_SPECS.map((spec) => (
-                      <label key={spec.role} className="flex flex-col gap-1 text-xs font-medium">
-                        {spec.role}
-                        <Input
-                          size="sm"
-                          value={prefixes[spec.role]}
-                          onChange={(e) =>
-                            setPrefixes((prev) => ({
-                              ...prev,
-                              [spec.role]: e.target.value.toLowerCase(),
-                            }))
-                          }
-                          className="font-mono"
-                          spellCheck={false}
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </details>
-                {prefixError && <Alert tone="warning">{prefixError}</Alert>}
+                {!previewSubdomains && (
+                  <p className="text-xs text-muted-foreground">
+                    Set your workspace domain below before starting the named tunnel. You can also
+                    change domains, overrides, and app patterns live while the tunnel is running.
+                  </p>
+                )}
               </div>
             )}
 
@@ -334,11 +468,22 @@ function EngineTunnelSection({
           </form>
         )}
 
-        {(start.error ?? stop.error ?? remove.error ?? saveSubdomains.error) && (
+        {running && !showDomainsSection && (
+          <SettingsRow
+            title="Workspace domain & app pattern"
+            description="Optional. Define a workspace domain like *.workspace1.example.com so apps suggest matching hostnames."
+            control={
+              <Button variant="outline" size="sm" onClick={() => setShowDomainEditor(true)}>
+                <GlobeIcon />
+                Configure domains
+              </Button>
+            }
+          />
+        )}
+
+        {(start.error ?? stop.error ?? remove.error) && (
           <div className="px-4 pb-3.5">
-            <Alert tone="error">
-              {start.error ?? stop.error ?? remove.error ?? saveSubdomains.error}
-            </Alert>
+            <Alert tone="error">{start.error ?? stop.error ?? remove.error}</Alert>
           </div>
         )}
 
@@ -375,73 +520,266 @@ function EngineTunnelSection({
         )}
       </SettingsSection>
 
-      {activeSubdomains && (
+      {showDomainsSection && (
         <SettingsSection
           data-setting="remote-subdomains"
-          title="Purpose-built subdomains"
-          description="Each subdomain has one job and enforces its own route boundary on the engine."
+          title="Workspace domains & subdomains"
+          description={
+            running
+              ? "Editable live while the tunnel is running. Changes apply to host routing, invites, webhooks, and app domain suggestions immediately."
+              : "Set this workspace's domain or wildcard pattern. Each engine surface stays isolated on its own subdomain."
+          }
         >
-          {SUBDOMAIN_SPECS.map((spec) => {
-            const host =
-              spec.role === "apps" ? activeSubdomains.appsPattern : activeSubdomains[spec.role];
-            const url = spec.role === "apps" ? host : `https://${host}`;
-            return (
-              <SettingsRow
-                key={spec.role}
-                title={
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span>{spec.title}</span>
-                    <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{host}</code>
+          <form onSubmit={onSaveDomainsSubmit} className="flex flex-col gap-4 px-4 py-4">
+            <Field
+              label="Workspace domain or wildcard"
+              description="Use workspace1.example.com (apps under *.apps.workspace1.example.com) or *.workspace1.example.com (apps directly under *.workspace1.example.com)."
+            >
+              <Input
+                aria-label="Base domain"
+                value={draft.domainInput}
+                onChange={(e) => onDomainInputChange(e.target.value)}
+                placeholder="*.workspace1.example.com or shh.example.com"
+                className="font-mono"
+                spellCheck={false}
+              />
+            </Field>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/25 px-3 py-2.5">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-xs font-medium">
+                  Place apps directly under{" "}
+                  <code className="font-mono">
+                    *.{parsedDomain?.baseDomain ?? "workspace1.example.com"}
+                  </code>
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  Off uses{" "}
+                  <code className="font-mono">
+                    *.{draft.prefixes.apps || "apps"}.
+                    {parsedDomain?.baseDomain ?? "workspace1.example.com"}
+                  </code>{" "}
+                  instead. Reserved engine subdomains stay protected either way.
+                </span>
+              </div>
+              <Switch
+                aria-label="Place apps directly under base domain"
+                checked={directRootApps}
+                onCheckedChange={onToggleDirectRootApps}
+              />
+            </div>
+
+            <div data-setting="remote-app-pattern" className="flex flex-col gap-1.5">
+              <Field
+                label={
+                  <span className="flex items-center gap-2">
+                    <span>Allowed app hostname pattern (optional)</span>
+                    {parsedPattern?.ok && (
+                      <Badge variant="outline">
+                        {parsedPattern.compiled.kind === "regex" ? "Regex" : "Wildcard"}
+                      </Badge>
+                    )}
                   </span>
                 }
-                description={spec.reason}
-                control={
-                  <div className="flex items-center gap-1.5">
-                    {spec.role === "status" && tunnel.state === "online" && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        render={<a href={url} target="_blank" rel="noreferrer" />}
-                      >
-                        <ExternalLinkIcon />
-                        Open
-                      </Button>
-                    )}
-                    <CopyButton value={url} />
-                  </div>
-                }
-              />
-            );
-          })}
-          <details className="border-t border-border px-4 py-3">
-            <summary className="cursor-pointer text-xs font-medium text-muted-foreground select-none">
-              Cloudflare Tunnel public hostname routing (point all 4 engine subdomains to{" "}
-              <code className="font-mono text-foreground">
-                {tunnel.originUrl ?? `https://127.0.0.1:${access.port}`}
-              </code>{" "}
-              with No TLS Verify enabled)
-            </summary>
-            <div className="mt-3 flex flex-col gap-2">
-              <pre className="overflow-auto rounded-md bg-neutral-950 p-3 font-mono text-xs leading-5 text-neutral-300">
-                {ingressSnippet(
-                  activeSubdomains,
-                  tunnel.originUrl ?? `https://127.0.0.1:${access.port}`,
-                )}
-              </pre>
-              {running && (
-                <div className="flex justify-end">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!normalizedDomain || !!prefixError || saveSubdomains.pending}
-                    onClick={() => void saveSubdomains.run()}
-                  >
-                    Save subdomain changes
-                  </Button>
-                </div>
+                description="Warn in app Tunnel & Domains when an app hostname doesn't match. Supports wildcards (*.workspace1.example.com, **.example.com) or /regex/."
+              >
+                <Input
+                  aria-label="Allowed app hostname pattern"
+                  value={draft.appHostPattern}
+                  onChange={(e) =>
+                    setDraft((prev) => ({ ...prev, appHostPattern: e.target.value }))
+                  }
+                  placeholder={
+                    previewSubdomains
+                      ? `${previewSubdomains.appsPattern} or /^[a-z0-9-]+\\.${previewSubdomains.baseDomain.replace(/\./g, "\\.")}$/`
+                      : "*.workspace1.example.com or /^[a-z0-9-]+\\.workspace1\\.example\\.com$/"
+                  }
+                  className="font-mono"
+                  spellCheck={false}
+                />
+              </Field>
+              {patternError && <Alert tone="warning">{patternError}</Alert>}
+              {!patternError && examplePatternWarning && (
+                <Alert tone="warning">{examplePatternWarning}</Alert>
               )}
             </div>
-          </details>
+
+            <details
+              open={hasCustomOverrides || undefined}
+              className="rounded-lg border border-border px-3 py-2.5"
+            >
+              <summary className="flex cursor-pointer items-center gap-2 text-xs font-medium text-muted-foreground select-none">
+                <SlidersHorizontalIcon className="size-3.5" />
+                Customize subdomain prefixes &amp; exact host overrides
+              </summary>
+              <div className="mt-3 flex flex-col gap-2.5">
+                <p className="text-xs text-muted-foreground">
+                  Change a prefix label (for example <code className="font-mono">engine</code>) or
+                  enter an exact hostname override (for example{" "}
+                  <code className="font-mono">invite.example.com</code> or{" "}
+                  <code className="font-mono">*.apps.other.com</code>) to decouple any role from the
+                  base domain.
+                </p>
+                <div className="grid grid-cols-[4.5rem_minmax(0,8rem)_minmax(0,1fr)] items-center gap-x-2.5 gap-y-2 text-xs">
+                  <span className="font-medium text-muted-foreground">Role</span>
+                  <span className="font-medium text-muted-foreground">Prefix</span>
+                  <span className="font-medium text-muted-foreground">
+                    Exact override (optional)
+                  </span>
+                  {SUBDOMAIN_SPECS.map((spec) => (
+                    <div key={spec.role} className="contents">
+                      <span className="font-mono font-medium">{spec.role}</span>
+                      <Input
+                        aria-label={`${spec.role} prefix`}
+                        size="sm"
+                        value={effectivePrefixes[spec.role]}
+                        placeholder={spec.role === "apps" ? "(root *.)" : spec.defaultPrefix}
+                        onChange={(e) => {
+                          const val = e.target.value.toLowerCase();
+                          setDraft((prev) => ({
+                            ...prev,
+                            domainInput:
+                              spec.role === "apps" && val !== ""
+                                ? prev.domainInput.replace(/^\*\./, "")
+                                : prev.domainInput,
+                            prefixes: { ...prev.prefixes, [spec.role]: val },
+                          }));
+                        }}
+                        className="font-mono"
+                        spellCheck={false}
+                      />
+                      <Input
+                        aria-label={`${spec.role} exact hostname override`}
+                        size="sm"
+                        value={draft.overrides[spec.role]}
+                        placeholder={
+                          spec.role === "apps"
+                            ? `*.${parsedDomain?.baseDomain ?? "workspace1.example.com"}`
+                            : `${effectivePrefixes[spec.role] || spec.defaultPrefix}.${parsedDomain?.baseDomain ?? "example.com"}`
+                        }
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            overrides: { ...prev.overrides, [spec.role]: e.target.value },
+                          }))
+                        }
+                        className="font-mono"
+                        spellCheck={false}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </details>
+
+            {configError && <Alert tone="warning">{configError}</Alert>}
+            {saveSubdomains.error && <Alert tone="error">{saveSubdomains.error}</Alert>}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+              <span className="text-xs text-muted-foreground" role="status">
+                {savedNotice
+                  ? "Saved. Subdomain routing updated immediately."
+                  : running
+                    ? "Saves live without restarting the tunnel."
+                    : "Save now or start the tunnel above to apply."}
+              </span>
+              <div className="flex items-center gap-2">
+                {dirty && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setDraft(savedDraft)}
+                  >
+                    <RotateCcwIcon />
+                    Reset changes
+                  </Button>
+                )}
+                <Button
+                  type="submit"
+                  variant={running ? "default" : "outline"}
+                  size="sm"
+                  disabled={!dirty || !canSaveDomains || saveSubdomains.pending}
+                >
+                  <SwapLabel
+                    show={saveSubdomains.pending ? "Saving…" : "Save domain settings"}
+                    all={["Save domain settings", "Saving…"]}
+                  />
+                </Button>
+              </div>
+            </div>
+          </form>
+
+          {activeSubdomains && (
+            <>
+              {SUBDOMAIN_SPECS.map((spec) => {
+                const host =
+                  spec.role === "apps" ? activeSubdomains.appsPattern : activeSubdomains[spec.role];
+                const url = spec.role === "apps" ? host : `https://${host}`;
+                const hasOverride = Boolean(activeSubdomains.overrides?.[spec.role]);
+                return (
+                  <SettingsRow
+                    key={spec.role}
+                    title={
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span>{spec.title}</span>
+                        <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+                          {host}
+                        </code>
+                        {hasOverride && <Badge variant="outline">Override</Badge>}
+                      </span>
+                    }
+                    description={
+                      spec.role === "apps" && activeSubdomains.appHostPattern
+                        ? `${spec.reason} Active pattern: ${activeSubdomains.appHostPattern}`
+                        : spec.reason
+                    }
+                    control={
+                      <div className="flex items-center gap-1.5">
+                        {spec.role === "status" && tunnel.state === "online" && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            render={<a href={url} target="_blank" rel="noreferrer" />}
+                          >
+                            <ExternalLinkIcon />
+                            Open
+                          </Button>
+                        )}
+                        <CopyButton value={url} />
+                      </div>
+                    }
+                  />
+                );
+              })}
+              <details className="border-t border-border px-4 py-3">
+                <summary className="cursor-pointer text-xs font-medium text-muted-foreground select-none">
+                  Cloudflare Tunnel public hostname routing (point all 4 engine subdomains to{" "}
+                  <code className="font-mono text-foreground">
+                    {tunnel.originUrl ?? `https://127.0.0.1:${access.port}`}
+                  </code>{" "}
+                  with No TLS Verify enabled)
+                </summary>
+                <div className="mt-3 flex flex-col gap-2">
+                  <pre className="overflow-auto rounded-md bg-neutral-950 p-3 font-mono text-xs leading-5 text-neutral-300">
+                    {ingressSnippet(
+                      activeSubdomains,
+                      tunnel.originUrl ?? `https://127.0.0.1:${access.port}`,
+                    )}
+                  </pre>
+                  <div className="flex justify-end">
+                    <CopyButton
+                      value={ingressSnippet(
+                        activeSubdomains,
+                        tunnel.originUrl ?? `https://127.0.0.1:${access.port}`,
+                      )}
+                      label="Copy YAML"
+                    />
+                  </div>
+                </div>
+              </details>
+            </>
+          )}
         </SettingsSection>
       )}
 
@@ -460,7 +798,7 @@ function EngineTunnelSection({
   );
 }
 
-function ingressSnippet(sub: ReturnType<typeof resolveSubdomains>, originUrl: string): string {
+function ingressSnippet(sub: ResolvedSubdomains, originUrl: string): string {
   const hostnames = [sub.api, sub.join, sub.hooks, sub.status];
   const lines = ["ingress:"];
   for (const hostname of hostnames) {
@@ -472,7 +810,7 @@ function ingressSnippet(sub: ReturnType<typeof resolveSubdomains>, originUrl: st
     );
   }
   lines.push(
-    `  # User apps can use ${appSubdomainFor(sub, "my-app")} pointing at each app's local port`,
+    `  # Apps in this workspace match ${activeAppHostPattern(sub)} (e.g. ${appSubdomainFor(sub, "my-app")})`,
     "  - service: http_status:404",
   );
   return lines.join("\n");
@@ -668,7 +1006,7 @@ function StatusBadge({ access }: { access: RemoteAccess }) {
   );
 }
 
-function CopyButton({ value }: { value: string }) {
+function CopyButton({ value, label = "Copy" }: { value: string; label?: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <Button
@@ -681,7 +1019,7 @@ function CopyButton({ value }: { value: string }) {
       }}
     >
       {copied ? <CheckIcon /> : <CopyIcon />}
-      <SwapLabel show={copied ? "Copied" : "Copy"} all={["Copy", "Copied"]} />
+      <SwapLabel show={copied ? "Copied" : label} all={[label, "Copied"]} />
     </Button>
   );
 }

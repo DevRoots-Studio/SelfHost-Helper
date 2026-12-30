@@ -114,6 +114,7 @@ function Body({
         canViewEnv,
         canRemove,
         canEditEnv: can("ENV_EDIT"),
+        canViewExposure: can("EXPOSURE_VIEW"),
         database: service?.kind === "database",
       }),
     [service, canViewEnv, canRemove, can],
@@ -213,7 +214,14 @@ function SectionBody({
     case "general":
       return <GeneralSection key={project.id} connectionId={connectionId} project={project} />;
     case "running":
-      return service ? <RunningSection connectionId={connectionId} service={service} /> : null;
+      return service ? (
+        <RunningSection
+          connectionId={connectionId}
+          projectId={project.id}
+          projectSlug={project.slug || project.name}
+          service={service}
+        />
+      ) : null;
     case "commands":
       return service ? <CommandsSection connectionId={connectionId} service={service} /> : null;
     case "automation":

@@ -8,6 +8,11 @@ describe("settings search", () => {
     expect(searchSettings("invite code").map((r) => r.id)).toEqual(["invite"]);
     expect(searchSettings("COLOUR").map((r) => r.id)).toContain("accent");
     expect(searchSettings("roles").map((r) => r.id)).toEqual(["roles", "new-role"]);
+    expect(searchSettings("wildcard").map((r) => r.id)).toEqual([
+      "remote-subdomains",
+      "remote-app-pattern",
+    ]);
+    expect(searchSettings("regex").map((r) => r.id)).toEqual(["remote-app-pattern"]);
   });
 
   it("returns nothing for an empty or unknown query", () => {
