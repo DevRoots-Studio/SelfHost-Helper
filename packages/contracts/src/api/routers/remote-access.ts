@@ -1,8 +1,10 @@
 import { z } from "zod";
 import {
-  BaseDomainSchema,
+  AppHostPatternSchema,
   ResolvedSubdomainsSchema,
+  SubdomainOverridesSchema,
   SubdomainPrefixesPatchSchema,
+  WorkspaceDomainInputSchema,
 } from "../../platform/subdomains.js";
 import { base } from "../meta.js";
 
@@ -47,6 +49,17 @@ export const RemoteTunnelStatusSchema = z.object({
 export type RemoteTunnelStatus = z.infer<typeof RemoteTunnelStatusSchema>;
 
 /**
+ * Non-sensitive workspace tunnel & domain pattern summary readable by any workspace member so app
+ * Tunnel and Domains views can suggest matching hostnames and warn about reserved subdomains.
+ */
+export const WorkspaceDomainsSummarySchema = z.object({
+  tunnelMode: RemoteTunnelModeSchema,
+  tunnelState: RemoteTunnelStateSchema,
+  subdomains: ResolvedSubdomainsSchema.nullable(),
+});
+export type WorkspaceDomainsSummary = z.infer<typeof WorkspaceDomainsSummarySchema>;
+
+/**
  * Remote access (ADR-0010, ADR-0060): direct HTTPS listener and/or Cloudflare Tunnel so clients
  * on other machines (and other networks) can connect. Off by default; only the owner changes it.
  */
@@ -68,12 +81,20 @@ export type RemoteAccess = z.infer<typeof RemoteAccessSchema>;
 const access = {
   access: { kind: "permission", permissions: ["MANAGE_WORKSPACE"], scope: "workspace" },
 } as const;
+const viewWorkspace = {
+  access: { kind: "permission", permissions: ["VIEW_WORKSPACE"], scope: "workspace" },
+} as const;
 
 export const remoteAccessContract = {
   get: base
     .meta(access)
     .route({ method: "GET", path: "/remote-access" })
     .output(RemoteAccessSchema),
+  /** Read-only workspace domain pattern & tunnel state for any member. */
+  subdomains: base
+    .meta(viewWorkspace)
+    .route({ method: "GET", path: "/remote-access/subdomains" })
+    .output(WorkspaceDomainsSummarySchema),
   /** Owner only. Applies immediately: the direct listener starts, moves or stops. */
   update: base
     .meta(access)
@@ -97,8 +118,10 @@ export const remoteAccessContract = {
       z.object({
         mode: z.enum(["quick", "token"]),
         token: z.string().trim().min(20).max(4000).optional(),
-        baseDomain: BaseDomainSchema.optional(),
+        baseDomain: WorkspaceDomainInputSchema.optional(),
         prefixes: SubdomainPrefixesPatchSchema.optional(),
+        overrides: SubdomainOverridesSchema.optional(),
+        appHostPattern: AppHostPatternSchema.nullable().optional(),
         autoStart: z.boolean().default(true),
       }),
     )
@@ -113,14 +136,19 @@ export const remoteAccessContract = {
     .meta(access)
     .route({ method: "DELETE", path: "/remote-access/tunnel" })
     .output(RemoteAccessSchema),
-  /** Owner only. Update the workspace's base domain and subdomain prefixes without re-entering a token. */
+  /**
+   * Owner only. Live-update the workspace's base domain, subdomain prefixes, exact overrides, and
+   * app hostname pattern without re-entering a token or stopping the tunnel.
+   */
   updateSubdomains: base
     .meta(access)
     .route({ method: "PATCH", path: "/remote-access/subdomains" })
     .input(
       z.object({
-        baseDomain: BaseDomainSchema.nullable(),
+        baseDomain: WorkspaceDomainInputSchema.nullable(),
         prefixes: SubdomainPrefixesPatchSchema.optional(),
+        overrides: SubdomainOverridesSchema.optional(),
+        appHostPattern: AppHostPatternSchema.nullable().optional(),
       }),
     )
     .output(RemoteAccessSchema),
