@@ -74,7 +74,7 @@ export const DEFAULT_SUBDOMAIN_PREFIXES: Record<SubdomainRole, string> = {
 const LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const DOMAIN_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const GLOB_PATTERN_RE = /^[a-z0-9.*?_-]+$/;
-const NESTED_QUANTIFIER_RE = /\([^)]*[+*][^)]*\)[+*{]/;
+const UNSAFE_REGEX_RE = /\([^)]*(?:[+*]|\|)[^)]*\)[+*{]/;
 
 export const SubdomainLabelSchema = z
   .string()
@@ -187,25 +187,76 @@ function normalizeHostnameCandidate(input: string): string {
   return cleanDomainLike(input).replace(/\.$/, "");
 }
 
-function globToRegExp(glob: string): RegExp {
-  let out = "^";
+/**
+ * Linear-time / bounded-DP glob matcher for DNS hostnames (no regex backtracking).
+ * - `**` matches one or more `[a-z0-9.-]` characters (crosses dots)
+ * - `*` matches one or more `[a-z0-9-]` characters (single label, does not cross `.`)
+ * - `?` matches a single `[a-z0-9-]` character
+ */
+function matchHostnameGlob(glob: string, hostname: string): boolean {
+  const tokens: (
+    { kind: "deep" } | { kind: "star" } | { kind: "q" } | { kind: "lit"; ch: string }
+  )[] = [];
   for (let i = 0; i < glob.length; i++) {
     const ch = glob[i]!;
     if (ch === "*") {
       if (glob[i + 1] === "*") {
-        out += "[a-z0-9.-]+";
+        tokens.push({ kind: "deep" });
         i++;
       } else {
-        out += "[a-z0-9-]+";
+        tokens.push({ kind: "star" });
       }
     } else if (ch === "?") {
-      out += "[a-z0-9-]";
+      tokens.push({ kind: "q" });
     } else {
-      out += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+      tokens.push({ kind: "lit", ch });
     }
   }
-  out += "$";
-  return new RegExp(out, "i");
+
+  const m = tokens.length;
+  const n = hostname.length;
+  let prev = new Uint8Array(n + 1);
+  prev[0] = 1;
+
+  for (let i = 0; i < m; i++) {
+    const tok = tokens[i]!;
+    const curr = new Uint8Array(n + 1);
+    if (tok.kind === "deep") {
+      // Matches 1+ chars from [a-z0-9.-]
+      let seenPrev = false;
+      for (let j = 0; j < n; j++) {
+        if (prev[j]) seenPrev = true;
+        const c = hostname[j]!;
+        if (seenPrev && /[a-z0-9.-]/.test(c)) {
+          curr[j + 1] = 1;
+        } else {
+          seenPrev = false;
+        }
+      }
+    } else if (tok.kind === "star") {
+      // Matches 1+ chars from [a-z0-9-] (cannot cross '.')
+      let seenPrev = false;
+      for (let j = 0; j < n; j++) {
+        if (prev[j]) seenPrev = true;
+        const c = hostname[j]!;
+        if (seenPrev && /[a-z0-9-]/.test(c)) {
+          curr[j + 1] = 1;
+        } else {
+          seenPrev = false;
+        }
+      }
+    } else if (tok.kind === "q") {
+      for (let j = 0; j < n; j++) {
+        if (prev[j] && /[a-z0-9-]/.test(hostname[j]!)) curr[j + 1] = 1;
+      }
+    } else {
+      for (let j = 0; j < n; j++) {
+        if (prev[j] && hostname[j] === tok.ch) curr[j + 1] = 1;
+      }
+    }
+    prev = curr;
+  }
+  return prev[n] === 1;
 }
 
 /**
@@ -240,10 +291,11 @@ export function parseAppHostPattern(
         error: "Only the case-insensitive /i flag is supported for host regexes.",
       };
     }
-    if (NESTED_QUANTIFIER_RE.test(body)) {
+    if (UNSAFE_REGEX_RE.test(body)) {
       return {
         ok: false,
-        error: "Avoid nested quantifiers like (a+)+ in hostname regex patterns.",
+        error:
+          "Avoid nested quantifiers or repeated alternations like (a+)+ or (a|aa)+ in hostname regex patterns.",
       };
     }
     try {
@@ -282,7 +334,6 @@ export function parseAppHostPattern(
         "Use domain characters with * or ? wildcards, or wrap a regular expression in /slashes/.",
     };
   }
-  const re = globToRegExp(glob);
   return {
     ok: true,
     compiled: {
@@ -290,7 +341,7 @@ export function parseAppHostPattern(
       kind: "glob",
       test: (hostname) => {
         const clean = normalizeHostnameCandidate(hostname);
-        return clean.length > 0 && clean.length <= 253 && re.test(clean);
+        return clean.length > 0 && clean.length <= 253 && matchHostnameGlob(glob, clean);
       },
     },
   };
@@ -448,6 +499,29 @@ export function appSubdomainFor(
     .replace(/^-+|-+$/g, "")
     .slice(0, 63);
   return `${clean || "app"}.${subdomains.appsBase}`;
+}
+
+/**
+ * Validated app hostname suggestion that avoids reserved engine subdomains (e.g. an app named
+ * `"api"` on `*.example.com`) and respects `appHostPattern`. Returns `null` if no safe candidate
+ * satisfies the active workspace pattern.
+ */
+export function suggestedAppSubdomain(
+  subdomains: ResolvedSubdomains | null | undefined,
+  slug: string,
+): string | null {
+  if (!subdomains) return null;
+  const primary = appSubdomainFor(subdomains, slug);
+  if (checkAppHostname(primary, subdomains).ok) return primary;
+  const clean = slug
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 58);
+  const fallback = `${clean || "my"}-app.${subdomains.appsBase}`;
+  if (checkAppHostname(fallback, subdomains).ok) return fallback;
+  return null;
 }
 
 export type EngineSubdomainRole = "api" | "join" | "hooks" | "status";

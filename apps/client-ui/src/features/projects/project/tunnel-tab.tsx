@@ -1,7 +1,7 @@
 import {
   activeAppHostPattern,
-  appSubdomainFor,
   checkAppHostname,
+  suggestedAppSubdomain,
   type ResolvedSubdomains,
   type Service,
   type TunnelStatus,
@@ -86,7 +86,7 @@ function Tunnel({
   const manageWorkspace = can("MANAGE_WORKSPACE");
   const on = tunnel.state !== "off";
   const subdomains = workspaceDomains.subdomains;
-  const suggestedHost = subdomains ? appSubdomainFor(subdomains, appSlug) : null;
+  const suggestedHost = suggestedAppSubdomain(subdomains, appSlug);
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">

@@ -1,7 +1,7 @@
 import {
   activeAppHostPattern,
-  appSubdomainFor,
   checkAppHostname,
+  suggestedAppSubdomain,
   type Domain,
   type Service,
 } from "@selfhost/contracts";
@@ -78,7 +78,7 @@ function Body({
   const workspaceDomains = useRemote(workspaceDomainsAtom(connectionId));
   const subdomains = workspaceDomains.subdomains;
   const pattern = subdomains ? activeAppHostPattern(subdomains) : null;
-  const suggestedHost = subdomains ? appSubdomainFor(subdomains, appSlug) : null;
+  const suggestedHost = suggestedAppSubdomain(subdomains, appSlug);
   const suggestedAlreadyAdded = Boolean(
     suggestedHost && domains.some((d) => d.hostname.toLowerCase() === suggestedHost.toLowerCase()),
   );

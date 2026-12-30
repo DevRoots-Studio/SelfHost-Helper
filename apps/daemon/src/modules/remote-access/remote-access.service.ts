@@ -225,7 +225,11 @@ export class RemoteAccessService {
     let prefixes = input.prefixes
       ? { ...prevTunnel.prefixes, ...input.prefixes }
       : prevTunnel.prefixes;
-    if (parsedDomain?.wildcardApps && input.prefixes?.apps === undefined) {
+    if (
+      input.mode === "token" &&
+      parsedDomain?.wildcardApps &&
+      input.prefixes?.apps === undefined
+    ) {
       prefixes = { ...prefixes, apps: "" };
     }
     const overrides = this.#mergeOverrides(prevTunnel.overrides, input.overrides);
@@ -276,6 +280,7 @@ export class RemoteAccessService {
       return this.#view(latest);
     }
     if (this.#boundPort === undefined) {
+      this.tunnel.stop();
       throw new ORPCError("INTERNAL_SERVER_ERROR", {
         message: this.#error ?? "Couldn't open the local TLS listener for the tunnel",
       });

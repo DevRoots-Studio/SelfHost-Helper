@@ -1,4 +1,4 @@
-import { activeAppHostPattern, appSubdomainFor, type Service } from "@selfhost/contracts";
+import { activeAppHostPattern, suggestedAppSubdomain, type Service } from "@selfhost/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { GlobeIcon, Settings2Icon } from "lucide-react";
 import { Suspense } from "react";
@@ -96,8 +96,11 @@ function ExposureRowBody({
       domains.length > 2 ? `Domains: ${shown} +${domains.length - 2}` : `Domain: ${shown}`,
     );
   } else if (subdomains) {
+    const suggested = suggestedAppSubdomain(subdomains, projectSlug);
     parts.push(
-      `Workspace pattern ${activeAppHostPattern(subdomains)} (suggested: ${appSubdomainFor(subdomains, projectSlug)})`,
+      suggested
+        ? `Workspace pattern ${activeAppHostPattern(subdomains)} (suggested: ${suggested})`
+        : `Workspace pattern ${activeAppHostPattern(subdomains)}`,
     );
   }
 

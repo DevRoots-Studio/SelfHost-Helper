@@ -9,6 +9,7 @@ import {
   parseWorkspaceDomain,
   reservedEngineSubdomain,
   resolveSubdomains,
+  suggestedAppSubdomain,
   SUBDOMAIN_ROLES,
   SUBDOMAIN_SPECS,
 } from "./subdomains.js";
@@ -155,7 +156,29 @@ describe("subdomains", () => {
 
     expect(parseAppHostPattern("/[unterminated/").ok).toBe(false);
     expect(parseAppHostPattern("/(a+)+\\.example\\.com$/").ok).toBe(false);
+    expect(parseAppHostPattern("/^(a|aa)+\\.example\\.com$/").ok).toBe(false);
     expect(parseAppHostPattern("notadomain").ok).toBe(false);
+
+    // Pathological glob completes in linear time without backtracking.
+    const trickyGlob = parseAppHostPattern(`${"*a".repeat(10)}.example.com`);
+    expect(trickyGlob.ok).toBe(true);
+    if (trickyGlob.ok) {
+      const start = performance.now();
+      expect(trickyGlob.compiled.test(`${"a".repeat(48)}b.example.com`)).toBe(false);
+      expect(performance.now() - start).toBeLessThan(200);
+    }
+  });
+
+  it("validates suggested app hostnames to avoid reserved engine subdomains and pattern mismatches", () => {
+    const rootWild = resolveSubdomains("*.example.com");
+    expect(suggestedAppSubdomain(rootWild, "api")).toBe("api-app.example.com");
+    expect(suggestedAppSubdomain(rootWild, "blog")).toBe("blog.example.com");
+
+    const strictRegex = resolveSubdomains("*.example.com", undefined, {
+      appHostPattern: "/^prod-[a-z0-9-]+\\.example\\.com$/",
+    });
+    expect(suggestedAppSubdomain(strictRegex, "blog")).toBeNull();
+    expect(suggestedAppSubdomain(strictRegex, "prod-blog")).toBe("prod-blog.example.com");
   });
 
   it("validates app hostnames against reserved engine subdomains and workspace patterns", () => {

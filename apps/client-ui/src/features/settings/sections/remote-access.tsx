@@ -13,6 +13,7 @@ import {
   type SubdomainOverrides,
   type SubdomainRole,
 } from "@selfhost/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import {
   CheckIcon,
@@ -48,7 +49,7 @@ import { remote, useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
 import { auditAtom } from "../../workspace/atoms";
 import { useMe } from "../../workspace/use-me";
-import { openSettings } from "../settings-state";
+import { openSettings, settingsAtom } from "../settings-state";
 import { SettingsPage } from "../settings-dialog";
 
 export const remoteAccessAtom = Atom.family((connectionId: string) =>
@@ -60,10 +61,24 @@ export const remoteAccessAtom = Atom.family((connectionId: string) =>
 
 /** Non-sensitive workspace domain & tunnel summary readable by any workspace member. */
 export const workspaceDomainsAtom = Atom.family((connectionId: string) =>
-  remote(async () => (await daemon(connectionId)).remoteAccess.subdomains(), {
-    label: `workspaceDomains:${connectionId}`,
-    refreshMs: 15_000,
-  }),
+  remote(
+    async () => {
+      try {
+        return await (await daemon(connectionId)).remoteAccess.subdomains();
+      } catch (error) {
+        // Older remote engines built before ADR-0060 don't expose `/remote-access/subdomains`.
+        const err = error as { code?: unknown; status?: unknown } | null;
+        if (err?.code === "NOT_FOUND" || err?.status === 404) {
+          return { tunnelMode: "off" as const, tunnelState: "off" as const, subdomains: null };
+        }
+        throw error;
+      }
+    },
+    {
+      label: `workspaceDomains:${connectionId}`,
+      refreshMs: 15_000,
+    },
+  ),
 );
 
 /**
@@ -169,9 +184,12 @@ function EngineTunnelSection({
   access: RemoteAccess;
 }) {
   const tunnel = access.tunnel;
-  const savedKey = JSON.stringify(tunnel.subdomains ?? null);
+  const settingsTarget = useAtomValue(settingsAtom).target;
+  const savedDraft = draftFromSubdomains(tunnel.subdomains);
+  const savedKey = JSON.stringify(savedDraft);
+  const [baselineDraft, setBaselineDraft] = useState<DomainDraft>(() => savedDraft);
   const [baselineKey, setBaselineKey] = useState(savedKey);
-  const [draft, setDraft] = useState<DomainDraft>(() => draftFromSubdomains(tunnel.subdomains));
+  const [draft, setDraft] = useState<DomainDraft>(() => savedDraft);
   const [mode, setMode] = useState<"quick" | "token">(tunnel.mode === "token" ? "token" : "quick");
   const [token, setToken] = useState("");
   const [autoStart, setAutoStart] = useState(tunnel.configured ? tunnel.autoStart : true);
@@ -179,16 +197,18 @@ function EngineTunnelSection({
   const [showDomainEditor, setShowDomainEditor] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
-  const savedDraft = draftFromSubdomains(tunnel.subdomains);
-  const dirty = !sameDraft(draft, savedDraft);
+  const editedFromBaseline = !sameDraft(draft, baselineDraft);
 
-  // Sync external updates quietly when the owner hasn't edited locally.
+  // Sync external updates quietly when the owner hasn't edited locally since the last baseline.
   if (savedKey !== baselineKey) {
     setBaselineKey(savedKey);
-    if (!dirty) {
+    setBaselineDraft(savedDraft);
+    if (!editedFromBaseline) {
       setDraft(savedDraft);
     }
   }
+
+  const dirty = !sameDraft(draft, savedDraft);
 
   const reload = () =>
     refresh(
@@ -269,18 +289,20 @@ function EngineTunnelSection({
   });
 
   const saveSubdomains = useAction(async () => {
-    const cleanDomain = draft.domainInput.trim();
+    const submitted = draft;
+    const cleanDomain = submitted.domainInput.trim();
     const updated = await (
       await daemon(connectionId)
     ).remoteAccess.updateSubdomains({
       baseDomain: cleanDomain ? cleanDomain : null,
       prefixes: effectivePrefixes,
-      overrides: buildOverridesPatch(draft.overrides),
+      overrides: buildOverridesPatch(submitted.overrides),
       appHostPattern: trimmedPattern ? trimmedPattern : null,
     });
     const nextDraft = draftFromSubdomains(updated.tunnel.subdomains);
-    setDraft(nextDraft);
-    setBaselineKey(JSON.stringify(updated.tunnel.subdomains ?? null));
+    setBaselineDraft(nextDraft);
+    setBaselineKey(JSON.stringify(nextDraft));
+    setDraft((current) => (sameDraft(current, submitted) ? nextDraft : current));
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2500);
     reload();
@@ -303,8 +325,14 @@ function EngineTunnelSection({
     (!draft.domainInput.trim() || Boolean(previewSubdomains)) && !configError && !patternError;
   const badge = TUNNEL_STATE[tunnel.state];
 
+  const domainTargetRequested =
+    settingsTarget === "remote-subdomains" || settingsTarget === "remote-app-pattern";
   const showDomainsSection =
-    mode === "token" || tunnel.mode === "token" || tunnel.subdomains !== null || showDomainEditor;
+    mode === "token" ||
+    tunnel.mode === "token" ||
+    tunnel.subdomains !== null ||
+    showDomainEditor ||
+    domainTargetRequested;
 
   const hasCustomOverrides = SUBDOMAIN_ROLES.some(
     (role) =>
@@ -476,7 +504,7 @@ function EngineTunnelSection({
           </form>
         )}
 
-        {running && !showDomainsSection && (
+        {!showDomainsSection && (
           <SettingsRow
             title="Workspace domain & app pattern"
             description="Optional. Define a workspace domain like *.workspace1.example.com so apps suggest matching hostnames."
