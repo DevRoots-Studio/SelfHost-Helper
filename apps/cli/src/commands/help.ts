@@ -123,10 +123,11 @@ Notes:
   On a local engine without an owner, this claims ownership automatically.
   On an already-claimed local engine, this signs the owner in over the local pipe (ADR-0039).`,
 
-  join: `selfhost join — Join a remote workspace over pinned HTTPS
+  join: `selfhost join — Join a remote workspace over Cloudflare tunnel or pinned HTTPS
 
 Usage:
-  selfhost join <selfhost://join?...> --name <display-name> [--label <name>] [--device <name>]
+  selfhost join <https://…/join?… | selfhost://join?…> --name <display-name> [--label <name>] [--device <name>]
+  selfhost join --address <api.example.com> --code <XXXX-XXXX-XXXX> --name <display-name>
   selfhost join --address <host:port> --fingerprint <SHA256:...> --code <XXXX-XXXX-XXXX> --name <display-name>`,
 
   workspace: `selfhost workspace (alias: ws) — Manage saved workspaces
@@ -295,12 +296,19 @@ Subcommands:
   settings [--daily <HH:MM|off>] [--keep <n>]
   restore (--name <name> | --file <path>) [--passphrase <pass> | --passphrase-stdin] [--yes]`,
 
-  remote: `selfhost remote — Remote HTTPS access on the engine
+  remote: `selfhost remote — Remote HTTPS access, Cloudflare tunnel, and subdomains
 
 Subcommands:
   status
   enable [--host <host>] [--port <port>]
-  disable`,
+  disable
+  tunnel status
+  tunnel start [--quick | --token <token> --domain <base-domain>]
+               [--api <prefix>] [--join <prefix>] [--hooks <prefix>] [--status <prefix>] [--apps <prefix>]
+               [--autostart | --no-autostart]
+  tunnel stop
+  tunnel remove
+  subdomains [--domain <base-domain|none>] [--api <p>] [--join <p>] [--hooks <p>] [--status <p>] [--apps <p>]`,
 
   members: `selfhost members — Manage workspace members
 

@@ -106,7 +106,7 @@ describe("CliSessionManager", () => {
       },
       createRemote: (url, fp) => {
         seenUrl = url;
-        seenFp = fp;
+        seenFp = fp ?? "";
         return {
           invites: {
             redeem: async ({ code, displayName }: { code: string; displayName: string }) => {
@@ -146,5 +146,58 @@ describe("CliSessionManager", () => {
     expect(seenFp).toBe(fp);
     expect(ws.label).toBe("prod-server");
     expect(vault.active()?.id).toBe(ws.id);
+  });
+
+  it("joins a tunneled workspace via clickable https://join.<domain>/join?... link without a fingerprint", async () => {
+    const vault = tempVault();
+    let seenUrl = "";
+    let seenFp: string | undefined = "sentinel";
+
+    const transport: TransportFactory = {
+      defaultPipePath: () => "/tmp/local.sock",
+      createLocal: () => {
+        throw new Error("unexpected local");
+      },
+      createRemote: (url, fp) => {
+        seenUrl = url;
+        seenFp = fp;
+        return {
+          invites: {
+            redeem: async ({ code }: { code: string }) => {
+              expect(code).toBe("ABCD-EFGH-JKMN");
+              return {
+                workspaceId: "w-tunnel",
+                userId: "u-bob",
+                deviceId: "d-cli-2",
+                accessToken: "acc-t1",
+                accessTokenExpiresAt: Date.now() + 300_000,
+                refreshToken: "ref-t1",
+                refreshTokenExpiresAt: Date.now() + 86_400_000,
+              };
+            },
+          },
+          auth: {
+            whoami: async () => ({
+              workspaceId: "w-tunnel",
+              userId: "u-bob",
+              deviceId: "d-cli-2",
+              displayName: "Bob",
+              workspaceName: "Home Lab",
+              isOwner: false,
+              permissions: "1",
+            }),
+          },
+        } as unknown as DaemonClient;
+      },
+    };
+
+    const manager = new CliSessionManager(vault, transport);
+    const webLink =
+      "https://join.shh.example.com/join?code=ABCD-EFGH-JKMN&address=api.shh.example.com";
+    const ws = await manager.joinRemote({ link: webLink, displayName: "Bob" });
+    expect(seenUrl).toBe("https://api.shh.example.com");
+    expect(seenFp).toBeUndefined();
+    expect(ws.fingerprint).toBeUndefined();
+    expect(ws.label).toBe("Home Lab");
   });
 });

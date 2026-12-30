@@ -348,6 +348,11 @@ function renderSystemTab(state: TuiState, style: Style): string[] {
     lines.push(
       `  ${style.dim("Remote:")}   ${r.enabled ? style.green(`on (${r.host}:${r.port})`) : style.dim("off")}  ${style.dim(r.fingerprint)}`,
     );
+    if (r.tunnel && r.tunnel.mode !== "off") {
+      lines.push(
+        `  ${style.dim("Tunnel:")}   ${colorStatus(r.tunnel.state, style)} (${r.tunnel.mode})${r.tunnel.apiUrl ? `  ${r.tunnel.apiUrl}` : ""}`,
+      );
+    }
   }
   if (state.domainSettings) {
     const ds = state.domainSettings;
