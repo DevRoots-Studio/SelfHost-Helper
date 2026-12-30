@@ -20,7 +20,7 @@ import {
 } from "@selfhost/db";
 import { DEFAULT_ROLES, basePermissions, defaultRolePermissions } from "@selfhost/domain";
 import type { EventBus } from "../../core/events/event-bus.js";
-import { AccessTokens, type Principal } from "./access-tokens.js";
+import { AccessTokens, type IssueOptions, type Principal } from "./access-tokens.js";
 import { generateShortCode, generateToken, hashSecret } from "./secrets.js";
 
 export const REFRESH_TOKEN_TTL_MS = 90 * 24 * 60 * 60 * 1000;
@@ -55,6 +55,8 @@ export class AuthService {
   /** Plain setup code while no owner exists; only ever shown locally. */
   #setupCode: string | null = null;
   #workspaceId: string | undefined;
+  /** Used-up refresh tokens still being marked as such; `refresh` waits for them. */
+  #marking: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly store: Store,
@@ -322,7 +324,14 @@ export class AuthService {
     return this.#session(result, refreshToken, now);
   }
 
+  /**
+   * Trade a refresh token for the next one (ADR-0008). The old token only counts as used once the
+   * client has shown it received the new pair, by using either half. Until then it may come again:
+   * on a phone or behind a tunnel the answer is easily lost, and that isn't theft. A copy used
+   * after that still revokes the device.
+   */
   async refresh(refreshToken: string): Promise<SessionOutput> {
+    await this.#marking;
     const now = this.#now();
     const token = await this.store.run((db) =>
       this.#q.findRefreshToken(db, hashSecret(refreshToken)),
@@ -339,10 +348,12 @@ export class AuthService {
     }
 
     const next = generateToken("refresh");
-    const rotated = await this.store.tx(async (db) => {
-      if (!(await this.#q.markRotated(db, token.id, now))) return false;
+    const nextId = uuidv7();
+    const undelivered = await this.store.tx(async (db) => {
+      await this.#q.markRotatedBefore(db, token, now);
+      const expired = await this.#q.expireRefreshTokensAfter(db, token, now);
       await this.#q.insertRefreshToken(db, {
-        id: uuidv7(),
+        id: nextId,
         workspaceId: token.workspaceId,
         deviceId: token.deviceId,
         tokenHash: hashSecret(next),
@@ -350,14 +361,26 @@ export class AuthService {
         expiresAt: now + REFRESH_TOKEN_TTL_MS,
       });
       await this.#q.touchDevice(db, token.workspaceId, token.deviceId, now);
-      return true;
+      return expired;
     });
-    if (!rotated) {
-      // Lost a race with another use of the same token: also a reuse.
-      await this.#revokeForReuse(token.workspaceId, token.userId, token.deviceId, now);
-      throw invalidSession();
-    }
-    return this.#session(token, next, now);
+    this.accessTokens.revokeIssuedWith(undelivered);
+    const { workspaceId, deviceId } = token;
+    return this.#session(token, next, now, {
+      refreshTokenId: nextId,
+      onFirstUse: () => this.#markRotatedBefore({ id: nextId, workspaceId, deviceId }),
+    });
+  }
+
+  /** The client uses the tokens it was given: the refresh tokens before them are used up. */
+  #markRotatedBefore(token: { id: string; workspaceId: string; deviceId: string }): void {
+    const mark = () =>
+      this.store
+        .run((db) => this.#q.markRotatedBefore(db, token, this.#now()))
+        .catch((error) => {
+          // Not fatal: the next refresh marks them too.
+          this.#log(`Couldn't mark used refresh tokens: ${String(error)}`);
+        });
+    this.#marking = this.#marking.then(mark);
   }
 
   /** Resolve a bearer access token. */
@@ -420,12 +443,20 @@ export class AuthService {
     this.#log(`Device ${deviceId} revoked: a refresh token was used twice`);
   }
 
-  #session(principal: Principal, refreshToken: string, now: number): SessionOutput {
-    const access = this.accessTokens.issue({
-      workspaceId: principal.workspaceId,
-      userId: principal.userId,
-      deviceId: principal.deviceId,
-    });
+  #session(
+    principal: Principal,
+    refreshToken: string,
+    now: number,
+    options?: IssueOptions,
+  ): SessionOutput {
+    const access = this.accessTokens.issue(
+      {
+        workspaceId: principal.workspaceId,
+        userId: principal.userId,
+        deviceId: principal.deviceId,
+      },
+      options,
+    );
     return {
       workspaceId: principal.workspaceId,
       userId: principal.userId,

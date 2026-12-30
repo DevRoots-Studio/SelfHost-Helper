@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, lt } from "drizzle-orm";
 import type { Db, Tables } from "../core/store.js";
 
 /**
@@ -109,14 +109,52 @@ export function identityQueries(t: Tables) {
       return row;
     },
 
-    /** Marks a token used. Returns false if it was already rotated (a reuse — ADR-0008). */
-    async markRotated(db: Db, tokenId: string, at: number) {
-      const rows = await db
+    /**
+     * Mark a device's refresh tokens from before `tokenId` as used: the client has shown it holds
+     * that one, so an older copy coming back is a reuse (ADR-0008). Tokens that already expired
+     * are left alone. Ids are UUIDv7, so they sort by when they were made.
+     */
+    async markRotatedBefore(
+      db: Db,
+      token: { id: string; workspaceId: string; deviceId: string },
+      at: number,
+    ) {
+      await db
         .update(t.refreshTokens)
         .set({ rotatedAt: at })
-        .where(and(eq(t.refreshTokens.id, tokenId), isNull(t.refreshTokens.rotatedAt)))
+        .where(
+          and(
+            eq(t.refreshTokens.workspaceId, token.workspaceId),
+            eq(t.refreshTokens.deviceId, token.deviceId),
+            lt(t.refreshTokens.id, token.id),
+            isNull(t.refreshTokens.rotatedAt),
+            gt(t.refreshTokens.expiresAt, at),
+          ),
+        );
+    },
+
+    /**
+     * Expire the unused refresh tokens issued after `tokenId`, returning their ids: that token
+     * came back, so the client never received its successors.
+     */
+    async expireRefreshTokensAfter(
+      db: Db,
+      token: { id: string; workspaceId: string; deviceId: string },
+      at: number,
+    ) {
+      const rows = await db
+        .update(t.refreshTokens)
+        .set({ expiresAt: at })
+        .where(
+          and(
+            eq(t.refreshTokens.workspaceId, token.workspaceId),
+            eq(t.refreshTokens.deviceId, token.deviceId),
+            gt(t.refreshTokens.id, token.id),
+            isNull(t.refreshTokens.rotatedAt),
+          ),
+        )
         .returning({ id: t.refreshTokens.id });
-      return rows.length === 1;
+      return rows.map((r) => r.id);
     },
 
     async touchDevice(db: Db, workspaceId: string, deviceId: string, at: number) {
