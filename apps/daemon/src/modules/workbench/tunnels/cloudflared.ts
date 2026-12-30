@@ -114,6 +114,32 @@ export class Cloudflared {
     return file;
   }
 
+  /**
+   * A managed config file for the engine's named tunnel. Without `--config`, cloudflared reads
+   * the user's `~/.cloudflared/config.yml` (whose ingress rules can hijack every subdomain with
+   * 404). Writing the four engine subdomains here also makes CLI-created tunnels work without
+   * manual dashboard ingress setup, while dashboard-managed tunnels still receive remote config.
+   */
+  engineConfig(originUrl: string, hostnames: readonly string[]): string {
+    const file = path.join(path.dirname(this.#managed), "engine-tunnel.yml");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const lines = ["no-autoupdate: true"];
+    if (hostnames.length > 0) {
+      lines.push("ingress:");
+      for (const hostname of hostnames) {
+        lines.push(
+          `  - hostname: ${hostname}`,
+          `    service: ${originUrl}`,
+          "    originRequest:",
+          "      noTLSVerify: true",
+        );
+      }
+      lines.push("  - service: http_status:404");
+    }
+    fs.writeFileSync(file, `${lines.join("\n")}\n`);
+    return file;
+  }
+
   async #locate(log: (line: string) => void): Promise<string> {
     const configured = process.env.SELFHOST_CLOUDFLARED;
     if (configured) {

@@ -113,6 +113,14 @@ export class EngineTunnel {
         if (this.#stopping || this.#generation !== generation) return;
         this.#setState("starting");
 
+        const tokenHostnames = input.subdomains
+          ? [
+              input.subdomains.api,
+              input.subdomains.join,
+              input.subdomains.hooks,
+              input.subdomains.status,
+            ]
+          : [];
         const args =
           input.mode === "quick"
             ? [
@@ -124,7 +132,13 @@ export class EngineTunnel {
                 input.originUrl,
                 "--no-tls-verify",
               ]
-            : ["tunnel", "--no-autoupdate", "run"];
+            : [
+                "tunnel",
+                "--no-autoupdate",
+                "--config",
+                this.opts.cloudflared.engineConfig(input.originUrl, tokenHostnames),
+                "run",
+              ];
 
         const env = { ...process.env };
         // Keep the tunnel token in the environment so other local users cannot read it from argv.

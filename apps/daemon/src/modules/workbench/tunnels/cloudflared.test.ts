@@ -39,3 +39,29 @@ describe("quickConfig", () => {
     }
   });
 });
+
+describe("engineConfig", () => {
+  it("writes managed ingress rules for the engine subdomains so ~/.cloudflared/config.yml cannot hijack the tunnel", () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "selfhost-cf-"));
+    try {
+      const file = new Cloudflared({ dataDir }).engineConfig("https://127.0.0.1:7443", [
+        "api.example.com",
+        "join.example.com",
+        "hooks.example.com",
+        "status.example.com",
+      ]);
+      expect(file.startsWith(dataDir)).toBe(true);
+      const body = fs.readFileSync(file, "utf8");
+      expect(body).toContain("no-autoupdate: true");
+      expect(body).toContain("hostname: api.example.com");
+      expect(body).toContain("hostname: join.example.com");
+      expect(body).toContain("hostname: hooks.example.com");
+      expect(body).toContain("hostname: status.example.com");
+      expect(body).toContain("service: https://127.0.0.1:7443");
+      expect(body).toContain("noTLSVerify: true");
+      expect(body).toContain("service: http_status:404");
+    } finally {
+      fs.rmSync(dataDir, { recursive: true, force: true });
+    }
+  });
+});
