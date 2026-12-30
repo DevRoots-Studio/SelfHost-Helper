@@ -3,9 +3,12 @@ import { ORPCError } from "@orpc/server";
 import {
   DEFAULT_DOMAIN_SETTINGS,
   DomainSettingsSchema,
+  activeAppHostPattern,
+  reservedEngineSubdomain,
   type Domain,
   type DomainSettings,
   type DomainsState,
+  type ResolvedSubdomains,
 } from "@selfhost/contracts";
 import {
   domainQueries,
@@ -30,6 +33,7 @@ export class DomainsService {
       caddy: CaddyProcess;
       dataDir: string;
       now?: () => number;
+      reservedSubdomains?: () => ResolvedSubdomains | null;
     },
   ) {
     this.#q = domainQueries(o.store.t);
@@ -69,6 +73,16 @@ export class DomainsService {
     if (service.port === null) {
       throw new ORPCError("PRECONDITION_FAILED", {
         message: "This app doesn't answer on a port, so there's nothing for a domain to show.",
+      });
+    }
+    const subdomains = this.o.reservedSubdomains?.();
+    const reserved = reservedEngineSubdomain(hostname, subdomains);
+    if (reserved) {
+      const suggestion = subdomains
+        ? ` Use a hostname matching ${activeAppHostPattern(subdomains)} instead.`
+        : " Use a hostname under your apps subdomain instead.";
+      throw new ORPCError("CONFLICT", {
+        message: `${hostname} is reserved by the engine (${reserved} subdomain).${suggestion}`,
       });
     }
     const taken = await this.o.store.run((db) => this.#q.byHostname(db, hostname));

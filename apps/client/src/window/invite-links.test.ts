@@ -23,6 +23,15 @@ describe("invite links that open the app", () => {
     expect(normalizeInviteLink(link.replace("join?", "join/?"))).toBe(link);
   });
 
+  it("accepts tunnel invite links without fingerprint and https join links", () => {
+    const tunnelProto = "selfhost://join?code=ABCD-EFGH&address=api.shh.example.com";
+    const tunnelWeb =
+      "https://join.shh.example.com/join?code=ABCD-EFGH&address=api.shh.example.com";
+    expect(normalizeInviteLink(tunnelProto)).toBe(tunnelProto);
+    expect(normalizeInviteLink(tunnelWeb)).toBe(tunnelWeb);
+    expect(inviteLinkFromArgs(["/opt/app/selfhost", tunnelProto])).toBe(tunnelProto);
+  });
+
   it("keeps the latest link until the page takes it, then forgets it", () => {
     const inbox = new InviteLinkInbox();
     const notify = vi.fn();

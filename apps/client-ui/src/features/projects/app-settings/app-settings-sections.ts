@@ -28,9 +28,10 @@ export const APP_SETTINGS_SECTIONS: readonly AppSettingsSectionMeta[] = [
   {
     id: "running",
     label: "Running",
-    description: "Restarts, starting with the computer, folder and port.",
+    description: "Restarts, starting with the computer, folder, port, and public access.",
     icon: PlayCircleIcon,
-    terms: "restart crash autostart start with computer boot folder path port",
+    terms:
+      "restart crash autostart start with computer boot folder path port tunnel domain subdomain public",
   },
   {
     id: "commands",

@@ -25,7 +25,7 @@ export class AuthError extends Error {
 
 export interface TransportFactory {
   createLocal(pipePath?: string, accessToken?: string): DaemonClient;
-  createRemote(url: string, fingerprint: string, accessToken?: string): DaemonClient;
+  createRemote(url: string, fingerprint?: string, accessToken?: string): DaemonClient;
   defaultPipePath(): string;
 }
 
@@ -325,7 +325,7 @@ export class CliSessionManager {
     return this.#saveRemoteSession(session, endpoint, opts.fingerprint, opts.address, opts.label);
   }
 
-  /** Join a remote workspace using a `selfhost://join?...` invite link or manual fields. */
+  /** Join a remote workspace using a `selfhost://join?…` or `https://…/join?…` link, or manual fields. */
   async joinRemote(opts: {
     link?: string;
     address?: string;
@@ -337,7 +337,7 @@ export class CliSessionManager {
   }): Promise<SavedWorkspace> {
     await this.init();
     let endpoint: string;
-    let fingerprint: string;
+    let fingerprint: string | undefined;
     let code: string;
     let fallbackLabel: string;
 
@@ -346,7 +346,7 @@ export class CliSessionManager {
       const invite = parseInviteLink(normalized);
       if (!invite) {
         throw new UsageError(
-          'Invalid invite link. Expected a link starting with "selfhost://join?".',
+          'Invalid invite link. Expected a "selfhost://join?…" or "https://…/join?…" invite link.',
         );
       }
       endpoint = inviteLinkUrl(invite);
@@ -354,13 +354,13 @@ export class CliSessionManager {
       code = invite.code;
       fallbackLabel = invite.address.replace(/:\d+$/, "");
     } else {
-      if (!opts.address || !opts.fingerprint || !opts.code) {
+      if (!opts.address || !opts.code) {
         throw new UsageError(
-          "Provide an invite link, or all three of --address, --fingerprint, and --code.",
+          "Provide an invite link, or --address and --code (plus --fingerprint for direct self-signed TLS).",
         );
       }
       endpoint = normalizeRemoteUrl(opts.address);
-      fingerprint = opts.fingerprint.trim();
+      fingerprint = opts.fingerprint?.trim() || undefined;
       code = opts.code.trim();
       fallbackLabel = opts.address.replace(/^https?:\/\//, "").replace(/:\d+$/, "");
     }
@@ -378,7 +378,7 @@ export class CliSessionManager {
   async #saveRemoteSession(
     session: SessionOutput,
     endpoint: string,
-    fingerprint: string,
+    fingerprint: string | undefined,
     fallbackLabel: string,
     customLabel?: string,
   ): Promise<SavedWorkspace> {
@@ -408,7 +408,7 @@ export class CliSessionManager {
       ...(customLabel?.trim() ? { customLabel: true } : {}),
       kind: "remote",
       endpoint,
-      fingerprint,
+      ...(fingerprint ? { fingerprint } : {}),
       workspaceId: session.workspaceId,
       userId: session.userId,
       deviceId: session.deviceId,
@@ -432,9 +432,7 @@ export class CliSessionManager {
 
   #createRawClient(ws: SavedWorkspace, accessToken?: string): DaemonClient {
     if (ws.kind === "local") return this.transport.createLocal(ws.endpoint, accessToken);
-    if (!ws.fingerprint) {
-      throw new AuthError(`Remote workspace "${ws.label}" is missing its pinned fingerprint.`);
-    }
+    // Remote workspaces either pin a self-signed key (`fingerprint`) or use CA-verified HTTPS (tunnels).
     return this.transport.createRemote(ws.endpoint, ws.fingerprint, accessToken);
   }
 

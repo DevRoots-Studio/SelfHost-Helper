@@ -287,19 +287,23 @@ not only through the API or CLI.
 - **CLI:** `selfhost tools`. **UI:** Settings → Engine → Tools, with fixes and "Check again". The
   app settings disable Docker when it's unavailable.
 
-### Remote access (ADR-0010, ADR-0020)
+### Remote access (ADR-0010, ADR-0020, ADR-0060)
 
-- Off by default, controlled by the owner. HTTPS with a self-signed identity that clients pin by
-  public key. No relay.
-- Invite links (`selfhost://join?code&address&fingerprint`) carry the address and the key to trust.
-- The desktop app joins a workspace on another computer with a pinned connection, and remembers
-  it across restarts.
-- **UI:**
-  - Settings → Engine → Remote access: on/off, address and port, status, fingerprint
-  - invites come as a link to copy, with an optional address override
-  - pending invites under Members: who made each one, its roles, when it expires, and Revoke
+- Off by default, controlled by the owner. Two modes:
+  - **Engine Cloudflare Tunnel (ADR-0060):** exposes the engine itself through `cloudflared` (quick `*.trycloudflare.com` tunnel for zero-config internet access, or a named tunnel with an encrypted `TUNNEL_TOKEN` and a base domain) over a loopback TLS listener so requests stay strictly on the `network` transport.
+  - **Purpose-built subdomains (ADR-0060):** a configured base domain or wildcard pattern (`*.workspace1.domain.com` or `workspace1.domain.com`) fans out into five isolated subdomains (`api.<domain>` for desktop/CLI API + SSE, `join.<domain>` for clickable HTTPS invite handoff pages, `hooks.<domain>` for CA-verified Git webhooks, `status.<domain>` for public uptime probes, and `*.apps.<domain>` or root `*.<domain>` as the hosted apps namespace). Owners can also configure exact per-role hostname overrides, an optional glob or `/regex/` allowed app hostname pattern, and edit domains live while the tunnel is running. The daemon enforces host-based route boundaries per subdomain and reserves engine subdomains against app domain conflicts.
+  - **Direct HTTPS (ADR-0010):** optional LAN/VPS/Tailscale listener with a self-signed identity that clients pin by SPKI public key.
+- Clients (`@selfhost/client-sdk/node`, desktop broker, and CLI) support both SPKI-pinned direct TLS and standard CA-verified HTTPS for tunneled daemons.
+- Invites prefer the online tunnel and return both a clickable HTTPS `webLink` (`https://join.<domain>/join?…`) and `selfhost://join?…` link, plus `transport` (`"tunnel"` or `"direct"`). Both formats are accepted by the desktop app and `selfhost join`.
+- **UI & CLI:**
+  - Settings → Engine → Remote access: Internet tunnel (quick or named + base/wildcard domain + live-editable subdomain prefixes, exact overrides, and glob/regex app hostname pattern + Cloudflare ingress snippet + logs) and Direct access (on/off, address/port, status, fingerprint)
+  - App Tunnel tab, Domains panel, and App Settings → Running surface the workspace's configured domain pattern, auto-suggest matching hostnames, warn on reserved engine subdomain collisions or pattern mismatches, and link directly to workspace domain settings
+  - CLI: `selfhost remote tunnel <status|start|stop|remove>` and `selfhost remote subdomains` (including `--domain *.workspace.example.com`, `--<role>-host`, and `--app-pattern`)
+  - Webhooks automatically populate `https://hooks.<domain>/hooks/<id>` with SSL verification kept on when a tunnel is configured
+  - Invites under Members show clickable internet invite links when a tunnel is online and warn when an invite is direct/LAN-only
+  - Pending invites under Members: who made each one, its roles, when it expires, and Revoke
   - a joined workspace is named after the engine's workspace (its computer's name), and can be renamed on this device from the workspace menu
-  - "Join a workspace" on the start screen
+  - "Join a workspace" on the start screen accepts both `https://…/join?…` and `selfhost://join?…`
   - clicking a `selfhost://join` link opens the app on the Join form, filled in (also when the app
     is already open). Packaged builds register the link type; in development set
     `SELFHOST_REGISTER_PROTOCOL=1`

@@ -30,6 +30,9 @@ describe("app settings search", () => {
     expect(found("delete")).toEqual(["remove"]);
     expect(found("postgres", { ...everything, canEditEnv: true })).toEqual(["connect-database"]);
     expect(found("postgres", { ...everything, canEditEnv: true, database: true })).toEqual([]);
+    expect(found("tunnel", { ...everything, canViewExposure: true })).toEqual(["public-access"]);
+    expect(found("subdomain", { ...everything, canViewExposure: true })).toEqual(["public-access"]);
+    expect(found("tunnel", { ...everything, canViewExposure: false })).toEqual([]);
     expect(found("uninstall")).toEqual(["remove"]);
     expect(found("memory")[0]).toBe("memory-limit");
     expect(found("docker")).toEqual(["runtime", "cpu-limit", "memory-limit"]);
@@ -63,6 +66,8 @@ describe("app settings search", () => {
     expect(found("port", { ...everything, hasPort: false })).toEqual([]);
     expect(ids({ hasService: false })).not.toContain("git-deploy");
     expect(ids({ hasService: false })).not.toContain("schedule");
+    expect(ids({ canViewExposure: true })).toContain("public-access");
+    expect(ids({ canViewExposure: true, hasPort: false })).not.toContain("public-access");
   });
 
   it("points every item at a real section, with unique ids", () => {

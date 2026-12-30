@@ -58,7 +58,7 @@ export const COMMAND_SUBCOMMANDS: Record<string, readonly string[]> = {
   domains: ["list", "add", "remove", "settings"],
   automation: ["status", "git", "schedule", "webhook", "check", "deploy-pending"],
   backups: ["list", "create", "download", "remove", "passphrase", "settings", "restore"],
-  remote: ["status", "enable", "disable"],
+  remote: ["status", "enable", "disable", "tunnel", "subdomains"],
   members: ["list", "set-roles", "remove"],
   roles: ["list", "create", "update", "delete", "permissions"],
   invites: ["list", "create", "revoke"],

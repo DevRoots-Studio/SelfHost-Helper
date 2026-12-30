@@ -115,8 +115,9 @@ export function WebhookRows({
         </div>
       )}
       <p className="text-xs text-muted-foreground">
-        The engine answers with its own certificate: in the webhook, turn off SSL verification. Each
-        call is still checked against the secret, and only makes the engine look for new commits.
+        Each call is checked against the secret and only makes the engine look for new commits. If
+        you use direct remote access without a tunnel, turn off SSL verification for the self-signed
+        certificate.
       </p>
       {set.error && <Alert tone="error">{set.error}</Alert>}
     </SettingsRow>
@@ -132,13 +133,40 @@ function AddressFromEngine({ connectionId, path }: { connectionId: string; path:
 
 function AddressWithRemote({ connectionId, path }: { connectionId: string; path: string }) {
   const access = useRemote(remoteAccessAtom(connectionId));
+  const tunnel = access.tunnel;
   const anyHost = ["0.0.0.0", "::", ""].includes(access.host);
+  if (tunnel?.hooksUrl) {
+    const url = `${tunnel.hooksUrl.replace(/\/+$/, "")}${path}`;
+    const tunnelOnline = tunnel.state === "online";
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1.5">
+          {!tunnelOnline && (
+            <Alert tone="warning">
+              Your engine tunnel isn&apos;t online yet ({tunnel.state}). Start it in Settings →
+              Engine → Remote access so Git webhooks can reach this computer.
+            </Alert>
+          )}
+          <span className="text-xs font-medium">
+            Payload URL{" "}
+            <span className="font-normal text-muted-foreground">
+              (Cloudflare tunnel · SSL verification stays on)
+            </span>
+          </span>
+          <CopyField value={url} label="Copy URL" />
+        </div>
+        {!tunnelOnline && access.enabled && (
+          <Address path={path} defaultHost={anyHost ? "" : access.host} defaultPort={access.port} />
+        )}
+      </div>
+    );
+  }
   return (
     <>
       {!access.enabled && (
         <Alert tone="warning">
-          Remote access is off, so your Git host can&apos;t reach the engine. Turn it on in Settings
-          → Engine → Remote access.
+          Remote access is off, so your Git host can&apos;t reach the engine. Turn on a Cloudflare
+          tunnel or remote access in Settings → Engine → Remote access.
         </Alert>
       )}
       <Address path={path} defaultHost={anyHost ? "" : access.host} defaultPort={access.port} />

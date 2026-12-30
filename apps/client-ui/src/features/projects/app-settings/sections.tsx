@@ -27,6 +27,7 @@ import { envAtom, projectsAtom } from "../atoms";
 import { closeAppSettings, holdUnsaved } from "./app-settings-state";
 import { Titled, useSavedNote } from "./saved-note";
 import { PortRow } from "./port-row";
+import { ExposureRow } from "./exposure-row";
 import { RuntimeRows } from "./runtime-rows";
 
 /** Name, color and icon: how the app shows in the sidebar and around the app. */
@@ -428,9 +429,13 @@ const RESTART_OPTIONS = [
 /** How the app runs: restarts, starting with the computer, and where it lives. */
 export function RunningSection({
   connectionId,
+  projectId,
+  projectSlug,
   service,
 }: {
   connectionId: string;
+  projectId: string;
+  projectSlug: string;
   service: Service;
 }) {
   const { can } = useMe(connectionId);
@@ -500,6 +505,14 @@ export function RunningSection({
         <Suspense fallback={null}>
           <PortRow connectionId={connectionId} service={service} editable={editable} />
         </Suspense>
+      )}
+      {service.port !== null && (
+        <ExposureRow
+          connectionId={connectionId}
+          projectId={projectId}
+          projectSlug={projectSlug}
+          service={service}
+        />
       )}
       {save.error && (
         <div className="py-3">

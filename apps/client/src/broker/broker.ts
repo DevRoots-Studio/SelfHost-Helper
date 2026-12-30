@@ -294,13 +294,13 @@ export class Broker {
     const invite = parseInviteLink(input.link);
     if (!invite) {
       throw new ORPCError("BAD_REQUEST", {
-        message: "That isn't an invite link. It starts with selfhost://join",
+        message: "That isn't an invite link. Paste the selfhost://join or https:// invite link.",
       });
     }
     const target = {
       kind: "remote" as const,
       endpoint: inviteLinkUrl(invite),
-      fingerprint: invite.fingerprint,
+      ...(invite.fingerprint ? { fingerprint: invite.fingerprint } : {}),
     };
     const client = this.deps.createClient(target);
     let session: Awaited<ReturnType<DaemonClient["invites"]["redeem"]>>;

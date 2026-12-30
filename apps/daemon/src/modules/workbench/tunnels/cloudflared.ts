@@ -32,8 +32,42 @@ export function cloudflaredAsset(
   return undefined;
 }
 
-const runs = (executable: string) =>
-  spawnSync(executable, ["--version"], { windowsHide: true, timeout: 10_000 }).status === 0;
+const CMD_UNSAFE = /["%!^&|<>\r\n]/;
+
+/** Resolve a Windows `.cmd`/`.bat` wrapper safely through `cmd.exe` without `shell: true`. */
+export function resolveSpawnCommand(
+  file: string,
+  args: readonly string[],
+): { command: string; args: string[]; verbatim: boolean } {
+  if (process.platform === "win32" && /\.(cmd|bat)$/i.test(file)) {
+    const unsafe = [file, ...args].find((a) => CMD_UNSAFE.test(a));
+    if (unsafe !== undefined) {
+      throw new Error(`Refusing to pass ${JSON.stringify(unsafe)} to ${path.basename(file)}`);
+    }
+    const quote = (a: string) => (/[\s]/.test(a) || a === "" ? `"${a}"` : a);
+    return {
+      command: process.env.ComSpec ?? "cmd.exe",
+      args: ["/d", "/s", "/c", `"${[file, ...args].map(quote).join(" ")}"`],
+      verbatim: true,
+    };
+  }
+  return { command: file, args: [...args], verbatim: false };
+}
+
+const runs = (executable: string) => {
+  try {
+    const spec = resolveSpawnCommand(executable, ["--version"]);
+    return (
+      spawnSync(spec.command, spec.args, {
+        windowsHide: true,
+        windowsVerbatimArguments: spec.verbatim,
+        timeout: 10_000,
+      }).status === 0
+    );
+  } catch {
+    return false;
+  }
+};
 
 export interface CloudflaredOptions {
   dataDir: string;
@@ -77,6 +111,32 @@ export class Cloudflared {
     const file = path.join(path.dirname(this.#managed), "quick-tunnel.yml");
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, "no-autoupdate: true\n");
+    return file;
+  }
+
+  /**
+   * A managed config file for the engine's named tunnel. Without `--config`, cloudflared reads
+   * the user's `~/.cloudflared/config.yml` (whose ingress rules can hijack every subdomain with
+   * 404). Writing the four engine subdomains here also makes CLI-created tunnels work without
+   * manual dashboard ingress setup, while dashboard-managed tunnels still receive remote config.
+   */
+  engineConfig(originUrl: string, hostnames: readonly string[]): string {
+    const file = path.join(path.dirname(this.#managed), "engine-tunnel.yml");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const lines = ["no-autoupdate: true"];
+    if (hostnames.length > 0) {
+      lines.push("ingress:");
+      for (const hostname of hostnames) {
+        lines.push(
+          `  - hostname: ${hostname}`,
+          `    service: ${originUrl}`,
+          "    originRequest:",
+          "      noTLSVerify: true",
+        );
+      }
+      lines.push("  - service: http_status:404");
+    }
+    fs.writeFileSync(file, `${lines.join("\n")}\n`);
     return file;
   }
 

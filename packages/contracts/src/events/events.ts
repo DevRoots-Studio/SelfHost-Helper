@@ -39,6 +39,8 @@ export interface DomainEvents {
   "automation.changed": { projectId: string; serviceId: string };
   /** An app's Cloudflare tunnel changed state (installing, online, failed, off…). */
   "tunnel.changed": { projectId: string; serviceId: string; state: TunnelStatus["state"] };
+  /** The engine's remote access or Cloudflare tunnel changed state. */
+  "remoteAccess.changed": { state: TunnelStatus["state"] };
 }
 
 export type DomainEventType = keyof DomainEvents;
@@ -61,5 +63,6 @@ export const EVENT_PERMISSIONS: Record<DomainEventType, PermissionName> = {
   "job.updated": "PROJECT_VIEW",
   "team.changed": "VIEW_WORKSPACE",
   "tunnel.changed": "PROJECT_VIEW",
+  "remoteAccess.changed": "MANAGE_WORKSPACE",
   "automation.changed": "PROJECT_VIEW",
 };

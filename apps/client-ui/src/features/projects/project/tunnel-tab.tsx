@@ -1,4 +1,11 @@
-import type { Service, TunnelStatus } from "@selfhost/contracts";
+import {
+  activeAppHostPattern,
+  checkAppHostname,
+  suggestedAppSubdomain,
+  type ResolvedSubdomains,
+  type Service,
+  type TunnelStatus,
+} from "@selfhost/contracts";
 import {
   CheckIcon,
   CopyIcon,
@@ -7,14 +14,17 @@ import {
   KeyRoundIcon,
   Loader2Icon,
   PowerIcon,
+  RotateCwIcon,
+  Settings2Icon,
   ShuffleIcon,
+  SparklesIcon,
   TerminalIcon,
   Trash2Icon,
-  RotateCwIcon,
 } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import {
   Alert,
+  Badge,
   Button,
   ConfirmDialog,
   Field,
@@ -29,6 +39,8 @@ import { cn } from "../../../lib/cn";
 import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
+import { openSettings } from "../../settings/settings-state";
+import { workspaceDomainsAtom } from "../../settings/sections/remote-access";
 import { useMe } from "../../workspace/use-me";
 import { projectAtom, projectsAtom, tunnelAtom } from "../atoms";
 import { TabPage } from "./project-layout";
@@ -46,27 +58,61 @@ export function TunnelTab({
 }) {
   const project = useRemote(projectAtom(`${connectionId}:${projectId}`));
   const service = project?.services[0];
-  if (!service) return null;
+  if (!project || !service) return null;
+  const appSlug = project.slug || project.name;
   return (
     <TabPage>
       <div className="flex flex-col gap-10">
-        <Tunnel connectionId={connectionId} service={service} />
-        <DomainsPanel connectionId={connectionId} service={service} />
+        <Tunnel connectionId={connectionId} service={service} appSlug={appSlug} />
+        <DomainsPanel connectionId={connectionId} service={service} appSlug={appSlug} />
       </div>
     </TabPage>
   );
 }
 
-function Tunnel({ connectionId, service }: { connectionId: string; service: Service }) {
+function Tunnel({
+  connectionId,
+  service,
+  appSlug,
+}: {
+  connectionId: string;
+  service: Service;
+  appSlug: string;
+}) {
   const tunnel = useRemote(tunnelAtom(`${connectionId}:${service.id}`));
+  const workspaceDomains = useRemote(workspaceDomainsAtom(connectionId));
   const { can } = useMe(connectionId);
   const manage = can("EXPOSURE_MANAGE");
+  const manageWorkspace = can("MANAGE_WORKSPACE");
   const on = tunnel.state !== "off";
+  const subdomains = workspaceDomains.subdomains;
+  const suggestedHost = suggestedAppSubdomain(subdomains, appSlug);
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
-      <StatusCard connectionId={connectionId} service={service} tunnel={tunnel} manage={manage} />
-      {!on && manage && <StartForm connectionId={connectionId} service={service} tunnel={tunnel} />}
+      <WorkspaceDomainsBanner
+        subdomains={subdomains}
+        tunnelState={workspaceDomains.tunnelState}
+        suggestedHost={suggestedHost}
+        canManageWorkspace={manageWorkspace}
+      />
+      <StatusCard
+        connectionId={connectionId}
+        service={service}
+        tunnel={tunnel}
+        subdomains={subdomains}
+        manage={manage}
+      />
+      {!on && manage && (
+        <StartForm
+          connectionId={connectionId}
+          service={service}
+          tunnel={tunnel}
+          subdomains={subdomains}
+          suggestedHost={suggestedHost}
+          canManageWorkspace={manageWorkspace}
+        />
+      )}
       {tunnel.configured && manage && (
         <TunnelSettings connectionId={connectionId} service={service} tunnel={tunnel} />
       )}
@@ -86,6 +132,72 @@ function Tunnel({ connectionId, service }: { connectionId: string; service: Serv
   );
 }
 
+function WorkspaceDomainsBanner({
+  subdomains,
+  tunnelState,
+  suggestedHost,
+  canManageWorkspace,
+}: {
+  subdomains: ResolvedSubdomains | null;
+  tunnelState: "off" | "installing" | "starting" | "online" | "failed";
+  suggestedHost: string | null;
+  canManageWorkspace: boolean;
+}) {
+  if (!subdomains) {
+    if (!canManageWorkspace) return null;
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/25 px-4 py-3 text-xs">
+        <span className="text-muted-foreground">
+          Set a workspace domain pattern (for example{" "}
+          <code className="font-mono text-foreground">*.workspace1.example.com</code>) to suggest
+          matching hostnames and guard reserved engine subdomains across apps.
+        </span>
+        <Button
+          variant="outline"
+          size="xs"
+          onClick={() => openSettings("remote-access", "remote-tunnel")}
+        >
+          <Settings2Icon />
+          Configure workspace domains
+        </Button>
+      </div>
+    );
+  }
+
+  const pattern = activeAppHostPattern(subdomains);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/25 px-4 py-3 text-xs">
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-foreground">Workspace app domain pattern</span>
+          <code className="rounded bg-background px-1.5 py-0.5 font-mono text-foreground">
+            {pattern}
+          </code>
+          <Badge variant={tunnelState === "online" ? "success" : "outline"}>
+            {tunnelState === "online" ? "Engine tunnel online" : "Engine tunnel offline"}
+          </Badge>
+        </div>
+        {suggestedHost && (
+          <span className="text-muted-foreground">
+            Suggested for this app:{" "}
+            <code className="font-mono text-foreground">{suggestedHost}</code>
+          </span>
+        )}
+      </div>
+      {canManageWorkspace && (
+        <Button
+          variant="outline"
+          size="xs"
+          onClick={() => openSettings("remote-access", "remote-subdomains")}
+        >
+          <Settings2Icon />
+          Workspace domains
+        </Button>
+      )}
+    </div>
+  );
+}
+
 const STATE: Record<TunnelStatus["state"], { label: string; tone: string }> = {
   off: { label: "Offline", tone: "bg-muted-foreground/40" },
   installing: { label: "Getting cloudflared", tone: "bg-primary animate-pulse" },
@@ -98,11 +210,13 @@ function StatusCard({
   connectionId,
   service,
   tunnel,
+  subdomains,
   manage,
 }: {
   connectionId: string;
   service: Service;
   tunnel: TunnelStatus;
+  subdomains: ResolvedSubdomains | null;
   manage: boolean;
 }) {
   const { can } = useMe(connectionId);
@@ -135,6 +249,10 @@ function StatusCard({
   });
   const state = STATE[tunnel.state];
   const busy = tunnel.state === "installing" || tunnel.state === "starting";
+  const hostCheck =
+    tunnel.kind === "token" && tunnel.hostname
+      ? checkAppHostname(tunnel.hostname, subdomains)
+      : null;
 
   return (
     <div className="relative border-b border-border pb-6">
@@ -238,6 +356,14 @@ function StatusCard({
           )}
         </div>
       </div>
+      {hostCheck && !hostCheck.ok && (
+        <Alert
+          tone={hostCheck.reason === "reserved" ? "error" : "warning"}
+          className="relative mt-4"
+        >
+          {hostCheck.message}
+        </Alert>
+      )}
       {(stop.error ?? retry.error ?? startApp.error) && (
         <Alert tone="error" className="relative mt-4">
           {stop.error ?? retry.error ?? startApp.error}
@@ -291,14 +417,20 @@ function StartForm({
   connectionId,
   service,
   tunnel,
+  subdomains,
+  suggestedHost,
+  canManageWorkspace,
 }: {
   connectionId: string;
   service: Service;
   tunnel: TunnelStatus;
+  subdomains: ResolvedSubdomains | null;
+  suggestedHost: string | null;
+  canManageWorkspace: boolean;
 }) {
-  const [mode, setMode] = useState<Mode>(tunnel.kind ?? "quick");
+  const [mode, setMode] = useState<Mode>(tunnel.kind ?? (subdomains ? "token" : "quick"));
   const [token, setToken] = useState("");
-  const [hostname, setHostname] = useState(tunnel.hostname ?? "");
+  const [hostname, setHostname] = useState(tunnel.hostname ?? suggestedHost ?? "");
   const [autoStart, setAutoStart] = useState(tunnel.autoStart);
   const start = useAction(async () => {
     await (
@@ -314,8 +446,13 @@ function StartForm({
     refresh(tunnelAtom(`${connectionId}:${service.id}`));
   });
   const reuseToken = tunnel.kind === "token" && tunnel.configured;
+  const hostCheck =
+    mode === "token" && hostname.trim() ? checkAppHostname(hostname, subdomains) : null;
+  const reservedCollision = Boolean(hostCheck && !hostCheck.ok && hostCheck.reason === "reserved");
   const canStart =
-    mode === "quick" ? service.port !== null : token.trim().length >= 20 || reuseToken;
+    mode === "quick"
+      ? service.port !== null
+      : (token.trim().length >= 20 || reuseToken) && !reservedCollision;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (canStart) void start.run();
@@ -343,7 +480,8 @@ function StartForm({
           icon={<GlobeIcon />}
           title="Your domain"
         >
-          Use a tunnel from your Cloudflare account for a stable address like app.example.com.
+          Use a tunnel from your Cloudflare account for a stable address like{" "}
+          <span className="font-mono">{suggestedHost ?? "app.example.com"}</span>.
         </ModeCard>
       </div>
 
@@ -354,7 +492,18 @@ function StartForm({
               In the Cloudflare dashboard, open Zero Trust → Networks → Tunnels and create a tunnel.
             </li>
             <li>
-              Add a public hostname that points to{" "}
+              Add a public hostname
+              {suggestedHost ? (
+                <>
+                  {" "}
+                  (for example{" "}
+                  <code className="rounded bg-muted px-1 font-mono text-foreground">
+                    {suggestedHost}
+                  </code>
+                  )
+                </>
+              ) : null}{" "}
+              that points to{" "}
               <code className="rounded bg-muted px-1 font-mono text-foreground">
                 http://localhost:{service.port ?? "PORT"}
               </code>
@@ -380,14 +529,67 @@ function StartForm({
               className="font-mono"
             />
           </Field>
-          <Field label="Public hostname" description="Shown here so you can open it. Optional.">
-            <Input
-              value={hostname}
-              onChange={(e) => setHostname(e.target.value)}
-              placeholder="app.example.com"
-              className="font-mono"
-            />
+          <Field
+            label="Public hostname"
+            description={
+              subdomains
+                ? `Workspace pattern: ${activeAppHostPattern(subdomains)}. Shown here so you can open it.`
+                : "Shown here so you can open it. Optional."
+            }
+          >
+            <div className="flex flex-col gap-2">
+              <Input
+                value={hostname}
+                onChange={(e) => setHostname(e.target.value)}
+                placeholder={suggestedHost ?? "app.example.com"}
+                className="font-mono"
+                spellCheck={false}
+              />
+              {suggestedHost && hostname.trim().toLowerCase() !== suggestedHost && (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <SparklesIcon className="size-3.5 shrink-0 text-primary" />
+                  <button
+                    type="button"
+                    className="font-mono underline underline-offset-2 hover:text-foreground"
+                    onClick={() => setHostname(suggestedHost)}
+                  >
+                    Use {suggestedHost}
+                  </button>
+                </div>
+              )}
+            </div>
           </Field>
+          {hostCheck && !hostCheck.ok && (
+            <Alert
+              tone={hostCheck.reason === "reserved" ? "error" : "warning"}
+              action={
+                <div className="flex items-center gap-1.5">
+                  {suggestedHost && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => setHostname(suggestedHost)}
+                    >
+                      Use suggested
+                    </Button>
+                  )}
+                  {canManageWorkspace && hostCheck.reason === "pattern-mismatch" && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => openSettings("remote-access", "remote-app-pattern")}
+                    >
+                      Edit pattern
+                    </Button>
+                  )}
+                </div>
+              }
+            >
+              {hostCheck.message}
+            </Alert>
+          )}
         </div>
       )}
 
