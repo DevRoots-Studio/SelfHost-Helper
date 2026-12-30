@@ -167,9 +167,15 @@ export class RemoteAccessService {
       ...(input.port !== undefined && { port: input.port }),
     };
     await this.#saveSettings(next);
+    const opGen = this.#tunnelOpGen;
     const tunnelLive = this.tunnel.status().state !== "off";
     const prevOrigin = this.#originUrl();
     await this.#applyListener(next, tunnelLive);
+    if (opGen !== this.#tunnelOpGen) {
+      const latest = await this.#settings();
+      await this.#applyListener(latest, this.tunnel.status().state !== "off");
+      return this.#view(latest);
+    }
     const nextOrigin = this.#originUrl();
     if (tunnelLive) {
       if (!nextOrigin) {
