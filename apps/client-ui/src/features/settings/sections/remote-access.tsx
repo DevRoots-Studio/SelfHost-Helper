@@ -86,9 +86,17 @@ export function RemoteAccessSettings({ connectionId }: { connectionId: string })
 
 function Body({ connectionId }: { connectionId: string }) {
   const access = useRemote(remoteAccessAtom(connectionId));
+  const hasTunnelSupport = access.tunnel !== undefined && access.tunnel !== null;
   return (
     <SettingsPage>
-      <EngineTunnelSection connectionId={connectionId} access={access} />
+      {hasTunnelSupport ? (
+        <EngineTunnelSection connectionId={connectionId} access={access} />
+      ) : (
+        <Alert>
+          Update the remote engine to manage Cloudflare Tunnels and workspace subdomains here.
+          Direct access settings below continue to work.
+        </Alert>
+      )}
       <DirectAccessSection connectionId={connectionId} access={access} />
     </SettingsPage>
   );
@@ -926,7 +934,7 @@ function DirectAccessSection({
       </SettingsSection>
 
       {save.error && <Alert tone="error">{save.error}</Alert>}
-      {access.enabled && access.listening && access.tunnel.state !== "online" && (
+      {access.enabled && access.listening && access.tunnel?.state !== "online" && (
         <Alert
           tone="success"
           action={

@@ -294,6 +294,19 @@ describe("remote access (end to end)", () => {
       `https://join.shh.example.com/join?code=${invite.code}&address=api.shh.example.com`,
     );
 
+    // Explicit `:443` matching the tunnel origin keeps CA-verified tunnel transport (no pin).
+    const explicitPortInvite = await local.invites.create({
+      roleIds: [],
+      address: "api.shh.example.com:443",
+    });
+    expect(explicitPortInvite.transport).toBe("tunnel");
+    expect(explicitPortInvite.link).toBe(
+      `selfhost://join?code=${explicitPortInvite.code}&address=api.shh.example.com`,
+    );
+    expect(explicitPortInvite.webLink).toBe(
+      `https://join.shh.example.com/join?code=${explicitPortInvite.code}&address=api.shh.example.com`,
+    );
+
     // join.<domain> serves the invite handoff HTML page and blocks API routes.
     const joinRes = await httpsRequest({
       port: originPort,

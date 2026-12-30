@@ -133,5 +133,36 @@ describe("subdomain route isolation", () => {
         subdomains,
       }),
     ).toMatchObject({ allow: false, status: 404 });
+
+    // Percent-encoded and malformed paths cannot bypass API subdomain exclusions.
+    expect(
+      checkSubdomainRoute({
+        transport: "network",
+        host: "api.shh.example.com",
+        method: "POST",
+        url: "/%68ooks/abc",
+        subdomains,
+      }),
+    ).toMatchObject({ allow: false, status: 404 });
+
+    expect(
+      checkSubdomainRoute({
+        transport: "network",
+        host: "api.shh.example.com",
+        method: "GET",
+        url: "/%6aoin",
+        subdomains,
+      }),
+    ).toMatchObject({ allow: false, status: 404 });
+
+    expect(
+      checkSubdomainRoute({
+        transport: "network",
+        host: "api.shh.example.com",
+        method: "GET",
+        url: "/%ZZbad",
+        subdomains,
+      }),
+    ).toMatchObject({ allow: false, status: 400 });
   });
 });

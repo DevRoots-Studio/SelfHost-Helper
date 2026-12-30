@@ -8,6 +8,14 @@ import { TeamService } from "../team.service.js";
 
 const HAS_EXPLICIT_PORT = /:\d{1,5}$/;
 
+function normalizedHttpsOrigin(address: string): string | undefined {
+  try {
+    return new URL(`https://${address.trim()}`).origin.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
 @Controller()
 export class InvitesController {
   constructor(
@@ -27,13 +35,17 @@ export class InvitesController {
       }
 
       if (target.transport === "tunnel") {
-        // Explicit `host:port` override targets a direct pinned endpoint; bare hostnames stay CA-verified.
-        if (address && HAS_EXPLICIT_PORT.test(address)) {
+        const matchesTunnelOrigin =
+          address !== undefined &&
+          normalizedHttpsOrigin(address) === normalizedHttpsOrigin(target.address);
+        // Explicit `host:port` override targeting a non-tunnel endpoint uses pinned direct TLS;
+        // bare hostnames or overrides matching the tunnel origin (e.g. `:443`) stay CA-verified.
+        if (address && HAS_EXPLICIT_PORT.test(address) && !matchesTunnelOrigin) {
           const fingerprint = await this.remote.directFingerprint();
           const link = formatInviteLink({ code: invite.code, address, fingerprint });
           return { ...invite, link, webLink: null, transport: "direct" as const };
         }
-        const effectiveAddress = address ?? target.address;
+        const effectiveAddress = matchesTunnelOrigin ? target.address : (address ?? target.address);
         const payload = { code: invite.code, address: effectiveAddress };
         const link = formatInviteLink(payload);
         const webLink = target.joinOrigin ? formatWebInviteLink(target.joinOrigin, payload) : null;

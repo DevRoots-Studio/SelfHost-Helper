@@ -133,27 +133,34 @@ function AddressFromEngine({ connectionId, path }: { connectionId: string; path:
 
 function AddressWithRemote({ connectionId, path }: { connectionId: string; path: string }) {
   const access = useRemote(remoteAccessAtom(connectionId));
-  if (access.tunnel.hooksUrl) {
-    const url = `${access.tunnel.hooksUrl.replace(/\/+$/, "")}${path}`;
+  const tunnel = access.tunnel;
+  const anyHost = ["0.0.0.0", "::", ""].includes(access.host);
+  if (tunnel?.hooksUrl) {
+    const url = `${tunnel.hooksUrl.replace(/\/+$/, "")}${path}`;
+    const tunnelOnline = tunnel.state === "online";
     return (
-      <div className="flex flex-col gap-1.5">
-        {access.tunnel.state !== "online" && (
-          <Alert tone="warning">
-            Your engine tunnel isn&apos;t online yet ({access.tunnel.state}). Start it in Settings →
-            Engine → Remote access so Git webhooks can reach this computer.
-          </Alert>
-        )}
-        <span className="text-xs font-medium">
-          Payload URL{" "}
-          <span className="font-normal text-muted-foreground">
-            (Cloudflare tunnel · SSL verification stays on)
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1.5">
+          {!tunnelOnline && (
+            <Alert tone="warning">
+              Your engine tunnel isn&apos;t online yet ({tunnel.state}). Start it in Settings →
+              Engine → Remote access so Git webhooks can reach this computer.
+            </Alert>
+          )}
+          <span className="text-xs font-medium">
+            Payload URL{" "}
+            <span className="font-normal text-muted-foreground">
+              (Cloudflare tunnel · SSL verification stays on)
+            </span>
           </span>
-        </span>
-        <CopyField value={url} label="Copy URL" />
+          <CopyField value={url} label="Copy URL" />
+        </div>
+        {!tunnelOnline && access.enabled && (
+          <Address path={path} defaultHost={anyHost ? "" : access.host} defaultPort={access.port} />
+        )}
       </div>
     );
   }
-  const anyHost = ["0.0.0.0", "::", ""].includes(access.host);
   return (
     <>
       {!access.enabled && (

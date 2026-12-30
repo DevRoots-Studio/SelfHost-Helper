@@ -65,6 +65,7 @@ export class RemoteAccessService {
   #boundHost: string | undefined;
   #subdomains: ResolvedSubdomains | null = null;
   #workspaceId: string | undefined;
+  #tunnelOpGen = 0;
 
   constructor(
     private readonly store: Store,
@@ -167,10 +168,17 @@ export class RemoteAccessService {
     };
     await this.#saveSettings(next);
     const tunnelLive = this.tunnel.status().state !== "off";
-    const portChanged = next.port !== current.port || next.host !== current.host;
+    const prevOrigin = this.#originUrl();
     await this.#applyListener(next, tunnelLive);
-    if (tunnelLive && portChanged && this.#boundPort !== undefined) {
-      this.#startTunnelProcess(next);
+    const nextOrigin = this.#originUrl();
+    if (tunnelLive) {
+      if (!nextOrigin) {
+        // Rebinding failed and left no listener: stop the tunnel instead of leaving it online
+        // forwarding to a dead port.
+        this.tunnel.stop();
+      } else if (nextOrigin !== prevOrigin) {
+        this.#startTunnelProcess(next);
+      }
     }
     await this.#audit(caller, "remote_access.updated", {
       enabled: next.enabled,
@@ -254,10 +262,19 @@ export class RemoteAccessService {
         autoStart: input.autoStart,
       },
     };
+    const opGen = ++this.#tunnelOpGen;
     await this.#saveSettings(next);
     this.#syncSubdomains(next);
 
     await this.#applyListener(next, true);
+    if (opGen !== this.#tunnelOpGen) {
+      // A later stopTunnel/removeTunnel/startTunnel superseded this start while awaiting bind.
+      const latest = await this.#settings();
+      if (this.tunnel.status().state === "off") {
+        await this.#applyListener(latest, false);
+      }
+      return this.#view(latest);
+    }
     if (this.#boundPort === undefined) {
       throw new ORPCError("INTERNAL_SERVER_ERROR", {
         message: this.#error ?? "Couldn't open the local TLS listener for the tunnel",
@@ -273,6 +290,7 @@ export class RemoteAccessService {
 
   async stopTunnel(caller: Caller): Promise<RemoteAccess> {
     this.#requireOwner(caller);
+    this.#tunnelOpGen++;
     const current = await this.#settings();
     const prevTunnel = current.tunnel ?? DEFAULT_TUNNEL;
     const next: Settings = {
@@ -288,6 +306,7 @@ export class RemoteAccessService {
 
   async removeTunnel(caller: Caller): Promise<RemoteAccess> {
     this.#requireOwner(caller);
+    this.#tunnelOpGen++;
     const current = await this.#settings();
     const next: Settings = {
       ...current,
@@ -398,10 +417,22 @@ export class RemoteAccessService {
     }
   }
 
+  #originUrl(): string | null {
+    if (this.#boundPort === undefined || !this.#boundHost) return null;
+    if (this.#boundHost === "0.0.0.0" || this.#boundHost === "127.0.0.1") {
+      return `https://127.0.0.1:${this.#boundPort}`;
+    }
+    if (this.#boundHost === "::" || this.#boundHost === "::1") {
+      return `https://[::1]:${this.#boundPort}`;
+    }
+    const host = this.#boundHost.includes(":") ? `[${this.#boundHost}]` : this.#boundHost;
+    return `https://${host}:${this.#boundPort}`;
+  }
+
   #startTunnelProcess(settings: Settings): void {
     const tunnel = settings.tunnel;
-    if (!tunnel || tunnel.mode === "off" || this.#boundPort === undefined) return;
-    const originUrl = `https://127.0.0.1:${this.#boundPort}`;
+    const originUrl = this.#originUrl();
+    if (!tunnel || tunnel.mode === "off" || !originUrl) return;
     this.tunnel.start({
       mode: tunnel.mode,
       originUrl,
@@ -580,7 +611,7 @@ export class RemoteAccessService {
       hooksUrl,
       statusUrl,
       subdomains,
-      originUrl: this.#boundPort !== undefined ? `https://127.0.0.1:${this.#boundPort}` : null,
+      originUrl: this.#originUrl(),
       error: live.error,
       logs: live.logs,
     };

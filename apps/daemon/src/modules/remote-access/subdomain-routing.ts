@@ -25,7 +25,14 @@ export function checkSubdomainRoute(input: {
   const role = classifySubdomainHost(input.host, input.subdomains);
   if (role === "unknown") return { allow: true };
 
-  const pathname = (input.url.split("?")[0] ?? "/").replace(/\/+$/, "") || "/";
+  const rawPathname = input.url.split("?")[0] ?? "/";
+  let decodedPathname: string;
+  try {
+    decodedPathname = decodeURIComponent(rawPathname);
+  } catch {
+    return { allow: false, status: 400, message: "Malformed request path." };
+  }
+  const pathname = decodedPathname.replace(/\/+/g, "/").replace(/\/+$/, "") || "/";
   const method = input.method.toUpperCase();
   const isRead = method === "GET" || method === "HEAD";
 
