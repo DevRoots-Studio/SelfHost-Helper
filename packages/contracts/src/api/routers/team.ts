@@ -135,8 +135,12 @@ export const invitesContract = {
     .output(
       InviteSchema.extend({
         code: z.string(),
-        /** A `selfhost://join` link carrying the address and pinned key; null without remote access. */
+        /** A `selfhost://join` link for the desktop app and CLI; null without remote access. */
         link: z.string().nullable(),
+        /** Clickable HTTPS invite link on the `join` subdomain (or quick tunnel); null without a tunnel. */
+        webLink: z.string().nullable(),
+        /** Whether this invite reaches the engine over the internet (`tunnel`) or direct LAN/TLS (`direct`). */
+        transport: z.enum(["tunnel", "direct"]).nullable(),
       }),
     ),
   list: base

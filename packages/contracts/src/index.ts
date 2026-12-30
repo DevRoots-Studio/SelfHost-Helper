@@ -32,4 +32,5 @@ export * from "./permissions/permissions.js";
 export * from "./platform/data-dir.js";
 export * from "./platform/local-endpoint.js";
 export * from "./platform/invite-link.js";
+export * from "./platform/subdomains.js";
 export * from "./databases/catalogue.js";
