@@ -50,14 +50,16 @@ export function JoinWorkspace({ initialLink }: { initialLink?: string } = {}) {
         label="Invite link"
         description={
           invite
-            ? `Connects to ${invite.address}, and only to the computer that made the link.`
-            : "It starts with selfhost://join"
+            ? invite.fingerprint
+              ? `Connects to ${invite.address}, and only to the computer that made the link.`
+              : `Connects to ${invite.address} over verified HTTPS.`
+            : "Paste the https:// or selfhost://join link you were sent."
         }
       >
         <Input
           value={link}
           onChange={(e) => setLink(e.target.value)}
-          placeholder="selfhost://join?code=…"
+          placeholder="https://join.example.com/join?code=… or selfhost://join?code=…"
           className="font-mono"
           spellCheck={false}
           required

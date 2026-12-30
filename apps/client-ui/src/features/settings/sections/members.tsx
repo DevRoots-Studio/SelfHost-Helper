@@ -176,6 +176,8 @@ interface ShownInvite {
   id: string;
   code: string;
   link: string | null;
+  webLink: string | null;
+  transport: "tunnel" | "direct" | null;
 }
 
 function InviteSection({
@@ -203,7 +205,13 @@ function InviteSection({
       expiresInHours: 72,
       ...(address.trim() && { address: address.trim() }),
     });
-    onCreated({ id: created.id, code: created.code, link: created.link });
+    onCreated({
+      id: created.id,
+      code: created.code,
+      link: created.link,
+      webLink: created.webLink,
+      transport: created.transport,
+    });
     refresh(auditAtom(connectionId), invitesAtom(connectionId));
   });
 
@@ -242,27 +250,57 @@ function InviteSection({
       </SettingsRow>
       <SettingsRow
         data-setting="invite-address"
-        title="Address they connect to"
-        description="Optional. Leave empty to use this computer's name and the remote access port. Use an IP or a name like a Tailscale address if they can't reach it by name."
+        title="Address override"
+        description="Optional. Leave empty to use your online Cloudflare tunnel (works from anywhere), or this computer's direct remote address when no tunnel is running."
         control={
           <Input
             aria-label="Address they connect to"
             value={address}
             onChange={(e) => setAddress(e.target.value)}
-            placeholder="e.g. 192.168.1.20:7443"
-            className="w-56 font-mono"
+            placeholder="e.g. api.example.com or 192.168.1.20:7443"
+            className="w-60 font-mono"
             spellCheck={false}
           />
         }
       />
       <div className="flex flex-col gap-3 px-4 py-3.5">
         {create.error && <Alert tone="error">{create.error}</Alert>}
+        {invite?.webLink && (
+          <Secret
+            label="Shareable invite link (works from any network)"
+            value={invite.webLink}
+            hint="Clickable in chat and email. Opens SelfHost Helper or shows CLI and download instructions. Won't be shown again."
+          />
+        )}
         {invite?.link && (
           <Secret
-            label="Invite link"
+            label={invite.webLink ? "Direct app link (selfhost://)" : "Invite link"}
             value={invite.link}
-            hint="Share it privately: anyone with the link can join. It won't be shown again."
+            hint={
+              invite.transport === "tunnel"
+                ? "Opens directly in SelfHost Helper or selfhost join, over your Cloudflare tunnel."
+                : "Share it privately: anyone on a network that can reach this computer can join. Won't be shown again."
+            }
           />
+        )}
+        {invite?.transport === "direct" && (
+          <Alert
+            tone="warning"
+            action={
+              can("MANAGE_WORKSPACE") ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => openSettings("remote-access", "remote-tunnel")}
+                >
+                  Set up tunnel
+                </Button>
+              ) : undefined
+            }
+          >
+            This link uses a direct address and won&apos;t work from another network behind NAT.
+            Turn on a Cloudflare tunnel in Remote access to invite people from anywhere.
+          </Alert>
         )}
         {invite && !invite.link && (
           <>
@@ -278,15 +316,15 @@ function InviteSection({
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => openSettings("remote-access", "remote-access")}
+                    onClick={() => openSettings("remote-access", "remote-tunnel")}
                   >
                     Remote access
                   </Button>
                 ) : undefined
               }
             >
-              To invite someone on another computer, turn on remote access first. Then their invite
-              comes as a link.
+              To invite someone on another computer or another network, turn on a Cloudflare tunnel
+              or direct remote access first.
             </Alert>
           </>
         )}

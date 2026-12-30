@@ -217,6 +217,18 @@ export const SETTINGS_SEARCH: readonly SearchEntry<SettingsSectionId>[] = [
     terms: ["toolchain", "node", "pnpm", "npm", "cloudflared", "ripgrep", "check again"],
   },
   {
+    id: "remote-tunnel",
+    title: "Internet tunnel (Cloudflare)",
+    section: "remote-access",
+    terms: ["cloudflare", "tunnel", "internet", "anywhere", "nat", "invite", "remote"],
+  },
+  {
+    id: "remote-subdomains",
+    title: "Purpose-built subdomains",
+    section: "remote-access",
+    terms: ["subdomains", "domain", "api", "join", "hooks", "webhooks", "status", "apps"],
+  },
+  {
     id: "remote-access",
     title: "Remote access",
     section: "remote-access",

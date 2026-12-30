@@ -127,8 +127,7 @@ export async function createAppBroker() {
         ? { headers: () => ({ authorization: `Bearer ${accessToken}` }) }
         : {};
       if (target.kind === "local") return createLocalDaemonClient(target.endpoint, auth);
-      // Remote daemons: HTTPS that only talks to the key pinned when joining (ADR-0010).
-      if (!target.fingerprint) throw new Error("This connection has no pinned key: join again");
+      // Remote daemons: SPKI key pinning for direct TLS (ADR-0010), or CA-verified HTTPS for tunnels (ADR-0060).
       return createRemoteDaemonClient(target.endpoint, target.fingerprint, auth);
     },
     deviceInfo: { name: os.hostname(), platform: process.platform },

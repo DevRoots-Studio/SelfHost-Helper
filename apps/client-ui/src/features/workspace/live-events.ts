@@ -9,6 +9,7 @@ import { setLive } from "../../lib/state/live";
 import { appRegistry, refresh } from "../../lib/state/registry";
 import { automationAtom, deploymentsAtom, projectsAtom, tunnelAtom } from "../projects/atoms";
 import { categoriesAtom } from "../shell/sidebar-state";
+import { remoteAccessAtom } from "../settings/sections/remote-access";
 import { auditAtom, devicesAtom, invitesAtom, meAtom, membersAtom, rolesAtom } from "./atoms";
 
 /**
@@ -38,6 +39,8 @@ export function atomsFor(connectionId: string, event: LiveEvent): Atom.Atom<unkn
       return [];
     case "tunnel.changed":
       return [tunnelAtom(`${connectionId}:${event.serviceId}`)];
+    case "remoteAccess.changed":
+      return [remoteAccessAtom(connectionId)];
     case "automation.changed":
       return [
         automationAtom(`${connectionId}:${event.serviceId}`),
