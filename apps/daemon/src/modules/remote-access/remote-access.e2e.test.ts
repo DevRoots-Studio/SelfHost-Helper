@@ -1,4 +1,8 @@
+import fs from "node:fs";
+import https from "node:https";
 import net from "node:net";
+import os from "node:os";
+import path from "node:path";
 import { ORPCError } from "@orpc/server";
 import { inviteLinkUrl, parseInviteLink, type SessionOutput } from "@selfhost/contracts";
 import { PinMismatchError, createRemoteDaemonClient } from "@selfhost/client-sdk/node";
@@ -28,11 +32,99 @@ async function codeOf(promise: Promise<unknown>): Promise<string> {
   }
 }
 
+/** Create a fake `cloudflared` script that reports a quick URL and registered connection. */
+function makeFakeCloudflared(dir: string): string {
+  if (process.platform === "win32") {
+    const file = path.join(dir, "fake-cloudflared.cmd");
+    fs.writeFileSync(
+      file,
+      [
+        "@echo off",
+        'if "%1"=="--version" (echo cloudflared version 2026.1.0 & exit /b 0)',
+        "echo https://fake-engine-test.trycloudflare.com",
+        "echo INF Registered tunnel connection connIndex=0",
+        "ping -n 30 127.0.0.1 >nul",
+      ].join("\r\n"),
+    );
+    return file;
+  }
+  const file = path.join(dir, "fake-cloudflared.sh");
+  fs.writeFileSync(
+    file,
+    [
+      "#!/bin/sh",
+      'if [ "$1" = "--version" ]; then echo "cloudflared version 2026.1.0"; exit 0; fi',
+      'echo "https://fake-engine-test.trycloudflare.com"',
+      'echo "INF Registered tunnel connection connIndex=0"',
+      "sleep 30",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  return file;
+}
+
+function httpsRequest(opts: {
+  port: number;
+  hostHeader: string;
+  method: string;
+  path: string;
+}): Promise<{
+  status: number;
+  headers: Record<string, string | string[] | undefined>;
+  body: string;
+}> {
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        host: "127.0.0.1",
+        port: opts.port,
+        method: opts.method,
+        path: opts.path,
+        rejectUnauthorized: false,
+        headers: { host: opts.hostHeader },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (c: Buffer) => chunks.push(c));
+        res.on("end", () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: res.headers,
+            body: Buffer.concat(chunks).toString("utf8"),
+          }),
+        );
+      },
+    );
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+async function waitFor<T>(
+  fn: () => Promise<T>,
+  predicate: (value: T) => boolean,
+  ms = 10_000,
+): Promise<T> {
+  const deadline = Date.now() + ms;
+  let last: T;
+  while (Date.now() < deadline) {
+    last = await fn();
+    if (predicate(last)) return last;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return last!;
+}
+
 describe("remote access (end to end)", () => {
   let daemon: TestDaemon;
   let owner: SessionOutput;
+  let fakeDir: string;
+  let prevCloudflared: string | undefined;
 
   beforeAll(async () => {
+    fakeDir = fs.mkdtempSync(path.join(os.tmpdir(), "shh-remote-test-"));
+    prevCloudflared = process.env.SELFHOST_CLOUDFLARED;
+    process.env.SELFHOST_CLOUDFLARED = makeFakeCloudflared(fakeDir);
     daemon = await startTestDaemon("pipe");
     const { setupCode } = await daemon.client().auth.setupStatus();
     owner = await daemon
@@ -42,11 +134,18 @@ describe("remote access (end to end)", () => {
 
   afterAll(async () => {
     await daemon.close();
+    if (prevCloudflared === undefined) delete process.env.SELFHOST_CLOUDFLARED;
+    else process.env.SELFHOST_CLOUDFLARED = prevCloudflared;
+    fs.rmSync(fakeDir, { recursive: true, force: true });
   });
 
   it("is off by default, and the owner turns it on", async () => {
     const local = daemon.client(owner.accessToken);
-    expect(await local.remoteAccess.get()).toMatchObject({ enabled: false, listening: false });
+    expect(await local.remoteAccess.get()).toMatchObject({
+      enabled: false,
+      listening: false,
+      tunnel: { mode: "off", state: "off" },
+    });
 
     const port = await freePort();
     const on = await local.remoteAccess.update({ enabled: true, host: "127.0.0.1", port });
@@ -79,6 +178,8 @@ describe("remote access (end to end)", () => {
       roleIds: [roles.find((r) => r.name === "Developer")!.id],
       address: `127.0.0.1:${port}`,
     });
+    expect(invite.transport).toBe("direct");
+    expect(invite.webLink).toBeNull();
     const link = parseInviteLink(invite.link!)!;
     expect(link).toEqual({
       code: invite.code,
@@ -100,7 +201,11 @@ describe("remote access (end to end)", () => {
     expect(off).toMatchObject({ enabled: false, listening: false });
     expect(off.fingerprint).toBe(on.fingerprint);
     // Without remote access there is nowhere to connect to: no link.
-    expect((await local.invites.create({ roleIds: [] })).link).toBeNull();
+    expect(await local.invites.create({ roleIds: [] })).toMatchObject({
+      link: null,
+      webLink: null,
+      transport: null,
+    });
   });
 
   it("explains a port that's taken", async () => {
@@ -116,4 +221,170 @@ describe("remote access (end to end)", () => {
     await local.remoteAccess.update({ enabled: false });
     await new Promise((r) => blocker.close(r));
   });
+
+  it("exposes the engine over a quick tunnel and generates clickable internet invites", async () => {
+    const local = daemon.client(owner.accessToken);
+    await local.remoteAccess.startTunnel({ mode: "quick", autoStart: false });
+
+    const ready = await waitFor(
+      () => local.remoteAccess.get(),
+      (r) => r.tunnel.state === "online" && r.tunnel.apiUrl !== null,
+    );
+    expect(ready.enabled).toBe(false);
+    expect(ready.tunnel).toMatchObject({
+      mode: "quick",
+      state: "online",
+      apiUrl: "https://fake-engine-test.trycloudflare.com",
+      joinUrl: "https://fake-engine-test.trycloudflare.com",
+      hooksUrl: "https://fake-engine-test.trycloudflare.com",
+      statusUrl: "https://fake-engine-test.trycloudflare.com",
+    });
+
+    const invite = await local.invites.create({ roleIds: [] });
+    expect(invite.transport).toBe("tunnel");
+    expect(invite.link).toBe(
+      `selfhost://join?code=${invite.code}&address=fake-engine-test.trycloudflare.com`,
+    );
+    expect(invite.webLink).toBe(
+      `https://fake-engine-test.trycloudflare.com/join?code=${invite.code}&address=fake-engine-test.trycloudflare.com`,
+    );
+    expect(parseInviteLink(invite.webLink!)).toEqual({
+      code: invite.code,
+      address: "fake-engine-test.trycloudflare.com",
+    });
+
+    const stopped = await local.remoteAccess.stopTunnel();
+    expect(stopped.tunnel.state).toBe("off");
+  }, 20_000);
+
+  it("isolates purpose-built subdomains and serves join and status pages", async () => {
+    const local = daemon.client(owner.accessToken);
+    await local.remoteAccess.startTunnel({
+      mode: "token",
+      token: "eyJhIjoiZmFrZS10b2tlbi1mb3ItdGVzdGluZy1vbmx5In0=",
+      baseDomain: "shh.example.com",
+      autoStart: false,
+    });
+
+    const ready = await waitFor(
+      () => local.remoteAccess.get(),
+      (r) => r.tunnel.state === "online",
+    );
+    expect(ready.tunnel.subdomains).toMatchObject({
+      baseDomain: "shh.example.com",
+      api: "api.shh.example.com",
+      join: "join.shh.example.com",
+      hooks: "hooks.shh.example.com",
+      status: "status.shh.example.com",
+      appsBase: "apps.shh.example.com",
+      appsPattern: "*.apps.shh.example.com",
+    });
+    expect(ready.tunnel.apiUrl).toBe("https://api.shh.example.com");
+    expect(ready.tunnel.joinUrl).toBe("https://join.shh.example.com");
+    expect(ready.tunnel.hooksUrl).toBe("https://hooks.shh.example.com");
+    expect(ready.tunnel.statusUrl).toBe("https://status.shh.example.com");
+
+    const originPort = Number(new URL(ready.tunnel.originUrl!).port);
+
+    // Invites target api.<domain> and hand out clickable https://join.<domain>/join?... URLs.
+    const invite = await local.invites.create({ roleIds: [] });
+    expect(invite.transport).toBe("tunnel");
+    expect(invite.link).toBe(`selfhost://join?code=${invite.code}&address=api.shh.example.com`);
+    expect(invite.webLink).toBe(
+      `https://join.shh.example.com/join?code=${invite.code}&address=api.shh.example.com`,
+    );
+
+    // join.<domain> serves the invite handoff HTML page and blocks API routes.
+    const joinRes = await httpsRequest({
+      port: originPort,
+      hostHeader: "join.shh.example.com",
+      method: "GET",
+      path: `/join?code=${invite.code}&address=api.shh.example.com`,
+    });
+    expect(joinRes.status).toBe(200);
+    expect(joinRes.headers["cache-control"]).toBe("no-store");
+    expect(joinRes.body).toContain("Open in SelfHost Helper");
+    expect(joinRes.body).toContain("api.shh.example.com");
+
+    const joinBlocked = await httpsRequest({
+      port: originPort,
+      hostHeader: "join.shh.example.com",
+      method: "GET",
+      path: "/system/hello",
+    });
+    expect(joinBlocked.status).toBe(404);
+
+    // status.<domain> serves public status JSON and blocks API routes.
+    const statusRes = await httpsRequest({
+      port: originPort,
+      hostHeader: "status.shh.example.com",
+      method: "GET",
+      path: "/",
+    });
+    expect(statusRes.status).toBe(200);
+    expect(JSON.parse(statusRes.body)).toMatchObject({
+      status: "ok",
+      product: "selfhost-helper",
+    });
+
+    const statusBlocked = await httpsRequest({
+      port: originPort,
+      hostHeader: "status.shh.example.com",
+      method: "GET",
+      path: "/system/hello",
+    });
+    expect(statusBlocked.status).toBe(404);
+
+    // hooks.<domain> reaches /hooks/* and blocks API routes.
+    const hooksAllowed = await httpsRequest({
+      port: originPort,
+      hostHeader: "hooks.shh.example.com",
+      method: "POST",
+      path: "/hooks/nonexistent",
+    });
+    expect(hooksAllowed.status).toBe(404);
+    expect(hooksAllowed.body).toContain("No webhook at this address");
+
+    const hooksBlocked = await httpsRequest({
+      port: originPort,
+      hostHeader: "hooks.shh.example.com",
+      method: "GET",
+      path: "/system/hello",
+    });
+    expect(hooksBlocked.status).toBe(404);
+    expect(hooksBlocked.body).toContain("only accepts Git webhooks");
+
+    // api.<domain> serves API calls and blocks /hooks/* and /join.
+    const apiRes = await httpsRequest({
+      port: originPort,
+      hostHeader: "api.shh.example.com",
+      method: "GET",
+      path: "/system/hello",
+    });
+    expect(apiRes.status).toBe(200);
+
+    const apiBlocksJoin = await httpsRequest({
+      port: originPort,
+      hostHeader: "api.shh.example.com",
+      method: "GET",
+      path: "/join",
+    });
+    expect(apiBlocksJoin.status).toBe(404);
+
+    // Updating subdomain prefixes works without re-entering the tunnel token.
+    const updated = await local.remoteAccess.updateSubdomains({
+      baseDomain: "shh.example.com",
+      prefixes: { api: "engine", join: "invite" },
+    });
+    expect(updated.tunnel.subdomains?.api).toBe("engine.shh.example.com");
+    expect(updated.tunnel.subdomains?.join).toBe("invite.shh.example.com");
+
+    const removed = await local.remoteAccess.removeTunnel();
+    expect(removed.tunnel).toMatchObject({
+      mode: "off",
+      configured: false,
+      state: "off",
+      subdomains: null,
+    });
+  }, 20_000);
 });

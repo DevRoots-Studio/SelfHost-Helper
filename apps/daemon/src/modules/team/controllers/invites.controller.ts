@@ -1,10 +1,12 @@
 import { Controller, Inject } from "@nestjs/common";
 import { Implement, implement } from "@orpc/nest";
-import { contract, formatInviteLink } from "@selfhost/contracts";
+import { contract, formatInviteLink, formatWebInviteLink } from "@selfhost/contracts";
 import { AuthService } from "../../auth/auth.service.js";
 import { requireCaller } from "../../../gateway/context.js";
 import { RemoteAccessService } from "../../remote-access/remote-access.service.js";
 import { TeamService } from "../team.service.js";
+
+const HAS_EXPLICIT_PORT = /:\d{1,5}$/;
 
 @Controller()
 export class InvitesController {
@@ -19,16 +21,31 @@ export class InvitesController {
     return implement(contract.invites.create).handler(async ({ context, input }) => {
       const { address, ...rest } = input;
       const invite = await this.team.createInvite(requireCaller(context), rest);
-      // With remote access on, the link carries where to connect and the key to pin (ADR-0010).
       const target = await this.remote.inviteTarget();
-      const link = target
-        ? formatInviteLink({
-            code: invite.code,
-            address: address ?? target.address,
-            fingerprint: target.fingerprint,
-          })
-        : null;
-      return { ...invite, link };
+      if (!target) {
+        return { ...invite, link: null, webLink: null, transport: null };
+      }
+
+      if (target.transport === "tunnel") {
+        // Explicit `host:port` override targets a direct pinned endpoint; bare hostnames stay CA-verified.
+        if (address && HAS_EXPLICIT_PORT.test(address)) {
+          const fingerprint = await this.remote.directFingerprint();
+          const link = formatInviteLink({ code: invite.code, address, fingerprint });
+          return { ...invite, link, webLink: null, transport: "direct" as const };
+        }
+        const effectiveAddress = address ?? target.address;
+        const payload = { code: invite.code, address: effectiveAddress };
+        const link = formatInviteLink(payload);
+        const webLink = target.joinOrigin ? formatWebInviteLink(target.joinOrigin, payload) : null;
+        return { ...invite, link, webLink, transport: "tunnel" as const };
+      }
+
+      const link = formatInviteLink({
+        code: invite.code,
+        address: address ?? target.address,
+        fingerprint: target.fingerprint,
+      });
+      return { ...invite, link, webLink: null, transport: "direct" as const };
     });
   }
 

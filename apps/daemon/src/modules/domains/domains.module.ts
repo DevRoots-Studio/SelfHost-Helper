@@ -11,6 +11,8 @@ import { DAEMON_CONFIG, type DaemonConfig } from "../../core/config.js";
 import { STORE } from "../../database/database.module.js";
 import { ProjectsModule } from "../projects/projects.module.js";
 import { ServiceRemovals } from "../projects/runtime/service-removals.js";
+import { RemoteAccessModule } from "../remote-access/remote-access.module.js";
+import { RemoteAccessService } from "../remote-access/remote-access.service.js";
 import { installCaddy } from "./caddy-install.js";
 import { CaddyProcess } from "./caddy-process.js";
 import { DomainsController } from "./domains.controller.js";
@@ -44,7 +46,7 @@ class DomainsLifecycle implements OnApplicationBootstrap, BeforeApplicationShutd
 
 /** Apps' domains with automatic HTTPS, through a managed Caddy (ADR-0025, ADR-0052). */
 @Module({
-  imports: [ProjectsModule],
+  imports: [ProjectsModule, RemoteAccessModule],
   providers: [
     {
       provide: CaddyProcess,
@@ -68,9 +70,19 @@ class DomainsLifecycle implements OnApplicationBootstrap, BeforeApplicationShutd
     },
     {
       provide: DomainsService,
-      inject: [STORE, CaddyProcess, DAEMON_CONFIG],
-      useFactory: (store: Store, caddy: CaddyProcess, config: DaemonConfig) =>
-        new DomainsService({ store, caddy, dataDir: config.dataDir }),
+      inject: [STORE, CaddyProcess, DAEMON_CONFIG, RemoteAccessService],
+      useFactory: (
+        store: Store,
+        caddy: CaddyProcess,
+        config: DaemonConfig,
+        remote: RemoteAccessService,
+      ) =>
+        new DomainsService({
+          store,
+          caddy,
+          dataDir: config.dataDir,
+          reservedSubdomains: () => remote.activeSubdomains(),
+        }),
     },
     DomainsLifecycle,
   ],

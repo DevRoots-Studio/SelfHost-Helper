@@ -32,8 +32,42 @@ export function cloudflaredAsset(
   return undefined;
 }
 
-const runs = (executable: string) =>
-  spawnSync(executable, ["--version"], { windowsHide: true, timeout: 10_000 }).status === 0;
+const CMD_UNSAFE = /["%!^&|<>\r\n]/;
+
+/** Resolve a Windows `.cmd`/`.bat` wrapper safely through `cmd.exe` without `shell: true`. */
+export function resolveSpawnCommand(
+  file: string,
+  args: readonly string[],
+): { command: string; args: string[]; verbatim: boolean } {
+  if (process.platform === "win32" && /\.(cmd|bat)$/i.test(file)) {
+    const unsafe = [file, ...args].find((a) => CMD_UNSAFE.test(a));
+    if (unsafe !== undefined) {
+      throw new Error(`Refusing to pass ${JSON.stringify(unsafe)} to ${path.basename(file)}`);
+    }
+    const quote = (a: string) => (/[\s]/.test(a) || a === "" ? `"${a}"` : a);
+    return {
+      command: process.env.ComSpec ?? "cmd.exe",
+      args: ["/d", "/s", "/c", `"${[file, ...args].map(quote).join(" ")}"`],
+      verbatim: true,
+    };
+  }
+  return { command: file, args: [...args], verbatim: false };
+}
+
+const runs = (executable: string) => {
+  try {
+    const spec = resolveSpawnCommand(executable, ["--version"]);
+    return (
+      spawnSync(spec.command, spec.args, {
+        windowsHide: true,
+        windowsVerbatimArguments: spec.verbatim,
+        timeout: 10_000,
+      }).status === 0
+    );
+  } catch {
+    return false;
+  }
+};
 
 export interface CloudflaredOptions {
   dataDir: string;

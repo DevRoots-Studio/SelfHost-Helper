@@ -6,6 +6,7 @@ import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { AppModule } from "../app.module.js";
 import { RemoteAccessService } from "../modules/remote-access/remote-access.service.js";
+import { checkSubdomainRoute } from "../modules/remote-access/subdomain-routing.js";
 import type { DaemonConfig } from "./config.js";
 import { EngineAlreadyRunningError, acquireDataDirLock, isListening } from "./instance-lock.js";
 import type { ListenAddress } from "./listen-address.js";
@@ -23,6 +24,27 @@ export async function createDaemonApp(config: DaemonConfig): Promise<NestFastify
       { logger: ["error", "warn", "log"], rawBody: true },
     );
     app.enableShutdownHooks();
+    // Enforce purpose-built subdomain boundaries on network requests (ADR-0060).
+    const defaultTransport = config.listen.kind === "pipe" ? "local" : "network";
+    const remoteAccess = app.get(RemoteAccessService);
+    app
+      .getHttpAdapter()
+      .getInstance()
+      .addHook("onRequest", async (request, reply) => {
+        const transport = (request.raw.socket as { encrypted?: boolean } | undefined)?.encrypted
+          ? "network"
+          : defaultTransport;
+        const decision = checkSubdomainRoute({
+          transport,
+          host: request.headers.host,
+          method: request.method,
+          url: request.url,
+          subdomains: remoteAccess.activeSubdomains(),
+        });
+        if (!decision.allow) {
+          return reply.status(decision.status).send({ message: decision.message });
+        }
+      });
     const close = app.close.bind(app);
     app.close = async () => {
       try {
