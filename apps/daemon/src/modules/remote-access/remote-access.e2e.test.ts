@@ -371,13 +371,57 @@ describe("remote access (end to end)", () => {
     });
     expect(apiBlocksJoin.status).toBe(404);
 
-    // Updating subdomain prefixes works without re-entering the tunnel token.
+    // Updating subdomain prefixes, exact overrides, wildcard apps, and regex pattern works live
+    // without stopping the tunnel or re-entering the tunnel token.
     const updated = await local.remoteAccess.updateSubdomains({
-      baseDomain: "shh.example.com",
+      baseDomain: "*.workspace1.example.com",
       prefixes: { api: "engine", join: "invite" },
+      overrides: { hooks: "wh.custom.io" },
+      appHostPattern: "/^[a-z0-9-]+\\.workspace1\\.example\\.com$/",
     });
-    expect(updated.tunnel.subdomains?.api).toBe("engine.shh.example.com");
-    expect(updated.tunnel.subdomains?.join).toBe("invite.shh.example.com");
+    expect(updated.tunnel.state).toBe("online");
+    expect(updated.tunnel.subdomains).toMatchObject({
+      baseDomain: "workspace1.example.com",
+      api: "engine.workspace1.example.com",
+      join: "invite.workspace1.example.com",
+      hooks: "wh.custom.io",
+      status: "status.workspace1.example.com",
+      appsBase: "workspace1.example.com",
+      appsPattern: "*.workspace1.example.com",
+      appHostPattern: "/^[a-z0-9-]+\\.workspace1\\.example\\.com$/",
+      overrides: { hooks: "wh.custom.io" },
+    });
+
+    // Host isolation immediately enforces the live-updated exact override without restarting cloudflared.
+    const overriddenHooksBlocked = await httpsRequest({
+      port: originPort,
+      hostHeader: "wh.custom.io",
+      method: "GET",
+      path: "/system/hello",
+    });
+    expect(overriddenHooksBlocked.status).toBe(404);
+    expect(overriddenHooksBlocked.body).toContain("only accepts Git webhooks");
+
+    // Read-only workspace domain summary is exposed via remoteAccess.subdomains.
+    const summary = await local.remoteAccess.subdomains();
+    expect(summary).toMatchObject({
+      tunnelMode: "token",
+      tunnelState: "online",
+      subdomains: {
+        baseDomain: "workspace1.example.com",
+        appsPattern: "*.workspace1.example.com",
+        appHostPattern: "/^[a-z0-9-]+\\.workspace1\\.example\\.com$/",
+      },
+    });
+
+    // Clearing an override restores the prefix-based subdomain.
+    const cleared = await local.remoteAccess.updateSubdomains({
+      baseDomain: "workspace1.example.com",
+      overrides: { hooks: null },
+      appHostPattern: null,
+    });
+    expect(cleared.tunnel.subdomains?.hooks).toBe("hooks.workspace1.example.com");
+    expect(cleared.tunnel.subdomains?.appHostPattern).toBeNull();
 
     const removed = await local.remoteAccess.removeTunnel();
     expect(removed.tunnel).toMatchObject({

@@ -42,6 +42,13 @@ export class RemoteAccessController {
     );
   }
 
+  @Implement(contract.remoteAccess.subdomains)
+  subdomains() {
+    return implement(contract.remoteAccess.subdomains).handler(({ context }) =>
+      this.remote.subdomainsSummary(requireCaller(context)),
+    );
+  }
+
   @Implement(contract.remoteAccess.update)
   update() {
     return implement(contract.remoteAccess.update).handler(({ context, input }) =>

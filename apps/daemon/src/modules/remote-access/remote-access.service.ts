@@ -2,12 +2,16 @@ import os from "node:os";
 import { Logger } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
 import {
+  SUBDOMAIN_ROLES,
+  parseWorkspaceDomain,
   resolveSubdomains,
   type RemoteAccess,
   type RemoteTunnelStatus,
   type ResolvedSubdomains,
+  type SubdomainOverrides,
   type SubdomainPrefixes,
   type SubdomainPrefixesPatch,
+  type WorkspaceDomainsSummary,
 } from "@selfhost/contracts";
 import { identityQueries, uuidv7, type Store } from "@selfhost/db";
 import type { DaemonConfig } from "../../core/config.js";
@@ -24,6 +28,8 @@ interface TunnelSettings {
   token?: string | null;
   baseDomain?: string | null;
   prefixes?: Partial<SubdomainPrefixes>;
+  overrides?: SubdomainOverrides;
+  appHostPattern?: string | null;
   autoStart: boolean;
 }
 
@@ -130,6 +136,18 @@ export class RemoteAccessService {
     return this.#view(settings);
   }
 
+  /** Non-sensitive workspace domain summary for any workspace member. */
+  async subdomainsSummary(_caller: Caller): Promise<WorkspaceDomainsSummary> {
+    const settings = await this.#settings();
+    this.#syncSubdomains(settings);
+    const t = settings.tunnel ?? DEFAULT_TUNNEL;
+    return {
+      tunnelMode: t.mode,
+      tunnelState: this.tunnel.status().state,
+      subdomains: this.#subdomains,
+    };
+  }
+
   async update(
     caller: Caller,
     input: { enabled: boolean; host?: string; port?: number },
@@ -172,6 +190,8 @@ export class RemoteAccessService {
       token?: string;
       baseDomain?: string;
       prefixes?: SubdomainPrefixesPatch;
+      overrides?: SubdomainOverrides;
+      appHostPattern?: string | null;
       autoStart: boolean;
     },
   ): Promise<RemoteAccess> {
@@ -189,18 +209,27 @@ export class RemoteAccessService {
       }
     }
 
+    const parsedDomain = input.baseDomain ? parseWorkspaceDomain(input.baseDomain) : undefined;
     const baseDomain =
       input.mode === "token"
-        ? (input.baseDomain ?? prevTunnel.baseDomain ?? null)
+        ? (parsedDomain?.baseDomain ?? prevTunnel.baseDomain ?? null)
         : (prevTunnel.baseDomain ?? null);
-    const prefixes = input.prefixes
+    let prefixes = input.prefixes
       ? { ...prevTunnel.prefixes, ...input.prefixes }
       : prevTunnel.prefixes;
+    if (parsedDomain?.wildcardApps && input.prefixes?.apps === undefined) {
+      prefixes = { ...prefixes, apps: "" };
+    }
+    const overrides = this.#mergeOverrides(prevTunnel.overrides, input.overrides);
+    const appHostPattern =
+      input.appHostPattern !== undefined
+        ? input.appHostPattern
+        : (prevTunnel.appHostPattern ?? null);
 
-    // Validate baseDomain + prefixes combination before persisting.
+    // Validate baseDomain + prefixes + overrides + appHostPattern before persisting.
     if (baseDomain) {
       try {
-        resolveSubdomains(baseDomain, prefixes);
+        resolveSubdomains(baseDomain, prefixes, { overrides, appHostPattern });
       } catch (error) {
         throw new ORPCError("BAD_REQUEST", {
           message: error instanceof Error ? error.message : "Invalid subdomain configuration",
@@ -209,7 +238,7 @@ export class RemoteAccessService {
     } else if (input.mode === "token") {
       throw new ORPCError("BAD_REQUEST", {
         message:
-          "Enter a base domain (e.g. shh.example.com) so SelfHost Helper can set up your subdomains",
+          "Enter a base domain (e.g. shh.example.com or *.workspace1.example.com) so SelfHost Helper can set up your subdomains",
       });
     }
 
@@ -220,6 +249,8 @@ export class RemoteAccessService {
         token: encryptedToken,
         baseDomain,
         prefixes,
+        ...(overrides ? { overrides } : {}),
+        appHostPattern,
         autoStart: input.autoStart,
       },
     };
@@ -260,50 +291,97 @@ export class RemoteAccessService {
     const current = await this.#settings();
     const next: Settings = {
       ...current,
-      tunnel: { mode: "off", token: null, baseDomain: null, autoStart: false },
+      tunnel: {
+        mode: "off",
+        token: null,
+        baseDomain: null,
+        appHostPattern: null,
+        autoStart: false,
+      },
     };
     await this.#saveSettings(next);
     this.#syncSubdomains(next);
     this.tunnel.stop();
     await this.#applyListener(next, false);
     await this.#audit(caller, "remote_tunnel.removed", {});
+    this.notifyTunnelState("off");
     return this.#view(next);
   }
 
   async updateSubdomains(
     caller: Caller,
-    input: { baseDomain: string | null; prefixes?: SubdomainPrefixesPatch },
+    input: {
+      baseDomain: string | null;
+      prefixes?: SubdomainPrefixesPatch;
+      overrides?: SubdomainOverrides;
+      appHostPattern?: string | null;
+    },
   ): Promise<RemoteAccess> {
     this.#requireOwner(caller);
     const current = await this.#settings();
     const prevTunnel = current.tunnel ?? DEFAULT_TUNNEL;
-    const prefixes = input.prefixes
+
+    if (input.baseDomain === null) {
+      const next: Settings = {
+        ...current,
+        tunnel: {
+          ...prevTunnel,
+          baseDomain: null,
+          overrides: undefined,
+          appHostPattern: null,
+        },
+      };
+      await this.#saveSettings(next);
+      this.#syncSubdomains(next);
+      await this.#audit(caller, "remote_subdomains.updated", { baseDomain: null });
+      this.notifyTunnelState(this.tunnel.status().state);
+      return this.#view(next);
+    }
+
+    const parsedDomain = parseWorkspaceDomain(input.baseDomain);
+    if (!parsedDomain) {
+      throw new ORPCError("BAD_REQUEST", {
+        message:
+          "Enter a domain or wildcard like workspace1.example.com or *.workspace1.example.com",
+      });
+    }
+    let prefixes = input.prefixes
       ? { ...prevTunnel.prefixes, ...input.prefixes }
       : prevTunnel.prefixes;
+    if (parsedDomain.wildcardApps && input.prefixes?.apps === undefined) {
+      prefixes = { ...prefixes, apps: "" };
+    }
+    const overrides = this.#mergeOverrides(prevTunnel.overrides, input.overrides);
+    const appHostPattern =
+      input.appHostPattern !== undefined
+        ? input.appHostPattern
+        : (prevTunnel.appHostPattern ?? null);
 
-    if (input.baseDomain) {
-      try {
-        resolveSubdomains(input.baseDomain, prefixes);
-      } catch (error) {
-        throw new ORPCError("BAD_REQUEST", {
-          message: error instanceof Error ? error.message : "Invalid subdomain configuration",
-        });
-      }
+    try {
+      resolveSubdomains(parsedDomain.baseDomain, prefixes, { overrides, appHostPattern });
+    } catch (error) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: error instanceof Error ? error.message : "Invalid subdomain configuration",
+      });
     }
 
     const next: Settings = {
       ...current,
       tunnel: {
         ...prevTunnel,
-        baseDomain: input.baseDomain,
+        baseDomain: parsedDomain.baseDomain,
         prefixes,
+        ...(overrides ? { overrides } : { overrides: undefined }),
+        appHostPattern,
       },
     };
     await this.#saveSettings(next);
     this.#syncSubdomains(next);
     await this.#audit(caller, "remote_subdomains.updated", {
-      baseDomain: input.baseDomain,
+      baseDomain: parsedDomain.baseDomain,
+      appHostPattern,
     });
+    this.notifyTunnelState(this.tunnel.status().state);
     return this.#view(next);
   }
 
@@ -332,6 +410,21 @@ export class RemoteAccessService {
     });
   }
 
+  #mergeOverrides(
+    prev?: SubdomainOverrides,
+    patch?: SubdomainOverrides,
+  ): SubdomainOverrides | undefined {
+    if (!patch) return prev;
+    const merged: SubdomainOverrides = { ...prev };
+    for (const role of SUBDOMAIN_ROLES) {
+      if (!(role in patch)) continue;
+      const val = patch[role];
+      if (val === null || val === "") delete merged[role];
+      else if (val !== undefined) merged[role] = val;
+    }
+    return Object.keys(merged).length > 0 ? merged : undefined;
+  }
+
   #syncSubdomains(settings: Settings): void {
     const t = settings.tunnel;
     if (!t?.baseDomain) {
@@ -339,7 +432,10 @@ export class RemoteAccessService {
       return;
     }
     try {
-      this.#subdomains = resolveSubdomains(t.baseDomain, t.prefixes);
+      this.#subdomains = resolveSubdomains(t.baseDomain, t.prefixes, {
+        overrides: t.overrides,
+        appHostPattern: t.appHostPattern,
+      });
     } catch {
       this.#subdomains = null;
     }

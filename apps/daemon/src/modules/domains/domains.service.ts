@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/server";
 import {
   DEFAULT_DOMAIN_SETTINGS,
   DomainSettingsSchema,
+  activeAppHostPattern,
   reservedEngineSubdomain,
   type Domain,
   type DomainSettings,
@@ -74,10 +75,14 @@ export class DomainsService {
         message: "This app doesn't answer on a port, so there's nothing for a domain to show.",
       });
     }
-    const reserved = reservedEngineSubdomain(hostname, this.o.reservedSubdomains?.());
+    const subdomains = this.o.reservedSubdomains?.();
+    const reserved = reservedEngineSubdomain(hostname, subdomains);
     if (reserved) {
+      const suggestion = subdomains
+        ? ` Use a hostname matching ${activeAppHostPattern(subdomains)} instead.`
+        : " Use a hostname under your apps subdomain instead.";
       throw new ORPCError("CONFLICT", {
-        message: `${hostname} is reserved by the engine (${reserved} subdomain). Use a hostname under your apps subdomain instead.`,
+        message: `${hostname} is reserved by the engine (${reserved} subdomain).${suggestion}`,
       });
     }
     const taken = await this.o.store.run((db) => this.#q.byHostname(db, hostname));
