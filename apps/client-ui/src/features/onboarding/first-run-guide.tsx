@@ -30,15 +30,21 @@ export const onboardingAtom = Atom.family((connectionId: string) =>
 
 type Step = "welcome" | "pick" | "launching" | "live" | "tour";
 
+/** Whether this person still has the guide to do here. */
+export function useNeedsGuide(connectionId: string): boolean {
+  const { can } = useMe(connectionId);
+  const state = useRemote(onboardingAtom(connectionId));
+  return !state.done && can("PROJECT_CREATE");
+}
+
 /**
  * The first-run guide (15-onboarding-ux): before using the workspace on their own, each person who
  * can add apps hosts one of the examples, sees it live, and learns the app's tabs. It can't be
  * closed until it's done, and picks up where it was left.
  */
 export function FirstRunGuide({ connectionId }: { connectionId: string }) {
-  const { can } = useMe(connectionId);
   const state = useRemote(onboardingAtom(connectionId));
-  if (state.done || !can("PROJECT_CREATE")) return null;
+  if (!useNeedsGuide(connectionId)) return null;
   return <Guide connectionId={connectionId} startedProject={state.projectId} />;
 }
 

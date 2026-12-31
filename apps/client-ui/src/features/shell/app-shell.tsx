@@ -18,7 +18,8 @@ import { PhoneShell } from "./phone/phone-shell";
 import { SidebarApps } from "./sidebar-apps";
 import { sidebarOpenAtom, toggleSidebar } from "./sidebar-state";
 import { WorkspaceSwitcher } from "./workspace-switcher";
-import { FirstRunGuide } from "../onboarding/first-run-guide";
+import { FirstRunGuide, useNeedsGuide } from "../onboarding/first-run-guide";
+import { PhoneAppNotice } from "../phone-app/phone-app-notice";
 import { useV0Offer, V0ImportDialog } from "../v0-import/v0-import-dialog";
 
 /** Space the OS window controls take on the right (Windows/Linux overlay). */
@@ -199,16 +200,17 @@ function DesktopShell({ connectionId, children }: { connectionId: string; childr
   );
 }
 
-/** People coming from v0 bring their apps over first; everyone else gets the first-run guide. */
+/**
+ * People coming from v0 bring their apps over first; everyone else gets the first-run guide. Who
+ * has that behind them hears about the phone app, once.
+ */
 function Welcome({ connectionId }: { connectionId: string }) {
   const v0 = useV0Offer(connectionId);
+  const guide = useNeedsGuide(connectionId);
   // The mobile app joins a workspace that's already set up, away from its computer.
   if (isMobileApp()) return null;
-  return v0 ? (
-    <V0ImportDialog connectionId={connectionId} />
-  ) : (
-    <FirstRunGuide connectionId={connectionId} />
-  );
+  if (v0) return <V0ImportDialog connectionId={connectionId} />;
+  return guide ? <FirstRunGuide connectionId={connectionId} /> : <PhoneAppNotice />;
 }
 
 function NewAppLink({ connectionId }: { connectionId: string }) {

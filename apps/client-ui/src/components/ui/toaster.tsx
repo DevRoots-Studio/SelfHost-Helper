@@ -44,8 +44,9 @@ export function Toaster() {
     <Sonner
       theme={theme}
       position="bottom-right"
-      // Above the Code tab's status bar and the Console's prompt line.
-      offset={{ bottom: 44, right: 16 }}
+      // Above the Code tab's status bar and the Console's prompt line, and above the card that
+      // says there's a phone app while it's there (features/phone-app/phone-app-notice.tsx).
+      offset={{ bottom: "max(44px, calc(var(--notice-height, 0px) + 28px))", right: 16 }}
       // On phones, over the bar at the bottom and clear of the gesture area.
       mobileOffset={{ bottom: "calc(5.25rem + var(--safe-bottom))", left: 12, right: 12 }}
       gap={10}
