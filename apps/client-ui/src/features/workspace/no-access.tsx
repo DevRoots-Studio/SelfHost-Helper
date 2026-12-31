@@ -1,11 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { LockIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Button, buttonVariants } from "../../components/ui";
 import { useConnection } from "../../lib/broker/atoms";
 import { refresh } from "../../lib/state/registry";
 import { meAtom } from "./atoms";
 import { useMe } from "./use-me";
+
+/** Live events only flow once the workspace is open, so a new role has to be asked for. */
+const LOOK_AGAIN_MS = 4000;
 
 /**
  * A member who can't see any apps yet (joined without a role, or their roles were taken away)
@@ -20,7 +23,13 @@ export function RequireAppAccess({
 }) {
   const { me, can } = useMe(connectionId);
   const connection = useConnection(connectionId);
-  if (can("PROJECT_VIEW")) return children;
+  const waiting = !can("PROJECT_VIEW");
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => refresh(meAtom(connectionId)), LOOK_AGAIN_MS);
+    return () => clearInterval(timer);
+  }, [waiting, connectionId]);
+  if (!waiting) return children;
   return (
     <div className="flex h-screen flex-col bg-background">
       <div className="app-drag h-(--titlebar-height) shrink-0" />
