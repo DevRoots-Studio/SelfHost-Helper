@@ -1,6 +1,6 @@
 import { useRouterState } from "@tanstack/react-router";
 import { CloudOffIcon, KeyRoundIcon } from "lucide-react";
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Skeleton } from "../../../components/ui";
 import { useConnection } from "../../../lib/broker/atoms";
 
@@ -34,11 +34,23 @@ export function PhoneShell({
   );
 }
 
+/** Coming back to the app reconnects within a moment: not worth moving the page for. */
+const AWAY_FOR_MS = 1500;
+
 /** Says why what's on screen may be old. */
 function ConnectionLine({ connectionId }: { connectionId: string }) {
   const connection = useConnection(connectionId);
-  if (!connection || connection.state === "connected") return null;
-  const away = connection.state === "unreachable";
+  const away = connection?.state === "unreachable";
+  const [lasting, setLasting] = useState(false);
+  useEffect(() => {
+    if (!away) return;
+    const timer = setTimeout(() => setLasting(true), AWAY_FOR_MS);
+    return () => {
+      clearTimeout(timer);
+      setLasting(false);
+    };
+  }, [away]);
+  if (!connection || connection.state === "connected" || (away && !lasting)) return null;
   const Icon = away ? CloudOffIcon : KeyRoundIcon;
   return (
     <p
