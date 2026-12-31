@@ -90,6 +90,7 @@ export class RemoteAccessService {
   /** Changes run one at a time: each reads the saved settings, then writes them back whole. */
   #changes: Promise<unknown> = Promise.resolve();
   #restartTimer: NodeJS.Timeout | undefined;
+  #closing = false;
 
   constructor(
     private readonly store: Store,
@@ -115,11 +116,16 @@ export class RemoteAccessService {
 
   async shutdown(): Promise<void> {
     clearTimeout(this.#restartTimer);
+    // A change under way may still start something; stop after it.
+    this.#closing = true;
+    await this.#changes;
+    clearTimeout(this.#restartTimer);
     this.tunnel.stop();
     await this.listener.stop();
   }
 
   #exclusive<T>(change: () => Promise<T>): Promise<T> {
+    if (this.#closing) return Promise.reject(new Error("The engine is stopping"));
     const result = this.#changes.then(change);
     this.#changes = result.catch(() => {});
     return result;
@@ -156,11 +162,11 @@ export class RemoteAccessService {
   }
 
   /**
-   * Whether an invite leads to this engine. The join page only vouches for those: its address is
-   * in the link, so anyone could make one that shows this workspace's name but joins theirs.
+   * Whether an invite leads to this engine's own tunnel, the only kind that gets a join page. The
+   * page only vouches for those: its address is in the link, so anyone could make one that shows
+   * this workspace's name but leads elsewhere. Direct invites are `selfhost://` links.
    */
-  async isOwnInvite(invite: InviteLink): Promise<boolean> {
-    if (invite.fingerprint) return invite.fingerprint === (await this.#tls()).fingerprint;
+  isOwnInvite(invite: InviteLink): boolean {
     const { quickUrl } = this.tunnel.status();
     const host = invite.address.toLowerCase().replace(/:443$/, "");
     return host === this.#subdomains?.api || (!!quickUrl && host === new URL(quickUrl).host);

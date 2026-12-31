@@ -329,6 +329,10 @@ describe("remote access (end to end)", () => {
       `code=${invite.code}&address=evil.example.net:7443&fingerprint=${encodeURIComponent(
         "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
       )}`,
+      // This engine's key is public, so it proves nothing about the address next to it.
+      `code=${invite.code}&address=evil.example.net:7443&fingerprint=${encodeURIComponent(
+        (await local.remoteAccess.get()).fingerprint!,
+      )}`,
     ]) {
       const elsewhere = await httpsRequest({
         port: originPort,

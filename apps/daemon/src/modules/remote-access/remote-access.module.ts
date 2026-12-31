@@ -143,7 +143,7 @@ export class SubdomainSurfaceController {
     if (!invite) {
       return reply.status(400).send(renderInvalidJoinPage());
     }
-    if (!(await this.remote.isOwnInvite(invite))) {
+    if (!this.remote.isOwnInvite(invite)) {
       return reply.status(400).send(renderInvalidJoinPage("elsewhere"));
     }
     const ws = await this.store.run((db) => identityQueries(this.store.t).getWorkspace(db));
