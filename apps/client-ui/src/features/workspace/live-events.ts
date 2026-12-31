@@ -22,6 +22,7 @@ export function atomsFor(connectionId: string, event: LiveEvent): Atom.Atom<unkn
     case "stream.connected":
       // Anything could have changed while the stream was down.
       return [
+        connectionsAtom,
         projectsAtom(connectionId),
         meAtom(connectionId),
         membersAtom(connectionId),

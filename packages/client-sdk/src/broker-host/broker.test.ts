@@ -49,7 +49,7 @@ const session = {
 /** An engine whose event stream stays silent until its request is dropped. */
 function quietEngine() {
   const opened: AbortSignal[] = [];
-  const state = { reachable: true };
+  const state = { reachable: true, drop: () => {} };
   const client = {
     auth: { refresh: async () => session },
     events: {
@@ -58,9 +58,10 @@ function quietEngine() {
         opened.push(signal);
         // Quiet until it's dropped.
         const next = () =>
-          new Promise<IteratorResult<LiveEvent>>((_, reject) =>
-            signal.addEventListener("abort", () => reject(new Error("dropped")), { once: true }),
-          );
+          new Promise<IteratorResult<LiveEvent>>((_, reject) => {
+            state.drop = () => reject(Object.assign(new Error("reset"), { code: "ECONNRESET" }));
+            signal.addEventListener("abort", () => reject(new Error("dropped")), { once: true });
+          });
         return { [Symbol.asyncIterator]: () => ({ next }) };
       },
     },
@@ -171,6 +172,26 @@ describe("Broker.wake", () => {
     ending.abort();
     expect((await last).done).toBe(true);
     expect(engine.opened.every((s) => s.aborted)).toBe(true);
+  });
+
+  it("reopens a stream that broke before it says the engine is away", async () => {
+    vi.useFakeTimers();
+    const { engine, broker, ending, events } = await setUp();
+    await events.next();
+    const next = events.next();
+    await vi.advanceTimersByTimeAsync(0);
+    engine.state.drop();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(broker.list()[0]!.state).toBe("connected");
+    await vi.advanceTimersByTimeAsync(200);
+    expect((await next).value).toMatchObject({ type: "stream.connected" });
+    engine.state.reachable = false;
+    void events.next();
+    await vi.advanceTimersByTimeAsync(0);
+    engine.state.drop();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(broker.list()[0]!.state).toBe("unreachable");
+    ending.abort();
   });
 
   it("tries again at once instead of waiting out a long back-off", async () => {

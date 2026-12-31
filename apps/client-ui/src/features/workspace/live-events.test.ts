@@ -3,6 +3,7 @@ import { deploymentsAtom, projectsAtom, tunnelAtom } from "../projects/atoms";
 import { auditAtom, devicesAtom, invitesAtom, meAtom, membersAtom, rolesAtom } from "./atoms";
 import { categoriesAtom } from "../shell/sidebar-state";
 import { remoteAccessAtom, workspaceDomainsAtom } from "../settings/sections/remote-access";
+import { connectionsAtom } from "../../lib/broker/atoms";
 import { atomsFor } from "./live-events";
 
 describe("live events", () => {
@@ -35,6 +36,7 @@ describe("live events", () => {
 
   it("reloads everything shown after a reconnect, since events may have been missed", () => {
     expect(atomsFor("c1", { type: "stream.connected", at: 1 })).toEqual([
+      connectionsAtom,
       projectsAtom("c1"),
       meAtom("c1"),
       membersAtom("c1"),

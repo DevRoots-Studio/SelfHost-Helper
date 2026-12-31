@@ -491,6 +491,7 @@ export class Broker {
     let delay = 1000;
     // One per attempt: `wake` drops the stream or the wait under way, and the loop starts over.
     let attempt = new AbortController();
+    let open = false;
     const end = () => attempt.abort();
     const reconnect = () => {
       delay = 1000;
@@ -529,6 +530,7 @@ export class Broker {
           );
           this.#states.set(connectionId, "connected");
           delay = 1000;
+          open = true;
           yield { type: "stream.connected", at: Date.now() };
           for await (const event of stream) yield event;
           // Ended by the daemon (token expired): reopen with a fresh one, without spinning.
@@ -544,7 +546,17 @@ export class Broker {
             }
             throw new ORPCError("UNAUTHORIZED", { message: error.message });
           }
-          if (isNetworkError(error)) this.#states.set(connectionId, "unreachable");
+          // A stream that broke is reopened first: a phone back from the background, a tunnel
+          // that recycles its connections. The engine is away only if that fails too.
+          const broke = open;
+          open = false;
+          if (isNetworkError(error)) {
+            if (broke) {
+              await sleep(250, current);
+              continue;
+            }
+            this.#states.set(connectionId, "unreachable");
+          }
           await backOff(current);
         }
       }
