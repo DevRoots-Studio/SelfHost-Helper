@@ -92,9 +92,9 @@ export function ProjectLayout({
   return (
     // In a short window (280 CSS px at 200% zoom) the header scrolls away with the page, the
     // tab bar sticks, and the tab gets the whole height under it (F4).
-    <div className="flex h-full flex-col short:h-auto">
+    <div className="group/page flex h-full flex-col short:h-auto">
       {phone ? (
-        <PhoneHeader connectionId={connectionId} project={project} />
+        <PhoneHeader connectionId={connectionId} project={project} overview={tab === ""} />
       ) : (
         <div className="shrink-0 px-6 pt-2">
           <ProjectHeader connectionId={connectionId} project={project} />
@@ -106,7 +106,7 @@ export function ProjectLayout({
         path={path}
         deploying={isDeploying(project.services[0]?.latestDeployment)}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto short:h-[calc(100dvh-var(--titlebar-height)-2.5rem)] short:flex-none">
+      <div className="relative min-h-0 flex-1 overflow-y-auto short:h-[calc(100dvh-var(--titlebar-height)-2.5rem)] short:flex-none">
         <div ref={content} className="h-full short:h-auto">
           <Suspense fallback={<TabSkeleton />}>
             <Outlet />
@@ -258,7 +258,7 @@ function ProjectTabs({
       aria-label="App sections"
       onScroll={measure}
       className={cn(
-        "relative mt-2 flex shrink-0 gap-0.5 overflow-x-auto border-b border-border bg-background px-4 [scrollbar-width:none] short:sticky short:top-0 short:z-10",
+        "relative mt-2 flex shrink-0 gap-0.5 overflow-x-auto border-b border-border bg-background px-4 [scrollbar-width:none] phone:mt-0 phone:gap-0 phone:px-2 short:sticky short:top-0 short:z-10",
         more.end && !more.start && "mask-r-from-[calc(100%-2.5rem)]",
         more.start && !more.end && "mask-l-from-[calc(100%-2.5rem)]",
         more.start && more.end && "mask-x-from-[calc(100%-2.5rem)]",
@@ -275,7 +275,7 @@ function ProjectTabs({
           className="group/tab flex h-11 shrink-0 items-center text-sm text-muted-foreground outline-none hover:text-foreground aria-[current=page]:text-foreground touch:h-12 [&_svg]:size-3.5"
         >
           <span className="flex h-8 items-center gap-1.5 rounded-md px-2.5 transition-colors duration-150 group-hover/tab:bg-accent/70 group-focus-visible/tab:ring-2 group-focus-visible/tab:ring-ring group-aria-[current=page]/tab:font-medium group-aria-[current=page]/tab:[&_svg]:text-primary">
-            <Icon />
+            <Icon className="phone:hidden" />
             {/* As wide as its bold self: the current tab turning bold doesn't push the rest. */}
             <span className="inline-grid">
               <span className="col-start-1 row-start-1">{label}</span>
@@ -306,8 +306,20 @@ function ProjectTabs({
   );
 }
 
-/** The app's bar on a phone: back to the list, how it's doing, and its controls under it. */
-function PhoneHeader({ connectionId, project }: { connectionId: string; project: Project }) {
+/**
+ * The app's bar on a phone: back to the list, how it's doing, and its controls. On the Overview
+ * they have a line of their own; the other tabs need the height, so there it's one button in the
+ * bar.
+ */
+function PhoneHeader({
+  connectionId,
+  project,
+  overview,
+}: {
+  connectionId: string;
+  project: Project;
+  overview: boolean;
+}) {
   const navigate = useNavigate();
   const service = project.services[0];
   const status = serviceStatus(service);
@@ -326,22 +338,58 @@ function PhoneHeader({ connectionId, project }: { connectionId: string; project:
         backLabel="Back to apps"
         onBack={() => void navigate({ to: "/w/$connectionId", params: { connectionId } })}
         actions={
-          <Button
-            variant="ghost-muted"
-            size="icon"
-            aria-label="App settings"
-            onClick={() => openAppSettings(project.id)}
-          >
-            <Settings2Icon />
-          </Button>
+          <>
+            {service && !overview && (
+              <StartIconButton connectionId={connectionId} service={service} name={project.name} />
+            )}
+            <Button
+              variant="ghost-muted"
+              size="icon"
+              aria-label="App settings"
+              onClick={() => openAppSettings(project.id)}
+            >
+              <Settings2Icon />
+            </Button>
+          </>
         }
       />
-      {service && (
-        <div className="px-4 pt-1 pb-1.5 empty:hidden">
+      {service && overview && (
+        // Out of the way while writing notes: the keyboard already takes half the screen.
+        <div className="px-4 pt-1 pb-1.5 group-has-[textarea:focus]/page:hidden empty:hidden">
           <ServiceActions connectionId={connectionId} service={service} name={project.name} />
         </div>
       )}
     </div>
+  );
+}
+
+/** Start or restart, as one icon. */
+function StartIconButton({
+  connectionId,
+  service,
+  name,
+}: {
+  connectionId: string;
+  service: Service;
+  name: string;
+}) {
+  const { can } = useMe(connectionId);
+  const { deploy, running, busy } = useServiceControl(connectionId, service, name);
+  if (!can("SERVICE_DEPLOY")) return null;
+  return (
+    <Button
+      variant="ghost-muted"
+      size="icon"
+      aria-label={busy ? "Working…" : running ? "Restart" : "Start"}
+      disabled={deploy.pending || busy}
+      onClick={() => void deploy.run()}
+    >
+      {running || busy ? (
+        <RotateCwIcon className={busy ? "animate-spin" : undefined} />
+      ) : (
+        <PlayIcon />
+      )}
+    </Button>
   );
 }
 
