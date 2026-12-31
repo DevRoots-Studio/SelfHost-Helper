@@ -60,7 +60,7 @@ export function Dialog({
               <span className="sr-only">Close</span>
             </BaseDialog.Close>
           </div>
-          {children && <div className="min-h-0 overflow-y-auto px-5 py-4">{children}</div>}
+          {children && <div className="relative min-h-0 overflow-y-auto px-5 py-4">{children}</div>}
           {footer && (
             <div className="flex justify-end gap-2 border-t border-border px-5 py-3 touch:*:flex-1">
               {footer}
@@ -98,7 +98,7 @@ export function Modal({
           className={cn(
             popup,
             screen,
-            "h-[min(44rem,calc(100vh-5rem))] max-w-5xl overflow-hidden bg-background shadow-2xl/40",
+            "h-[min(44rem,calc(100vh-5rem))] max-w-5xl overflow-clip bg-background shadow-2xl/40",
             className,
           )}
         >
@@ -217,11 +217,11 @@ export function UnsavedDialog({
             </BaseAlertDialog.Description>
           </div>
           {error && <p className="text-sm text-destructive-foreground">{error}</p>}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 phone:flex-col-reverse phone:items-stretch">
             <Button variant="ghost" onClick={onDiscard} disabled={pending}>
               Don't save
             </Button>
-            <span className="flex-1" />
+            <span className="flex-1 phone:hidden" />
             <BaseAlertDialog.Close render={<Button variant="outline" />}>
               Cancel
             </BaseAlertDialog.Close>
@@ -258,7 +258,7 @@ export function CommandDialog({
           aria-label={label}
           className={cn(
             popupBase,
-            "top-[14vh] max-w-xl -translate-y-0 overflow-hidden rounded-xl phone:top-[calc(var(--safe-top)+0.5rem)] phone:max-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom)-1rem)]",
+            "top-[14vh] max-w-xl -translate-y-0 overflow-clip rounded-xl phone:top-[calc(var(--safe-top)+0.5rem)] phone:max-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom)-1rem)]",
             className,
           )}
         >
