@@ -35,7 +35,8 @@ export function WorkspaceUnreachable({
     else if (failed && AsyncResult.isSuccess(me)) reset();
   }, [me, failed, reset]);
 
-  const signedOut = connection?.state === "unauthorized";
+  const code = (error as { code?: unknown } | null)?.code;
+  const signedOut = connection?.state === "unauthorized" || code === "UNAUTHORIZED";
   // Back on a network, or back in the app: don't wait for the next try.
   useEffect(() => {
     const again = () => {
@@ -50,7 +51,6 @@ export function WorkspaceUnreachable({
   }, [connectionId]);
 
   // The phone's own settings are in the way, which the message explains.
-  const code = (error as { code?: unknown } | null)?.code;
   const blocked = code === "LOCAL_NETWORK_DENIED";
   const away = !blocked && (connection?.state === "unreachable" || code === "SERVICE_UNAVAILABLE");
   const Icon = signedOut ? KeyRoundIcon : CloudOffIcon;

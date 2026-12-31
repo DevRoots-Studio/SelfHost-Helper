@@ -26,6 +26,18 @@ const POPUPS =
   '[role="dialog"][data-open], [role="alertdialog"][data-open], [role="menu"][data-open], [role="listbox"][data-open]';
 
 /**
+ * Closing gives focus back to the button that opened it, ringed as if by the keyboard, once the
+ * popup has gone. After the back button nobody is on a keyboard.
+ */
+function dropReturnedFocus(page: Document): void {
+  const drop = ({ target }: FocusEvent) => {
+    if (target instanceof HTMLElement && target.matches("button, a")) target.blur();
+  };
+  page.addEventListener("focusin", drop);
+  setTimeout(() => page.removeEventListener("focusin", drop), 1000);
+}
+
+/**
  * One press of the back button: close what's on top, or step back in the view. False when
  * neither applies, and the screen itself should be left.
  */
@@ -37,11 +49,7 @@ export function goBack(page: Document = document): boolean {
     from.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
-    // Closing gives focus back to the button that opened it, ringed as if by the keyboard.
-    setTimeout(() => {
-      const focused = page.activeElement;
-      if (focused?.matches("button, a")) (focused as HTMLElement).blur();
-    }, 250);
+    dropReturnedFocus(page);
     return true;
   }
   const handler = handlers.at(-1);
