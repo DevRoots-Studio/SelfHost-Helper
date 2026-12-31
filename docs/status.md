@@ -1,7 +1,7 @@
 # V1 status and roadmap
 
 Where the V1 rebuild stands, what's left, and what to do next. **Living document:** update it in
-the same PR as the work it describes. Last updated 2026-12-08.
+the same PR as the work it describes. Last updated 2026-12-31.
 
 The design itself is in the [architecture docs](architecture/) and [ADRs](adr/README.md). This
 page only tracks progress against them.
@@ -383,11 +383,33 @@ not only through the API or CLI.
   - labels are verb plus object (Stop app, Stop tunnel); times and plurals come from `Intl`;
     nothing is smaller than 12 px
   - narrow windows: the sidebar is an overlay, the Code tree a drawer, Git one pane at a time
+- **Remove from this device** in the workspace menu signs the device out of a joined workspace and
+  forgets it, also when its engine can't be reached.
 - **Motion** (ADR-0046):
   - Curves come from shared tokens.
   - Popups grow from their trigger; exits are quicker than entrances.
   - Nothing animates for repeated keyboard actions (quick-open, Ctrl/⌘+B, keyboard-opened menus).
   - Reduced motion keeps fades and spinners and drops movement.
+
+### Android app (`apps/mobile`, ADR-0061)
+
+- The same interface in a Capacitor shell: a client only, never an engine. It joins workspaces with
+  an invite link: a tapped `selfhost://` one, or either form pasted, also inside a whole message.
+- Engines through a tunnel use certificates the phone trusts; direct ones are pinned by public
+  key. Saved workspaces and tokens are sealed with a Keystore key.
+- A phone layout: a home with every app, screens that stack, sheets, the back button, light and
+  dark with matching system bars, the keyboard never over the field being typed in. Tablets keep
+  the sidebar.
+- Everything the desktop app does with a remote workspace works: apps and their tabs, the console,
+  editing files, Git, tunnels, app and workspace settings, adding apps, saving logs and backups.
+- It says when a workspace can't be reached and reconnects by itself: after a lost network, a
+  change of network, a while in the background, or a start without a connection.
+- Android 17's permission for the local network is asked for only by a direct link to it.
+
+Building it needs JDK 21 and the Android SDK (platform 37), then
+`pnpm --filter @selfhost/mobile run android`. A signed release takes
+`SELFHOST_ANDROID_KEYSTORE`, `SELFHOST_ANDROID_KEYSTORE_PASSWORD` and `SELFHOST_VERSION`, and
+`node scripts/gradle.mjs assembleRelease` in `apps/mobile`.
 
 ---
 
@@ -459,6 +481,10 @@ To release:
 - **Walkthrough checks for the app tab rules** ([app-tabs](design/app-tabs/guidelines.md) §11):
   `full.mjs` should check each tab's focus rings, its stopped state and the 430×280 layout.
   The rules themselves are in the app (see Desktop app, above).
+
+- **The Android app in releases** (ADR-0061): sign it in `release.yml` with the key as a
+  `production` secret, attach the APK, and tell the app when a newer one is out. Then crash
+  notifications, scanning an invite's QR code, and iOS.
 
 ### Core features still missing
 

@@ -9,6 +9,7 @@ selfhost-helper/
 │  ├─ supervisor/        selfhost-supervisor: owns native app processes (ADR-0013)
 │  ├─ client/            Electron shell (main + preload)
 │  ├─ client-ui/         TanStack Start SPA rendered inside the client
+│  ├─ mobile/            Android app: a Capacitor shell around client-ui (ADR-0061)
 │  └─ cli/               `selfhost` command-line tool (pairing, status, server admin)
 ├─ packages/
 │  ├─ contracts/         oRPC contracts, Zod schemas, domain events, permission registry,
@@ -49,10 +50,11 @@ No flat `src/` folders: sources are grouped by concern, and only entry points si
 | `packages/contracts` | `api/` (contract, meta, version, `routers/<router>.ts`), `permissions/`, `platform/` |
 | `packages/db` | `schema/` (one file per dialect + parity test), `core/` (connection, store, ids), `queries/<area>.ts`, `testing/` |
 | `packages/domain` | one folder per domain area: `authz/`, `team/`, `deploy/`, … |
-| `packages/client-sdk` | `daemon/` (typed client), `broker/` (renderer ⇄ main), `node/` (pipe transport, Node-only) |
+| `packages/client-sdk` | `daemon/` (typed client), `broker/` (the page's side: contract, client), `broker-host/` (the app's side: sessions, joining, streams; used by `apps/client` and `apps/mobile`), `node/` (pipe transport, Node-only) |
 | `apps/daemon` | `core/` (bootstrap, config, listener, instance lock), `database/`, `gateway/` (access gate, request context), `modules/<feature>/` (`*.module.ts`, `*.service.ts`, `controllers/` once there is more than one), `testing/` |
 | `apps/client` | `window/` (protocol, CSP), `preload/`, `ipc/`, `broker/` (connections, sessions, vault) |
 | `apps/client-ui` | `routes/` (file-based), `features/<feature>/`, `components/`, `lib/` |
+| `apps/mobile` | `src/`: `broker/` (saved workspaces, setup), `http/` (fetch over the native client), `device/`; `android/`: the Gradle project, its Java grouped the same way (`http/`, `storage/`, `device/`) |
 | `apps/cli` | `commands/<command>.ts` |
 | `apps/landing` | `routes/`, `sections/<section>.tsx` (one per page section), `content/` (copy and links), `components/`, `lib/` (motion, scrolling) |
 | `apps/landing-simple` | `routes/`, `sections/<section>.tsx`, `content/` (copy and links), `components/` (`house/` the roof and the bars, `rooms/`, `clouds/`), `lib/`, `styles/` |
@@ -75,13 +77,15 @@ flowchart BT
     csdk[packages/client-sdk] --> contracts
     cui[apps/client-ui] --> csdk & ui[packages/ui]
     client[apps/client] --> csdk
+    mobile[apps/mobile] --> csdk
+    mobile -. ships the build of .-> cui
     cli[apps/cli] --> csdk
 ```
 
 (Arrows point from dependent to dependency.)
 
 - `contracts` and `domain` have **no I/O dependencies** (no Node APIs, no DB, no Nest) — they run in the renderer too.
-- Nothing in `apps/client*` may import from `apps/daemon`, `packages/db` or `plugins/*`.
+- Nothing in `apps/client*` or `apps/mobile` may import from `apps/daemon`, `packages/db` or `plugins/*`.
 - `plugins/*` may not import each other or the daemon; they get everything through `plugin-sdk` interfaces.
 - `apps/supervisor` depends on almost nothing (small, stable, rarely released).
 

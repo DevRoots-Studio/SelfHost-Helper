@@ -36,6 +36,8 @@ Point SelfHost Helper at a folder or a Git link. It works out what the app is, d
 
 All of them are on the [latest release](https://github.com/DevRoots-Studio/SelfHost-Helper/releases/latest), with a `SHA256SUMS.txt`.
 
+**On Android** you can look after a workspace from your phone: the app joins with an invite link, like any other device. It isn't part of releases yet; [docs/status.md](docs/status.md) says how to build it.
+
 The installers aren't code-signed yet, so the first launch shows a warning:
 
 - **Windows:** "Windows protected your PC" → **More info** → **Run anyway**.
