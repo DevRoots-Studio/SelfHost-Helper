@@ -1,3 +1,4 @@
+import { ORPCError } from "@orpc/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LiveEvent } from "../broker/contract.js";
 import type { DaemonClient } from "../daemon/client.js";
@@ -99,6 +100,50 @@ describe("Broker on a device without an engine (ADR-0061)", () => {
     await expect(broker.signInLocalOwner({})).rejects.toMatchObject({
       code: "PRECONDITION_FAILED",
     });
+  });
+});
+
+describe("Broker.join, when it fails", () => {
+  const link = "https://join.example.com/join?code=ABCD-EFGH-IJKL&address=api.example.com";
+  const joining = (error: unknown) =>
+    new Broker({
+      vault: memoryStore([]),
+      createClient: () =>
+        ({ invites: { redeem: () => Promise.reject(error) } }) as unknown as DaemonClient,
+      deviceInfo: { name: "Phone", platform: "android" },
+    }).join({ link, displayName: "Sam" });
+  const coded = (code: string) => Object.assign(new Error("failed"), { code });
+
+  it.each([
+    ["ECONNREFUSED", coded("ECONNREFUSED")],
+    ["a stopped tunnel", new ORPCError("MALFORMED_ORPC_ERROR_RESPONSE", { status: 530 })],
+    ["a tunnel without its engine", new ORPCError("BAD_GATEWAY", { status: 502 })],
+  ])("says the address can't be reached: %s", async (_, error) => {
+    await expect(joining(error)).rejects.toMatchObject({
+      code: "ENGINE_UNREACHABLE",
+      message: expect.stringContaining("Couldn't reach"),
+    });
+  });
+
+  it.each(["CERT_INVALID", "CERT_HAS_EXPIRED", "UNABLE_TO_VERIFY_LEAF_SIGNATURE"])(
+    "says the certificate isn't trusted: %s",
+    async (code) => {
+      await expect(joining(coded(code))).rejects.toMatchObject({
+        message: expect.stringContaining("doesn't trust the certificate"),
+      });
+    },
+  );
+
+  it("says what to allow when Android keeps the app off the local network", async () => {
+    await expect(joining(coded("LOCAL_NETWORK_DENIED"))).rejects.toMatchObject({
+      code: "LOCAL_NETWORK_DENIED",
+      message: expect.stringContaining("Nearby devices"),
+    });
+  });
+
+  it("passes on the engine's own answer", async () => {
+    const refused = new ORPCError("NOT_FOUND", { message: "This invite was already used" });
+    await expect(joining(refused)).rejects.toBe(refused);
   });
 });
 

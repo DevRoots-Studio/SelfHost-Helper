@@ -57,6 +57,9 @@ const NO_LOCAL_ENGINE: LocalDaemonStatus = {
   installing: false,
 };
 
+/** Android 17 lets the person keep an app away from their own network (apps/mobile). */
+const LOCAL_NETWORK_DENIED = "LOCAL_NETWORK_DENIED";
+
 const NETWORK_CODES = new Set([
   "ENOENT",
   "ECONNREFUSED",
@@ -67,7 +70,18 @@ const NETWORK_CODES = new Set([
   "ENETUNREACH",
   "ENOTFOUND",
   "EAI_AGAIN",
+  LOCAL_NETWORK_DENIED,
 ]);
+
+/** What answers when a tunnel or a proxy is up and the engine behind it isn't. */
+const isGatewayStatus = (status: unknown): boolean =>
+  typeof status === "number" &&
+  (status === 502 || status === 504 || (status >= 520 && status <= 530));
+
+/** A certificate the device doesn't trust: Node's codes, and the phone app's. */
+const isCertificateCode = (code: string | undefined): boolean =>
+  code !== undefined &&
+  /^(CERT_|ERR_TLS_CERT|UNABLE_TO_(GET|VERIFY)|DEPTH_ZERO|SELF_SIGNED)/.test(code);
 
 const errorCode = (error: unknown): string | undefined => {
   const e = error as { code?: unknown; cause?: { code?: unknown } } | undefined;
@@ -88,7 +102,24 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-const isNetworkError = (error: unknown): boolean => NETWORK_CODES.has(errorCode(error) ?? "");
+const isNetworkError = (error: unknown): boolean =>
+  NETWORK_CODES.has(errorCode(error) ?? "") ||
+  isCertificateCode(errorCode(error)) ||
+  isGatewayStatus((error as { status?: unknown } | null)?.status);
+
+/** An engine that doesn't answer. Its own code where the person has something to change. */
+function unreachable(error: unknown): Error {
+  return errorCode(error) === LOCAL_NETWORK_DENIED
+    ? localNetworkDenied()
+    : new ORPCError("SERVICE_UNAVAILABLE", { message: "The daemon is not reachable" });
+}
+
+const localNetworkDenied = (): Error =>
+  new ORPCError(LOCAL_NETWORK_DENIED, {
+    status: 503,
+    message:
+      "This app may not reach devices on your network. In Android's settings, open this app's permissions and allow Nearby devices.",
+  });
 
 /** Why joining failed, in words the person joining can act on. */
 function joinError(error: unknown, address: string): Error {
@@ -97,8 +128,16 @@ function joinError(error: unknown, address: string): Error {
       message: `The computer at ${address} isn't the one that made this invite. Ask for a new link.`,
     });
   }
+  if (isCertificateCode(errorCode(error))) {
+    return new ORPCError("FORBIDDEN", {
+      message: `This device doesn't trust the certificate of ${address}, so nothing was sent. Check the device's date and time, or ask for a new link.`,
+    });
+  }
+  if (errorCode(error) === LOCAL_NETWORK_DENIED) return localNetworkDenied();
   if (isNetworkError(error)) {
-    return new ORPCError("SERVICE_UNAVAILABLE", {
+    // Its own code: the UI shows this message as is (SERVICE_UNAVAILABLE gets a generic one).
+    return new ORPCError("ENGINE_UNREACHABLE", {
+      status: 503,
       message: `Couldn't reach ${address}. Check that remote access is on there and that this device can reach it.`,
     });
   }
@@ -407,7 +446,7 @@ export class Broker {
     } catch (error) {
       if (!isNetworkError(error)) throw error;
       this.#states.set(connectionId, "unreachable");
-      throw new ORPCError("SERVICE_UNAVAILABLE", { message: "The daemon is not reachable" });
+      throw unreachable(error);
     }
     if (!session) {
       if (this.deps.vault.list().some((c) => c.id === connectionId)) {
@@ -437,7 +476,7 @@ export class Broker {
       }
       if (isNetworkError(error)) {
         this.#states.set(connectionId, "unreachable");
-        throw new ORPCError("SERVICE_UNAVAILABLE", { message: "The daemon is not reachable" });
+        throw unreachable(error);
       }
       throw error;
     }
