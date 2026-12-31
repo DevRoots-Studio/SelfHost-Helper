@@ -1,5 +1,11 @@
 import type { GitStash, GitStatus } from "@selfhost/contracts";
-import { ArchiveIcon, ArchiveRestoreIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  ChevronLeftIcon,
+  PlusIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -14,6 +20,8 @@ import {
 import { daemon } from "../../../../lib/broker/atoms";
 import { cn } from "../../../../lib/cn";
 import { count } from "../../../../lib/count";
+import { useBack } from "../../../../lib/device/back";
+import { usePhone } from "../../../../lib/device/phone";
 import { relativeTime } from "../../../../lib/relative-time";
 import { useRemote } from "../../../../lib/state/remote";
 import { useAction } from "../../../../lib/state/use-action";
@@ -35,6 +43,9 @@ export function StashesPanel({
 }) {
   const { stashes } = useRemote(gitStashesAtom(`${connectionId}:${serviceId}`));
   const [picked, setPicked] = useState<string | null>(null);
+  // Under 40rem the list and the stash take turns, as changes and their diff do.
+  const [detail, setDetail] = useState(false);
+  useBack(usePhone() && detail && stashes.length > 0, () => setDetail(false));
   const [creating, setCreating] = useState(false);
   const [dropping, setDropping] = useState<GitStash | null>(null);
   const selected = stashes.find((s) => s.hash === picked) ?? stashes[0];
@@ -58,6 +69,7 @@ export function StashesPanel({
         toast.success(pop ? "Restored and removed the stash." : "Applied the stash.", {
           id: `git-stash:${serviceId}`,
         });
+        if (pop) setDetail(false);
       }
     } finally {
       refreshGit(connectionId, serviceId);
@@ -67,6 +79,7 @@ export function StashesPanel({
     await (await daemon(connectionId)).git.stashDrop({ id: serviceId, hash: stash.hash });
     refreshGit(connectionId, serviceId);
     setDropping(null);
+    setDetail(false);
   });
 
   return (
@@ -100,13 +113,21 @@ export function StashesPanel({
         </Empty>
       ) : (
         <div className="@container flex min-h-0 flex-1">
-          <ul className="w-full max-w-sm shrink-0 overflow-y-auto border-r border-border @max-[40rem]:max-w-none">
+          <ul
+            className={cn(
+              "w-full max-w-sm shrink-0 overflow-y-auto border-r border-border @max-[40rem]:max-w-none",
+              detail && "@max-[40rem]:hidden",
+            )}
+          >
             {stashes.map((s) => (
               <li key={s.hash} className="border-b border-border/60">
                 <button
                   type="button"
                   aria-current={s.hash === selected.hash ? "true" : undefined}
-                  onClick={() => setPicked(s.hash)}
+                  onClick={() => {
+                    setPicked(s.hash);
+                    setDetail(true);
+                  }}
                   className={cn(
                     "flex w-full cursor-pointer flex-col gap-0.5 px-4 py-2.5 text-start hover:bg-accent/50",
                     s.hash === selected.hash && "bg-accent",
@@ -121,8 +142,17 @@ export function StashesPanel({
               </li>
             ))}
           </ul>
-          <div className="flex min-w-0 flex-1 flex-col @max-[40rem]:hidden">
+          <div className={cn("flex min-w-0 flex-1 flex-col", !detail && "@max-[40rem]:hidden")}>
             <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-1">
+              <Button
+                variant="ghost-muted"
+                size="xs"
+                className="hidden @max-[40rem]:inline-flex"
+                onClick={() => setDetail(false)}
+              >
+                <ChevronLeftIcon />
+                Stashes
+              </Button>
               <span className="min-w-0 flex-1 truncate font-mono text-xs">
                 stash@{"{"}
                 {selected.index}

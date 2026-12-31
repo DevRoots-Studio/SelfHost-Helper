@@ -252,7 +252,7 @@ function Entry({ entry, depth, ...props }: TreeProps & { entry: FileEntry; depth
           data-dir={isDir}
           onClick={() => (isDir ? onToggle(entry.path) : onOpen(entry.path))}
           className={cn(
-            "flex h-6.5 w-full min-w-0 items-center gap-1.5 pe-2 text-start outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+            "flex h-6.5 w-full min-w-0 items-center touch:h-11 touch:gap-2 touch:text-[15px] gap-1.5 pe-2 text-start outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
             active && "bg-primary/10 text-foreground hover:bg-primary/12",
             noisy(entry.name) && !active && "opacity-60",
           )}

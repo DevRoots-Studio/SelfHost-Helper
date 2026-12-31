@@ -152,7 +152,7 @@ export function SearchPanel({
           type="button"
           aria-expanded={globs}
           onClick={() => setGlobs((g) => !g)}
-          className="flex w-fit items-center gap-1 rounded px-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-fit items-center gap-1 rounded px-1 touch:h-9 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <EllipsisIcon className="size-3.5" />
           Files to include or exclude
@@ -198,7 +198,10 @@ export function SearchPanel({
           )}
         </p>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto pb-2" aria-busy={busy}>
+      <div
+        className="min-h-0 flex-1 overflow-auto pb-[calc(0.5rem+var(--safe-bottom))]"
+        aria-busy={busy}
+      >
         {groups.map(([file, matches]) => {
           const open = !folded.has(file);
           const slash = file.lastIndexOf("/");
@@ -215,7 +218,7 @@ export function SearchPanel({
                     return next;
                   })
                 }
-                className="flex h-6 w-full items-center gap-1 px-2 text-start text-[13px] outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                className="flex h-6 w-full items-center gap-1 px-2 touch:h-11 touch:text-sm text-start text-[13px] outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 title={file}
               >
                 {open ? (
@@ -239,7 +242,7 @@ export function SearchPanel({
                     onClick={() =>
                       onOpen({ path: m.path, line: m.line, column: m.column, length: m.length })
                     }
-                    className="flex h-6 w-full items-center gap-2 ps-7 pe-2 text-start font-mono text-xs outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                    className="flex h-6 w-full items-center gap-2 ps-7 touch:h-10 pe-2 text-start font-mono text-xs outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                     aria-label={`${m.path} line ${m.line}: ${m.preview.trim()}`}
                   >
                     <span className="w-8 shrink-0 text-end text-muted-foreground tabular-nums">
@@ -310,7 +313,7 @@ function OptionToggle({
         aria-pressed={pressed}
         onClick={onToggle}
         className={cn(
-          "flex size-5 items-center justify-center rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5",
+          "flex size-5 touch:size-9 touch:rounded-lg items-center justify-center rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5",
           pressed && "bg-primary/15 text-foreground ring-1 ring-primary/40",
         )}
       >

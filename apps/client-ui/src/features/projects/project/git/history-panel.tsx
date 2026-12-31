@@ -32,8 +32,8 @@ export function HistoryPanel({
     );
   }
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <ol className="mx-auto flex max-w-4xl flex-col px-6 py-4">
+    <div className="min-h-0 flex-1 overflow-y-auto pb-(--safe-bottom)">
+      <ol className="mx-auto flex max-w-4xl flex-col px-6 py-4 phone:px-4">
         {log.commits.map((c, i) => (
           <li key={c.hash} className="relative flex gap-4 ps-1">
             <div className="flex w-3 shrink-0 flex-col items-center pt-4">
@@ -88,7 +88,7 @@ export function HistoryPanel({
                 <button
                   type="button"
                   onClick={() => void navigator.clipboard?.writeText(c.hash)}
-                  className="shrink-0 cursor-pointer rounded px-1.5 py-0.5 font-mono text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                  className="shrink-0 cursor-pointer rounded px-1.5 py-0.5 touch:h-9 touch:px-2 font-mono text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                 >
                   {c.short}
                 </button>

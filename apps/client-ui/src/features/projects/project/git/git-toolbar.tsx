@@ -114,7 +114,7 @@ export function GitToolbar({
           )
         )}
         <div className="flex-1" />
-        {children}
+        <div className="contents phone:order-last phone:block phone:w-full">{children}</div>
         {write && (
           <div className="flex items-center gap-1">
             <Tooltip content="Check the remote for new commits">
@@ -229,7 +229,7 @@ function summary(what: "fetch" | "pull" | "push", output: string): string {
 
 function BranchButton({ label, ...props }: { label: string } & Record<string, unknown>) {
   return (
-    <Button variant="outline" size="sm" className="max-w-64" {...props}>
+    <Button variant="outline" size="sm" className="max-w-64 phone:max-w-34" {...props}>
       <GitBranchIcon />
       <span className="truncate">{label}</span>
       <ChevronDownIcon className="size-3.5 opacity-60" />
