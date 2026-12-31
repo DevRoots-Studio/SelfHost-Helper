@@ -32,7 +32,7 @@ describe("log download", () => {
   });
 
   it("names files safely", () => {
-    const at = new Date("2026-11-30T14:15:59Z");
+    const at = new Date(2026, 10, 30, 14, 15, 59);
     expect(logFileName("My App!", "text", at)).toBe("my-app-logs-2026-11-30-1415.log");
     expect(logFileName("../..", "ndjson", at)).toBe("app-logs-2026-11-30-1415.ndjson");
   });

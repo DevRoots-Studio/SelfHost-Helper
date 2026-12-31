@@ -42,6 +42,8 @@ export function logFileName(app: string, format: LogFormat, now: Date): string {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "") || "app";
-  const stamp = now.toISOString().slice(0, 16).replace("T", "-").replace(":", "");
+  // The person's own clock: the file is found again by when it was saved.
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+  const stamp = local.toISOString().slice(0, 16).replace("T", "-").replace(":", "");
   return `${slug}-logs-${stamp}.${format === "ndjson" ? "ndjson" : "log"}`;
 }
