@@ -72,7 +72,15 @@ export function HistoryPanel({
                 </span>
                 <span className="text-xs text-muted-foreground">
                   {c.author} · {relativeTime(c.at)}
-                  <span className="hidden font-mono phone:inline"> · {c.short}</span>
+                  <span className="hidden phone:inline"> · </span>
+                  <button
+                    type="button"
+                    aria-label={`Copy the hash of ${c.short}`}
+                    onClick={() => void navigator.clipboard?.writeText(c.hash)}
+                    className="hidden cursor-pointer py-2 font-mono phone:inline"
+                  >
+                    {c.short}
+                  </button>
                 </span>
               </div>
               {write && (
