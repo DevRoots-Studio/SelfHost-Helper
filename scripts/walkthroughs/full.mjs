@@ -763,6 +763,23 @@ try {
   await sleep(1200);
   await stopGuide();
 
+  // 2c. With the guide done, a card says once that there's a phone app; an answer puts it away.
+  const notice = await app.waitFor("Now on your phone", 10000);
+  check("the phone app is announced after the guide", ok(notice), notice.slice(0, 200));
+  await app.shot("02c-phone-app-notice");
+  await app.click("Not now");
+  check(
+    "the announcement stays away once answered",
+    ok(
+      await app.waitFor("answered", 5000, async () =>
+        (await app.text()).includes("Now on your phone") ||
+        (await app.evaluate(`localStorage.getItem("selfhost:phone-app-seen")`)) !== "true"
+          ? ""
+          : "answered",
+      ),
+    ),
+  );
+
   // 3. Add the sample app and launch it (recorded as 03-add-app.gif).
   const stopRecording = await app.record("03-add-app");
   step("new app", await app.click("New app"));
@@ -2026,6 +2043,7 @@ try {
     Roles: "Admin",
     // This device, under its masked name (the computer's name never shows in screenshots).
     Devices: "this-computer",
+    "Phone app": "Get the app",
     Activity: /owner|claimed|Ada/i,
     Tools: "What works here",
     "Remote access": "Only this computer",
