@@ -54,8 +54,8 @@ export function PhoneAppSettings({ connectionId }: { connectionId: string }) {
           }
         />
         <SettingsRow
-          title="2. Use it away from home"
-          description="With the internet tunnel on, the phone reaches this workspace from any network. At home, on the same network, you can skip this."
+          title="2. Let the phone reach this computer"
+          description="Turn on the internet tunnel to use the phone from anywhere. For your home network only, direct access is enough."
           control={
             <Button
               variant="outline"
