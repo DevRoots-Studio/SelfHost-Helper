@@ -162,9 +162,10 @@ export function typographyVariables(t: Typography): Record<string, string> {
     "--font-sans": fontStack(UI_FONTS, t.ui, SANS_FALLBACK),
     "--font-heading": fontStack(HEADING_FONTS, t.heading, "var(--font-sans)"),
     "--font-mono": fontStack(CODE_FONTS, t.code, MONO_FALLBACK),
-    "--code-font-size": `${t.codeSize}px`,
+    // --text-scale is the phone's own text size (lib/device/phone.ts); computers don't set it.
+    "--code-font-size": `calc(${t.codeSize}px * var(--text-scale, 1))`,
     // Tailwind sizes are in rem, so the root size scales the whole interface (14px text = 16px rem).
-    "font-size": `${(16 * t.uiSize) / 14}px`,
+    "font-size": `calc(${(16 * t.uiSize) / 14}px * var(--text-scale, 1))`,
   };
 }
 

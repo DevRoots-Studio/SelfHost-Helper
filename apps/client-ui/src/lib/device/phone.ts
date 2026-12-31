@@ -39,9 +39,16 @@ export function usePhone(): boolean {
  */
 export const failureToastTime = (): number => (isMobileApp() ? 10_000 : Infinity);
 
+/** The narrowest screen the layout is made for, in dp: a small phone, or a large display size. */
+export const NARROWEST = 320;
+
 /**
- * Before first paint (inline in the HTML shell, after the app's shell made `window.selfhost`):
- * `data-touch` in the mobile app and `data-phone` on phones, for the `touch:` and `phone:`
- * variants (styles/device.css).
+ * Before first paint (inline in the HTML shell, after the app's shell made `window.selfhost`), and
+ * whenever the window changes:
+ * - `data-touch` in the mobile app and `data-phone` on phones, for the `touch:` and `phone:`
+ *   variants (styles/device.css).
+ * - `--text-scale`, the system's text size. It scales the root size, so buttons and rows grow with
+ *   their text; and only as far as leaves the layout its narrowest width, so nothing is squeezed.
+ *   Text size in Settings → Appearance goes further, for who wants it.
  */
-export const DEVICE_BOOT_SCRIPT = `(function(){var s=window.selfhost;if(!s||s.platform!=="android")return;var r=document.documentElement;r.setAttribute("data-touch","");function f(){r.toggleAttribute("data-phone",Math.min(innerWidth,screen.width,screen.height)<${PHONE_BELOW})}f();addEventListener("resize",f)})()`;
+export const DEVICE_BOOT_SCRIPT = `(function(){var s=window.selfhost;if(!s||s.platform!=="android")return;var r=document.documentElement;r.setAttribute("data-touch","");function f(){var w=Math.min(innerWidth,screen.width,screen.height);r.toggleAttribute("data-phone",w<${PHONE_BELOW});var t=s.textScale?s.textScale():1;r.style.setProperty("--text-scale",String(Math.max(0.85,Math.min(t,w/${NARROWEST}))))}f();addEventListener("resize",f)})()`;
