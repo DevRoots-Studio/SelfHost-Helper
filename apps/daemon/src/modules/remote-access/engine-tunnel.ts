@@ -2,11 +2,12 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import type { ResolvedSubdomains, RemoteTunnelState } from "@selfhost/contracts";
 import type { SecretBox } from "../../core/secrets/secret-box.js";
 import { resolveSpawnCommand, type Cloudflared } from "../workbench/tunnels/cloudflared.js";
+import { edgeSignal, isRejectedToken } from "./tunnel-log.js";
 
 const QUICK_URL = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/i;
-const CONNECTED = /Registered tunnel connection|Connection [0-9a-f-]+ registered/i;
 const MAX_LOG_LINES = 80;
-const MAX_RESTARTS = 5;
+/** The longest wait between two tries, once cloudflared keeps stopping. */
+const MAX_RETRY_MS = 60_000;
 
 export interface EngineTunnelLive {
   state: RemoteTunnelState;
@@ -46,12 +47,17 @@ export class EngineTunnel {
   #restarts = 0;
   #generation = 0;
   #retryTimer: NodeJS.Timeout | undefined;
+  /** cloudflared's connections to Cloudflare that are up right now. */
+  readonly #edge = new Set<string>();
+  #tokenRejected = false;
 
   constructor(
     private readonly opts: {
       cloudflared: Cloudflared;
       secrets: SecretBox;
       onStateChange?: (state: RemoteTunnelState) => void;
+      /** The first wait before starting a stopped cloudflared again; doubles up to a minute. */
+      retryMs?: number;
     },
   ) {}
 
@@ -82,9 +88,46 @@ export class EngineTunnel {
     }
     stopProcess(this.#child);
     this.#child = undefined;
+    this.#edge.clear();
     this.#quickUrl = null;
     this.#error = null;
     this.#setState("off");
+  }
+
+  /**
+   * It stopped, or never started: try again, forever. This tunnel may be the only way back in to
+   * a computer that was offline for an hour, so giving up isn't an option. Only a token
+   * Cloudflare refuses is final.
+   */
+  #retry(input: EngineTunnelStartOptions, generation: number): void {
+    if (this.#tokenRejected) return;
+    const delay = Math.min((this.opts.retryMs ?? 2000) * 2 ** this.#restarts, MAX_RETRY_MS);
+    this.#restarts = Math.min(this.#restarts + 1, 10);
+    this.#note(`Trying again in ${Math.ceil(delay / 1000)}s`);
+    this.#retryTimer = setTimeout(() => {
+      this.#retryTimer = undefined;
+      if (!this.#stopping && this.#generation === generation) this.#launch(input, generation);
+    }, delay);
+    this.#retryTimer.unref();
+  }
+
+  /** Online means Cloudflare can reach us, which cloudflared running doesn't. */
+  #onEdge(line: string): void {
+    const signal = edgeSignal(line);
+    if (!signal) return;
+    if (signal.kind === "up") {
+      this.#edge.add(signal.index);
+      this.#restarts = 0;
+      this.#tokenRejected = false;
+      this.#error = null;
+      this.#setState("online");
+      return;
+    }
+    this.#edge.delete(signal.index);
+    if (this.#edge.size === 0 && this.#state === "online") {
+      this.#error = "Lost the connection to Cloudflare. Reconnecting…";
+      this.#setState("starting");
+    }
   }
 
   #setState(next: RemoteTunnelState): void {
@@ -103,6 +146,8 @@ export class EngineTunnel {
   #launch(input: EngineTunnelStartOptions, generation: number): void {
     this.#quickUrl = null;
     this.#error = null;
+    this.#edge.clear();
+    this.#tokenRejected = false;
     this.#setState("installing");
 
     void this.opts.cloudflared
@@ -141,6 +186,9 @@ export class EngineTunnel {
               ];
 
         const env = { ...process.env };
+        // Its log is read for the tunnel's state, so it has to be the plain one.
+        delete env.TUNNEL_LOG_OUTPUT;
+        delete env.TUNNEL_MANAGEMENT_OUTPUT;
         // Keep the tunnel token in the environment so other local users cannot read it from argv.
         if (input.mode === "token" && input.encryptedToken) {
           env.TUNNEL_TOKEN = this.opts.secrets.decrypt(input.encryptedToken);
@@ -163,10 +211,8 @@ export class EngineTunnel {
             const url = QUICK_URL.exec(line)?.[0];
             if (url) this.#quickUrl = url.toLowerCase();
           }
-          if (CONNECTED.test(line)) {
-            this.#restarts = 0;
-            this.#setState("online");
-          }
+          if (isRejectedToken(line)) this.#tokenRejected = true;
+          this.#onEdge(line);
         };
 
         for (const stream of [child.stdout, child.stderr]) {
@@ -188,29 +234,23 @@ export class EngineTunnel {
         child.on("close", (code) => {
           if (this.#child !== child || this.#generation !== generation) return;
           this.#child = undefined;
+          this.#edge.clear();
           if (this.#stopping) return;
           this.#quickUrl = null;
           const last = [...this.#logs].reverse().find((l) => /ERR|error|failed/i.test(l));
-          this.#error = `cloudflared stopped (code ${code ?? "?"})${last ? `: ${last}` : ""}`;
+          this.#error = this.#tokenRejected
+            ? "Cloudflare didn't accept this tunnel's token. Copy it again from the Cloudflare dashboard."
+            : `cloudflared stopped (code ${code ?? "?"})${last ? `: ${last}` : ""}`;
           this.#setState("failed");
-          if (this.#restarts < MAX_RESTARTS) {
-            this.#restarts++;
-            const delay = 2000 * 2 ** (this.#restarts - 1);
-            this.#note(`Trying again in ${Math.round(delay / 1000)}s`);
-            this.#retryTimer = setTimeout(() => {
-              this.#retryTimer = undefined;
-              if (!this.#stopping && this.#generation === generation) {
-                this.#launch(input, generation);
-              }
-            }, delay);
-            this.#retryTimer.unref();
-          }
+          this.#retry(input, generation);
         });
       })
       .catch((error: unknown) => {
         if (this.#generation !== generation) return;
         this.#error = error instanceof Error ? error.message : String(error);
         this.#setState("failed");
+        // Usually its download, on a computer that isn't online yet.
+        this.#retry(input, generation);
       });
   }
 }

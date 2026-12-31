@@ -18,7 +18,11 @@ team must be individually revocable.
 - **Device credential:** each paired client device holds a long-lived, rotating **refresh token** bound to the device
   record, stored in the OS keychain by the client's main process.
 - **Access tokens:** short-lived (≈10 minutes), obtained with the refresh token; refresh tokens rotate on use, and reuse
-  of an old refresh token revokes the device (theft detection).
+  of an old refresh token revokes the device (theft detection). An old token counts as used once the client uses either
+  half of the pair it got for it, not when the engine answers: an answer lost on the way (a phone changing networks, a
+  tunnel restarting, an app killed before saving it) may be asked for again, and the lost pair stops working. Until
+  then a stolen copy of the old token works too, once: using what it got marks the old token, so the owner's next try
+  with it revokes the device. *(Changed 31 Dec 2026.)*
 - **WebSockets** authenticate with a single-use, short-lived ticket obtained over the authenticated HTTP API — never a
   token in the URL.
 - **Optional second factor:** TOTP for owners/admins on remote daemons (recommended, not forced in V1).

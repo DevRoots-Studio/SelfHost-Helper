@@ -143,6 +143,9 @@ export class SubdomainSurfaceController {
     if (!invite) {
       return reply.status(400).send(renderInvalidJoinPage());
     }
+    if (!this.remote.isOwnInvite(invite)) {
+      return reply.status(400).send(renderInvalidJoinPage("elsewhere"));
+    }
     const ws = await this.store.run((db) => identityQueries(this.store.t).getWorkspace(db));
     const workspaceName = ws?.name ?? "SelfHost Helper";
     return reply.status(200).send(renderJoinPage({ workspaceName, invite }));

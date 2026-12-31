@@ -135,7 +135,7 @@ export function renderJoinPage(input: { workspaceName: string; invite: InviteLin
   <main class="card">
     <span class="badge">${escapeHtml(transportLabel)}</span>
     <h1>Join ${escapeHtml(input.workspaceName)}</h1>
-    <p>You were invited to a SelfHost Helper workspace hosted at <strong>${escapeHtml(input.invite.address)}</strong>. Open the link in the desktop app, or join from the CLI.</p>
+    <p>You were invited to a SelfHost Helper workspace hosted at <strong>${escapeHtml(input.invite.address)}</strong>. Open the link in the app on this phone or computer, or join from the CLI.</p>
 
     <a class="primary" href="${escapeHtml(protoLink)}">Open in SelfHost Helper</a>
 
@@ -184,7 +184,18 @@ export function renderJoinPage(input: { workspaceName: string; invite: InviteLin
 </html>`;
 }
 
-export function renderInvalidJoinPage(): string {
+/** `elsewhere`: a whole link, but for an engine other than the one serving the page. */
+export function renderInvalidJoinPage(why: "incomplete" | "elsewhere" = "incomplete"): string {
+  const [title, text] =
+    why === "elsewhere"
+      ? [
+          "This invite isn't for this workspace",
+          "Its address leads somewhere else, or the workspace has moved since. Ask the person who invited you for a new link.",
+        ]
+      : [
+          "This invite link is incomplete",
+          "Ask the workspace owner or administrator to copy the full invite link and send it again.",
+        ];
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -216,8 +227,8 @@ export function renderInvalidJoinPage(): string {
 </head>
 <body>
   <main class="card">
-    <h1>This invite link is incomplete</h1>
-    <p>Ask the workspace owner or administrator to copy the full invite link and send it again.</p>
+    <h1>${escapeHtml(title)}</h1>
+    <p>${escapeHtml(text)}</p>
   </main>
 </body>
 </html>`;

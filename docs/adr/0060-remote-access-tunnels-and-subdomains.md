@@ -45,6 +45,14 @@ ADR-0020 already selected Cloudflare Tunnel as the NAT-traversal mechanism for t
      - `webLink`: clickable `https://join.<domain>/join?…` (or `https://<quick>.trycloudflare.com/join?…`) when a tunnel is online, else `null`
      - `transport`: `"tunnel"` (reachable from anywhere) or `"direct"` (LAN/direct only), or `null` when remote access is off.
 
+4. **Staying reachable, and what the tunnel is trusted with** *(added 31 Dec 2026)*.
+   - **Online means Cloudflare can reach the engine.** `cloudflared` keeps running without a connection, so the state follows its connections' own log lines, not the process.
+   - **It never gives up.** The tunnel may be the only way in to a computer that was offline for an hour, so a stopped `cloudflared` is started again forever (2 s, doubling to a minute). Only a token Cloudflare refuses is final.
+   - **New engine subdomains restart `cloudflared`**, a second after the change is answered: it reads the hosts it routes once, when it starts.
+   - **Wrong codes and signatures are limited per visitor.** Through the tunnel every socket is `cloudflared`'s, so `CF-Connecting-IP` (set by Cloudflare over whatever the caller sent) says who it is, an IPv6 `/64` counting as one. It's only believed for requests from this computer to the tunnel's own hosts.
+   - **The join page only vouches for this engine.** An invite's address is in its link, so a link to `join.<domain>` with another address gets "not for this workspace" instead of this workspace's name on someone else's invite.
+   - **Settings change one at a time**, so two owners' changes don't undo each other.
+
 ## Consequences
 
 - **Positive:**

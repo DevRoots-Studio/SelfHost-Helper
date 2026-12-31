@@ -1,3 +1,4 @@
+import type { IncomingHttpHeaders } from "node:http";
 import os from "node:os";
 import { Logger } from "@nestjs/common";
 import { ORPCError } from "@orpc/server";
@@ -5,6 +6,7 @@ import {
   SUBDOMAIN_ROLES,
   parseWorkspaceDomain,
   resolveSubdomains,
+  type InviteLink,
   type RemoteAccess,
   type RemoteTunnelStatus,
   type ResolvedSubdomains,
@@ -19,6 +21,7 @@ import type { EventBus } from "../../core/events/event-bus.js";
 import type { SecretBox } from "../../core/secrets/secret-box.js";
 import { loadOrCreateTlsIdentity, type TlsIdentity } from "../../core/tls/certificate.js";
 import type { Caller } from "../../gateway/access.js";
+import { clientAddress, isLoopback } from "../../gateway/client-address.js";
 import type { EngineTunnel } from "./engine-tunnel.js";
 import type { RemoteListener } from "./remote-listener.js";
 
@@ -42,6 +45,25 @@ interface Settings {
 
 const DEFAULTS: Settings = { enabled: false, host: "0.0.0.0", port: 7443 };
 const DEFAULT_TUNNEL: TunnelSettings = { mode: "off", autoStart: false };
+/** Lets the answer to a domain change out before the tunnel it may travel through restarts. */
+const RESTART_DELAY_MS = 1000;
+
+interface StartTunnelInput {
+  mode: "quick" | "token";
+  token?: string;
+  baseDomain?: string;
+  prefixes?: SubdomainPrefixesPatch;
+  overrides?: SubdomainOverrides;
+  appHostPattern?: string | null;
+  autoStart: boolean;
+}
+
+interface UpdateSubdomainsInput {
+  baseDomain: string | null;
+  prefixes?: SubdomainPrefixesPatch;
+  overrides?: SubdomainOverrides;
+  appHostPattern?: string | null;
+}
 
 export interface InviteTarget {
   transport: "tunnel" | "direct";
@@ -65,7 +87,10 @@ export class RemoteAccessService {
   #boundHost: string | undefined;
   #subdomains: ResolvedSubdomains | null = null;
   #workspaceId: string | undefined;
-  #tunnelOpGen = 0;
+  /** Changes run one at a time: each reads the saved settings, then writes them back whole. */
+  #changes: Promise<unknown> = Promise.resolve();
+  #restartTimer: NodeJS.Timeout | undefined;
+  #closing = false;
 
   constructor(
     private readonly store: Store,
@@ -77,19 +102,74 @@ export class RemoteAccessService {
   ) {}
 
   /** After the local listener is up: start direct remote access and/or auto-start the tunnel. */
-  async resume(): Promise<void> {
-    const settings = await this.#settings();
-    this.#syncSubdomains(settings);
-    const tunnelAuto = settings.tunnel?.autoStart && settings.tunnel.mode !== "off";
-    await this.#applyListener(settings, Boolean(tunnelAuto));
-    if (tunnelAuto && this.#boundPort !== undefined) {
-      this.#startTunnelProcess(settings);
-    }
+  resume(): Promise<void> {
+    return this.#exclusive(async () => {
+      const settings = await this.#settings();
+      this.#syncSubdomains(settings);
+      const tunnelAuto = settings.tunnel?.autoStart && settings.tunnel.mode !== "off";
+      await this.#applyListener(settings, Boolean(tunnelAuto));
+      if (tunnelAuto && this.#boundPort !== undefined) {
+        this.#startTunnelProcess(settings);
+      }
+    });
   }
 
   async shutdown(): Promise<void> {
+    clearTimeout(this.#restartTimer);
+    // A change under way may still start something; stop after it.
+    this.#closing = true;
+    await this.#changes;
+    clearTimeout(this.#restartTimer);
     this.tunnel.stop();
     await this.listener.stop();
+  }
+
+  #exclusive<T>(change: () => Promise<T>): Promise<T> {
+    if (this.#closing) return Promise.reject(new Error("The engine is stopping"));
+    const result = this.#changes.then(change);
+    this.#changes = result.catch(() => {});
+    return result;
+  }
+
+  /** Hosts the engine answers on through its tunnel right now. */
+  #tunnelHosts(): string[] {
+    const { state, quickUrl } = this.tunnel.status();
+    if (state === "off") return [];
+    const s = this.#subdomains;
+    return [
+      ...(quickUrl ? [new URL(quickUrl).host] : []),
+      ...(s ? [s.api, s.join, s.hooks, s.status] : []),
+    ];
+  }
+
+  /** Whether a request came through the engine's own tunnel: from this computer, for its hosts. */
+  viaTunnel(host: string | undefined, socketAddress: string | undefined): boolean {
+    if (!host || !isLoopback(socketAddress)) return false;
+    return this.#tunnelHosts().includes(host.toLowerCase().replace(/:\d+$/, ""));
+  }
+
+  /** Who a request comes from, for limiting wrong codes and signatures (gateway/client-address). */
+  addressOf(request: {
+    headers: IncomingHttpHeaders;
+    raw: { socket?: { remoteAddress?: string } };
+  }): string | undefined {
+    const socketAddress = request.raw.socket?.remoteAddress;
+    return clientAddress({
+      socketAddress,
+      viaTunnel: this.viaTunnel(request.headers.host, socketAddress),
+      connectingIp: request.headers["cf-connecting-ip"],
+    });
+  }
+
+  /**
+   * Whether an invite leads to this engine's own tunnel, the only kind that gets a join page. The
+   * page only vouches for those: its address is in the link, so anyone could make one that shows
+   * this workspace's name but leads elsewhere. Direct invites are `selfhost://` links.
+   */
+  isOwnInvite(invite: InviteLink): boolean {
+    const { quickUrl } = this.tunnel.status();
+    const host = invite.address.toLowerCase().replace(/:443$/, "");
+    return host === this.#subdomains?.api || (!!quickUrl && host === new URL(quickUrl).host);
   }
 
   /** Currently configured purpose-built subdomains (used by host-isolation hook and Domains). */
@@ -149,7 +229,14 @@ export class RemoteAccessService {
     };
   }
 
-  async update(
+  update(
+    caller: Caller,
+    input: { enabled: boolean; host?: string; port?: number },
+  ): Promise<RemoteAccess> {
+    return this.#exclusive(() => this.#update(caller, input));
+  }
+
+  async #update(
     caller: Caller,
     input: { enabled: boolean; host?: string; port?: number },
   ): Promise<RemoteAccess> {
@@ -167,15 +254,9 @@ export class RemoteAccessService {
       ...(input.port !== undefined && { port: input.port }),
     };
     await this.#saveSettings(next);
-    const opGen = this.#tunnelOpGen;
     const tunnelLive = this.tunnel.status().state !== "off";
     const prevOrigin = this.#originUrl();
     await this.#applyListener(next, tunnelLive);
-    if (opGen !== this.#tunnelOpGen) {
-      const latest = await this.#settings();
-      await this.#applyListener(latest, this.tunnel.status().state !== "off");
-      return this.#view(latest);
-    }
     const nextOrigin = this.#originUrl();
     if (tunnelLive) {
       if (!nextOrigin) {
@@ -197,18 +278,11 @@ export class RemoteAccessService {
     return this.#view(next);
   }
 
-  async startTunnel(
-    caller: Caller,
-    input: {
-      mode: "quick" | "token";
-      token?: string;
-      baseDomain?: string;
-      prefixes?: SubdomainPrefixesPatch;
-      overrides?: SubdomainOverrides;
-      appHostPattern?: string | null;
-      autoStart: boolean;
-    },
-  ): Promise<RemoteAccess> {
+  startTunnel(caller: Caller, input: StartTunnelInput): Promise<RemoteAccess> {
+    return this.#exclusive(() => this.#startTunnel(caller, input));
+  }
+
+  async #startTunnel(caller: Caller, input: StartTunnelInput): Promise<RemoteAccess> {
     this.#requireOwner(caller);
     const current = await this.#settings();
     const prevTunnel = current.tunnel ?? DEFAULT_TUNNEL;
@@ -272,19 +346,10 @@ export class RemoteAccessService {
         autoStart: input.autoStart,
       },
     };
-    const opGen = ++this.#tunnelOpGen;
     await this.#saveSettings(next);
     this.#syncSubdomains(next);
 
     await this.#applyListener(next, true);
-    if (opGen !== this.#tunnelOpGen) {
-      // A later stopTunnel/removeTunnel/startTunnel superseded this start while awaiting bind.
-      const latest = await this.#settings();
-      if (this.tunnel.status().state === "off") {
-        await this.#applyListener(latest, false);
-      }
-      return this.#view(latest);
-    }
     if (this.#boundPort === undefined) {
       this.tunnel.stop();
       throw new ORPCError("INTERNAL_SERVER_ERROR", {
@@ -299,9 +364,13 @@ export class RemoteAccessService {
     return this.#view(next);
   }
 
-  async stopTunnel(caller: Caller): Promise<RemoteAccess> {
+  stopTunnel(caller: Caller): Promise<RemoteAccess> {
+    return this.#exclusive(() => this.#stopTunnel(caller));
+  }
+
+  async #stopTunnel(caller: Caller): Promise<RemoteAccess> {
     this.#requireOwner(caller);
-    this.#tunnelOpGen++;
+    clearTimeout(this.#restartTimer);
     const current = await this.#settings();
     const prevTunnel = current.tunnel ?? DEFAULT_TUNNEL;
     const next: Settings = {
@@ -315,9 +384,13 @@ export class RemoteAccessService {
     return this.#view(next);
   }
 
-  async removeTunnel(caller: Caller): Promise<RemoteAccess> {
+  removeTunnel(caller: Caller): Promise<RemoteAccess> {
+    return this.#exclusive(() => this.#removeTunnel(caller));
+  }
+
+  async #removeTunnel(caller: Caller): Promise<RemoteAccess> {
     this.#requireOwner(caller);
-    this.#tunnelOpGen++;
+    clearTimeout(this.#restartTimer);
     const current = await this.#settings();
     const next: Settings = {
       ...current,
@@ -338,20 +411,22 @@ export class RemoteAccessService {
     return this.#view(next);
   }
 
-  async updateSubdomains(
-    caller: Caller,
-    input: {
-      baseDomain: string | null;
-      prefixes?: SubdomainPrefixesPatch;
-      overrides?: SubdomainOverrides;
-      appHostPattern?: string | null;
-    },
-  ): Promise<RemoteAccess> {
+  updateSubdomains(caller: Caller, input: UpdateSubdomainsInput): Promise<RemoteAccess> {
+    return this.#exclusive(() => this.#updateSubdomains(caller, input));
+  }
+
+  async #updateSubdomains(caller: Caller, input: UpdateSubdomainsInput): Promise<RemoteAccess> {
     this.#requireOwner(caller);
     const current = await this.#settings();
     const prevTunnel = current.tunnel ?? DEFAULT_TUNNEL;
+    const prevHosts = this.#engineHosts();
 
     if (input.baseDomain === null) {
+      if (prevTunnel.mode === "token" && this.tunnel.status().state !== "off") {
+        throw new ORPCError("CONFLICT", {
+          message: "Stop the tunnel before removing its domain: it needs one to be reachable.",
+        });
+      }
       const next: Settings = {
         ...current,
         tunnel: {
@@ -411,8 +486,33 @@ export class RemoteAccessService {
       baseDomain: parsedDomain.baseDomain,
       appHostPattern,
     });
+    if (prevTunnel.mode === "token" && this.#engineHosts() !== prevHosts) this.#restartSoon();
     this.notifyTunnelState(this.tunnel.status().state);
     return this.#view(next);
+  }
+
+  /** The engine's own hosts, as cloudflared's routing rules list them. */
+  #engineHosts(): string {
+    const s = this.#subdomains;
+    return s ? [s.api, s.join, s.hooks, s.status].join(" ") : "";
+  }
+
+  /**
+   * cloudflared reads which hosts to route once, when it starts, so new ones need it restarted.
+   * A moment later, because the owner may be making this very change through the tunnel.
+   */
+  #restartSoon(): void {
+    if (this.tunnel.status().state === "off") return;
+    clearTimeout(this.#restartTimer);
+    this.#restartTimer = setTimeout(() => {
+      this.#exclusive(async () => {
+        if (this.tunnel.status().state === "off") return;
+        this.#startTunnelProcess(await this.#settings());
+      }).catch((error: unknown) => {
+        this.#log.error(`Couldn't restart the tunnel for its new domains: ${String(error)}`);
+      });
+    }, RESTART_DELAY_MS);
+    this.#restartTimer.unref();
   }
 
   /** Notify connected clients when the engine tunnel changes state. */
@@ -441,6 +541,7 @@ export class RemoteAccessService {
   }
 
   #startTunnelProcess(settings: Settings): void {
+    clearTimeout(this.#restartTimer);
     const tunnel = settings.tunnel;
     const originUrl = this.#originUrl();
     if (!tunnel || tunnel.mode === "off" || !originUrl) return;

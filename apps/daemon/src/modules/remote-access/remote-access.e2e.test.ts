@@ -41,6 +41,7 @@ function makeFakeCloudflared(dir: string): string {
       [
         "@echo off",
         'if "%1"=="--version" (echo cloudflared version 2026.1.0 & exit /b 0)',
+        'echo started>>"%~dp0starts.txt"',
         "echo https://fake-engine-test.trycloudflare.com",
         "echo INF Registered tunnel connection connIndex=0",
         "ping -n 30 127.0.0.1 >nul",
@@ -54,6 +55,7 @@ function makeFakeCloudflared(dir: string): string {
     [
       "#!/bin/sh",
       'if [ "$1" = "--version" ]; then echo "cloudflared version 2026.1.0"; exit 0; fi',
+      'echo started >> "$(dirname "$0")/starts.txt"',
       'echo "https://fake-engine-test.trycloudflare.com"',
       'echo "INF Registered tunnel connection connIndex=0"',
       "sleep 30",
@@ -68,6 +70,8 @@ function httpsRequest(opts: {
   hostHeader: string;
   method: string;
   path: string;
+  headers?: Record<string, string>;
+  body?: string;
 }): Promise<{
   status: number;
   headers: Record<string, string | string[] | undefined>;
@@ -81,7 +85,7 @@ function httpsRequest(opts: {
         method: opts.method,
         path: opts.path,
         rejectUnauthorized: false,
-        headers: { host: opts.hostHeader },
+        headers: { host: opts.hostHeader, ...opts.headers },
       },
       (res) => {
         const chunks: Buffer[] = [];
@@ -96,7 +100,7 @@ function httpsRequest(opts: {
       },
     );
     req.on("error", reject);
-    req.end();
+    req.end(opts.body);
   });
 }
 
@@ -319,6 +323,48 @@ describe("remote access (end to end)", () => {
     expect(joinRes.body).toContain("Open in SelfHost Helper");
     expect(joinRes.body).toContain("api.shh.example.com");
 
+    // Its address is only a link's word: the page never vouches for another engine's.
+    for (const query of [
+      `code=${invite.code}&address=evil.example.net`,
+      `code=${invite.code}&address=evil.example.net:7443&fingerprint=${encodeURIComponent(
+        "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      )}`,
+      // This engine's key is public, so it proves nothing about the address next to it.
+      `code=${invite.code}&address=evil.example.net:7443&fingerprint=${encodeURIComponent(
+        (await local.remoteAccess.get()).fingerprint!,
+      )}`,
+    ]) {
+      const elsewhere = await httpsRequest({
+        port: originPort,
+        hostHeader: "join.shh.example.com",
+        method: "GET",
+        path: `/join?${query}`,
+      });
+      expect(elsewhere.status).toBe(400);
+      expect(elsewhere.body).toContain("for this workspace");
+      expect(elsewhere.body).not.toContain("evil.example.net");
+    }
+    const customAddress = await local.invites.create({ roleIds: [], address: "my.example.org" });
+    expect(customAddress.link).toContain("address=my.example.org");
+    expect(customAddress.webLink).toBeNull();
+
+    // Wrong codes only slow down who sent them, though everyone comes through cloudflared.
+    const redeem = (from: string, host = "api.shh.example.com") =>
+      httpsRequest({
+        port: originPort,
+        hostHeader: host,
+        method: "POST",
+        path: "/invites/redeem",
+        headers: { "content-type": "application/json", "cf-connecting-ip": from },
+        body: JSON.stringify({ code: "AAAA-BBBB-CCCC", displayName: "Eve", device }),
+      });
+    for (let i = 0; i < 10; i++) expect((await redeem("203.0.113.7")).status).toBe(401);
+    expect((await redeem("203.0.113.7")).status).toBe(429);
+    expect((await redeem("203.0.113.8")).status).toBe(401);
+    // A request that didn't come for the tunnel's hosts can't pick its own address.
+    for (let i = 0; i < 10; i++) await redeem(`198.51.100.${i}`, "127.0.0.1");
+    expect((await redeem("198.51.100.99", "127.0.0.1")).status).toBe(429);
+
     const joinBlocked = await httpsRequest({
       port: originPort,
       hostHeader: "join.shh.example.com",
@@ -386,6 +432,9 @@ describe("remote access (end to end)", () => {
 
     // Updating subdomain prefixes, exact overrides, wildcard apps, and regex pattern works live
     // without stopping the tunnel or re-entering the tunnel token.
+    const starts = () =>
+      fs.readFileSync(path.join(fakeDir, "starts.txt"), "utf8").trim().split("\n").length;
+    const startsBefore = starts();
     const updated = await local.remoteAccess.updateSubdomains({
       baseDomain: "*.workspace1.example.com",
       prefixes: { api: "engine", join: "invite" },
@@ -405,7 +454,23 @@ describe("remote access (end to end)", () => {
       overrides: { hooks: "wh.custom.io" },
     });
 
-    // Host isolation immediately enforces the live-updated exact override without restarting cloudflared.
+    // cloudflared only reads the hosts it routes when it starts: it's restarted with the new ones.
+    const config = path.join(daemon.config.dataDir, "tools", "cloudflared", "engine-tunnel.yml");
+    await waitFor(
+      async () => starts(),
+      (n) => n > startsBefore,
+    );
+    expect(starts()).toBe(startsBefore + 1);
+    const routed = fs.readFileSync(config, "utf8");
+    expect(routed).toContain("hostname: engine.workspace1.example.com");
+    expect(routed).toContain("hostname: wh.custom.io");
+    expect(routed).not.toContain("api.shh.example.com");
+    await waitFor(
+      () => local.remoteAccess.get(),
+      (r) => r.tunnel.state === "online",
+    );
+
+    // Host isolation enforces the live-updated exact override at once.
     const overriddenHooksBlocked = await httpsRequest({
       port: originPort,
       hostHeader: "wh.custom.io",
@@ -435,6 +500,21 @@ describe("remote access (end to end)", () => {
     });
     expect(cleared.tunnel.subdomains?.hooks).toBe("hooks.workspace1.example.com");
     expect(cleared.tunnel.subdomains?.appHostPattern).toBeNull();
+
+    // Without a domain the tunnel would be online with nothing kept apart.
+    expect(await codeOf(local.remoteAccess.updateSubdomains({ baseDomain: null }))).toBe(
+      "CONFLICT",
+    );
+
+    // Changes made at the same time don't undo each other.
+    await Promise.all([
+      local.remoteAccess.startTunnel({ mode: "token", autoStart: true }),
+      local.remoteAccess.updateSubdomains({ baseDomain: "both.example.com" }),
+    ]);
+    expect((await local.remoteAccess.get()).tunnel).toMatchObject({
+      autoStart: true,
+      subdomains: { baseDomain: "both.example.com" },
+    });
 
     const removed = await local.remoteAccess.removeTunnel();
     expect(removed.tunnel).toMatchObject({

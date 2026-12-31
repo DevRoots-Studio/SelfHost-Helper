@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { ALL_PERMISSIONS, OWNER_SETUP_CODE_FILE, serializePermissions } from "@selfhost/contracts";
 import { createStore, openDatabase, type Store } from "@selfhost/db";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TTL_MS } from "./access-tokens.js";
 import { AuthService, REFRESH_TOKEN_TTL_MS } from "./auth.service.js";
 
@@ -113,6 +113,7 @@ describe("AuthService", () => {
     it("revokes the device when an old refresh token is reused", async () => {
       const first = await redeemOwner();
       const second = await auth.refresh(first.refreshToken);
+      expect(auth.authenticate(second.accessToken)).toBeDefined(); // the new pair arrived
 
       await expect(auth.refresh(first.refreshToken)).rejects.toThrow("Session expired or revoked");
       // The thief's copy is dead, and so is the legitimate chain: re-pairing is required.
@@ -123,13 +124,77 @@ describe("AuthService", () => {
       expect(events.map((e) => e.action)).toContain("device.revoked");
     });
 
-    it("lets only one of two concurrent refreshes win, and treats the other as reuse", async () => {
+    it("revokes the device when an old token returns after its successor was refreshed", async () => {
       const first = await redeemOwner();
-      const results = await Promise.allSettled([
+      const second = await auth.refresh(first.refreshToken);
+      const third = await auth.refresh(second.refreshToken);
+      await expect(auth.refresh(first.refreshToken)).rejects.toThrow("Session expired or revoked");
+      await expect(auth.refresh(third.refreshToken)).rejects.toThrow("Session expired or revoked");
+    });
+
+    it("accepts a token again when the answer to it never arrived", async () => {
+      const first = await redeemOwner();
+      const lost = await auth.refresh(first.refreshToken);
+      now += 60 * 60_000; // an hour offline
+      const second = await auth.refresh(first.refreshToken);
+
+      // Only the newest pair works, and the lost one is dead without counting as theft.
+      expect(auth.authenticate(lost.accessToken)).toBeUndefined();
+      await expect(auth.refresh(lost.refreshToken)).rejects.toThrow("Session expired or revoked");
+      expect(auth.authenticate(second.accessToken)?.deviceId).toBe(first.deviceId);
+      const third = await auth.refresh(second.refreshToken);
+      expect(auth.authenticate(third.accessToken)?.deviceId).toBe(first.deviceId);
+    });
+
+    it("accepts it again after an engine restart too", async () => {
+      const first = await redeemOwner();
+      await auth.refresh(first.refreshToken);
+      const restarted = makeService();
+      await restarted.init();
+      const second = await restarted.refresh(first.refreshToken);
+      expect(restarted.authenticate(second.accessToken)?.deviceId).toBe(first.deviceId);
+      await expect(restarted.refresh(first.refreshToken)).rejects.toThrow(
+        "Session expired or revoked",
+      );
+    });
+
+    it("leaves one working pair after two concurrent refreshes", async () => {
+      const first = await redeemOwner();
+      const pairs = await Promise.all([
         auth.refresh(first.refreshToken),
         auth.refresh(first.refreshToken),
       ]);
-      expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+      const working = pairs.filter((p) => auth.authenticate(p.accessToken));
+      expect(working).toHaveLength(1);
+      await expect(auth.refresh(working[0]!.refreshToken)).resolves.toBeDefined();
+    });
+
+    it("notices when an old token is used up while a copy of it is being refreshed", async () => {
+      const first = await redeemOwner();
+      const second = await auth.refresh(first.refreshToken);
+      // The owner's first request with the new pair lands after the copy was looked up.
+      const { tx } = store;
+      vi.spyOn(store, "tx").mockImplementationOnce(async (fn) => {
+        expect(auth.authenticate(second.accessToken)).toBeDefined();
+        await store.run(async () => {}); // the mark is written
+        return tx(fn);
+      });
+      await expect(auth.refresh(first.refreshToken)).rejects.toThrow("Session expired or revoked");
+      const events = await store.run((db) => db.select().from(store.t.auditEvents));
+      expect(events.map((e) => e.action)).toContain("device.revoked");
+    });
+
+    it("refreshes nothing until a used token could be marked", async () => {
+      const first = await redeemOwner();
+      const second = await auth.refresh(first.refreshToken);
+      const run = vi.spyOn(store, "run").mockRejectedValueOnce(new Error("disk full"));
+      expect(auth.authenticate(second.accessToken)).toBeDefined();
+      await vi.waitFor(() => expect(run).toHaveBeenCalled());
+      run.mockRestore();
+      // The mark is written first, so the copy is still recognised.
+      await expect(auth.refresh(first.refreshToken)).rejects.toThrow("Session expired or revoked");
+      const events = await store.run((db) => db.select().from(store.t.auditEvents));
+      expect(events.map((e) => e.action)).toContain("device.revoked");
     });
 
     it("rejects unknown and expired refresh tokens", async () => {

@@ -137,9 +137,9 @@ not only through the API or CLI.
   end with a per-user secret kept in `%LOCALAPPDATA%`, so another account on the computer can't
   create them first and receive the app's token or app secrets.
 - **Wrong setup and invite codes over the network are limited:** 10 per address in 10 minutes,
-  then `TOO_MANY_REQUESTS` until the window passes. Only failures count; the address comes from
-  the socket, never a header. Token refresh isn't limited: refresh tokens can't be guessed, and
-  behind a tunnel every device can share one address.
+  then `TOO_MANY_REQUESTS` until the window passes. Only failures count. The address comes from
+  the socket; only for the engine's own Cloudflare Tunnel does it come from `CF-Connecting-IP`
+  (ADR-0060). Token refresh isn't limited: refresh tokens can't be guessed.
 - **Database** (ADR-0007): SQLite or Postgres through Drizzle, with migrations for both and a
   schema parity test. UUIDv7 ids (ADR-0024).
 - **Event bus and durable job queue** (ADR-0023): leases, retries, and recovery after a restart.
@@ -149,7 +149,7 @@ not only through the API or CLI.
 ### Identity and team (ADR-0008, ADR-0009)
 
 - Owner setup code (`selfhost pair`) and device pairing. Rotating refresh tokens with reuse
-  detection; in-memory access tokens with instant revocation. On the engine's own computer the
+  detection that forgives an answer lost on the way (ADR-0008); in-memory access tokens with instant revocation. On the engine's own computer the
   app signs the owner in again by itself when the keychain lost its token (ADR-0039).
 - Roles (Admin, Developer, Operator, Viewer, plus custom ones) with bitwise permissions and
   hierarchy rules. Also members, invites, devices and the audit log.
@@ -294,6 +294,8 @@ not only through the API or CLI.
   - **Purpose-built subdomains (ADR-0060):** a configured base domain or wildcard pattern (`*.workspace1.domain.com` or `workspace1.domain.com`) fans out into five isolated subdomains (`api.<domain>` for desktop/CLI API + SSE, `join.<domain>` for clickable HTTPS invite handoff pages, `hooks.<domain>` for CA-verified Git webhooks, `status.<domain>` for public uptime probes, and `*.apps.<domain>` or root `*.<domain>` as the hosted apps namespace). Owners can also configure exact per-role hostname overrides, an optional glob or `/regex/` allowed app hostname pattern, and edit domains live while the tunnel is running. The daemon enforces host-based route boundaries per subdomain and reserves engine subdomains against app domain conflicts.
   - **Direct HTTPS (ADR-0010):** optional LAN/VPS/Tailscale listener with a self-signed identity that clients pin by SPKI public key.
 - Clients (`@selfhost/client-sdk/node`, desktop broker, and CLI) support both SPKI-pinned direct TLS and standard CA-verified HTTPS for tunneled daemons.
+- The tunnel is online only while Cloudflare has a connection to it, retries forever, and restarts
+  itself when the engine's subdomains change. The join page refuses invites to other engines.
 - Invites prefer the online tunnel and return both a clickable HTTPS `webLink` (`https://join.<domain>/join?…`) and `selfhost://join?…` link, plus `transport` (`"tunnel"` or `"direct"`). Both formats are accepted by the desktop app and `selfhost join`.
 - **UI & CLI:**
   - Settings → Engine → Remote access: Internet tunnel (quick or named + base/wildcard domain + live-editable subdomain prefixes, exact overrides, and glob/regex app hostname pattern + Cloudflare ingress snippet + logs) and Direct access (on/off, address/port, status, fingerprint)

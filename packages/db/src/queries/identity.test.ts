@@ -16,7 +16,7 @@ describe.each(TEST_DIALECTS)("identity queries (%s)", (_name, open) => {
   });
   afterEach(() => store.close());
 
-  async function seedDevice() {
+  async function seedDevice(prefix = "") {
     const userId = uuidv7();
     const deviceId = uuidv7();
     await store.tx(async (db) => {
@@ -33,7 +33,7 @@ describe.each(TEST_DIALECTS)("identity queries (%s)", (_name, open) => {
         id: uuidv7(),
         workspaceId: ws.id,
         deviceId,
-        tokenHash: "rt1",
+        tokenHash: `${prefix}rt1`,
         createdAt: 1,
         expiresAt: 100,
       });
@@ -85,11 +85,41 @@ describe.each(TEST_DIALECTS)("identity queries (%s)", (_name, open) => {
     expect(await store.run((db) => q.findRefreshToken(db, "unknown"))).toBeUndefined();
   });
 
-  it("rotates a refresh token only once", async () => {
-    await seedDevice();
-    const token = await store.run((db) => q.findRefreshToken(db, "rt1"));
-    expect(await store.run((db) => q.markRotated(db, token!.id, 5))).toBe(true);
-    expect(await store.run((db) => q.markRotated(db, token!.id, 6))).toBe(false);
+  it("marks the refresh tokens before one as used, and expires the ones after it", async () => {
+    const { deviceId } = await seedDevice();
+    const other = await seedDevice("other-");
+    const insert = (tokenHash: string, expiresAt = 100) =>
+      store.run((db) =>
+        q.insertRefreshToken(db, {
+          id: uuidv7(),
+          workspaceId: ws.id,
+          deviceId,
+          tokenHash,
+          createdAt: 1,
+          expiresAt,
+        }),
+      );
+    await insert("expired", 4);
+    await insert("rt2");
+    await insert("rt3");
+    const find = async (hash: string) => (await store.run((db) => q.findRefreshToken(db, hash)))!;
+    const rt2 = await find("rt2");
+    const rt3 = await find("rt3");
+
+    expect(await store.run((db) => q.expireRefreshTokensAfter(db, rt2, 5))).toEqual([rt3.id]);
+    await store.run((db) => q.markRotatedBefore(db, rt2, 5));
+
+    expect(await find("rt1")).toMatchObject({ rotatedAt: 5, expiresAt: 100 });
+    // Expired on purpose, not used: a copy coming back is no theft.
+    expect(await find("expired")).toMatchObject({ rotatedAt: null, expiresAt: 4 });
+    expect(await find("rt2")).toMatchObject({ rotatedAt: null, expiresAt: 100 });
+    expect(await find("rt3")).toMatchObject({ rotatedAt: null, expiresAt: 5 });
+    // Another device keeps its own.
+    expect(await find("other-rt1")).toMatchObject({
+      deviceId: other.deviceId,
+      rotatedAt: null,
+      expiresAt: 100,
+    });
   });
 
   it("revokes a device", async () => {

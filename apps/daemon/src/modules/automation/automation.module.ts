@@ -15,6 +15,7 @@ import { STORE } from "../../database/database.module.js";
 import { ProjectsModule, appBaseEnv } from "../projects/projects.module.js";
 import { DeploymentRunner } from "../projects/runtime/deployment-runner.js";
 import { ServiceRemovals } from "../projects/runtime/service-removals.js";
+import { RemoteAccessModule } from "../remote-access/remote-access.module.js";
 import { GitCli } from "../workbench/git/git-cli.js";
 import { AutomationStore } from "./automation-store.js";
 import { AutomationService } from "./automation.service.js";
@@ -61,7 +62,7 @@ class AutomationLifecycle implements OnModuleInit, OnApplicationBootstrap, OnApp
 
 /** Automatic deployments: push-to-deploy (ADR-0034) and scheduled redeploys (ADR-0048). */
 @Module({
-  imports: [ProjectsModule],
+  imports: [ProjectsModule, RemoteAccessModule],
   providers: [
     {
       provide: AutomationStore,

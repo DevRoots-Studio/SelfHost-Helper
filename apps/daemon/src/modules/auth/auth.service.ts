@@ -13,6 +13,7 @@ import {
   identityQueries,
   teamQueries,
   uuidv7,
+  uuidv7After,
   type Db,
   type IdentityQueries,
   type Store,
@@ -20,7 +21,7 @@ import {
 } from "@selfhost/db";
 import { DEFAULT_ROLES, basePermissions, defaultRolePermissions } from "@selfhost/domain";
 import type { EventBus } from "../../core/events/event-bus.js";
-import { AccessTokens, type Principal } from "./access-tokens.js";
+import { AccessTokens, type IssueOptions, type Principal } from "./access-tokens.js";
 import { generateShortCode, generateToken, hashSecret } from "./secrets.js";
 
 export const REFRESH_TOKEN_TTL_MS = 90 * 24 * 60 * 60 * 1000;
@@ -55,6 +56,10 @@ export class AuthService {
   /** Plain setup code while no owner exists; only ever shown locally. */
   #setupCode: string | null = null;
   #workspaceId: string | undefined;
+  /** Used-up refresh tokens still being marked as such; `refresh` waits for them. */
+  #marking: Promise<void> = Promise.resolve();
+  /** Per device, the newest refresh token whose pair was used and that isn't written down yet. */
+  readonly #used = new Map<string, { id: string; workspaceId: string; deviceId: string }>();
 
   constructor(
     private readonly store: Store,
@@ -322,7 +327,14 @@ export class AuthService {
     return this.#session(result, refreshToken, now);
   }
 
+  /**
+   * Trade a refresh token for the next one (ADR-0008). The old token only counts as used once the
+   * client has shown it received the new pair, by using either half. Until then it may come again:
+   * on a phone or behind a tunnel the answer is easily lost, and that isn't theft. A copy used
+   * after that still revokes the device.
+   */
   async refresh(refreshToken: string): Promise<SessionOutput> {
+    await this.#markUsed();
     const now = this.#now();
     const token = await this.store.run((db) =>
       this.#q.findRefreshToken(db, hashSecret(refreshToken)),
@@ -339,10 +351,14 @@ export class AuthService {
     }
 
     const next = generateToken("refresh");
-    const rotated = await this.store.tx(async (db) => {
-      if (!(await this.#q.markRotated(db, token.id, now))) return false;
+    const nextId = uuidv7After(token.id);
+    const undelivered = await this.store.tx(async (db) => {
+      // Checked again under the lock: it may have been used up since it was read above.
+      if (!(await this.#q.claimRefreshToken(db, token, now))) return null;
+      await this.#q.markRotatedBefore(db, token, now);
+      const expired = await this.#q.expireRefreshTokensAfter(db, token, now);
       await this.#q.insertRefreshToken(db, {
-        id: uuidv7(),
+        id: nextId,
         workspaceId: token.workspaceId,
         deviceId: token.deviceId,
         tokenHash: hashSecret(next),
@@ -350,14 +366,35 @@ export class AuthService {
         expiresAt: now + REFRESH_TOKEN_TTL_MS,
       });
       await this.#q.touchDevice(db, token.workspaceId, token.deviceId, now);
-      return true;
+      return expired;
     });
-    if (!rotated) {
-      // Lost a race with another use of the same token: also a reuse.
-      await this.#revokeForReuse(token.workspaceId, token.userId, token.deviceId, now);
-      throw invalidSession();
-    }
-    return this.#session(token, next, now);
+    if (!undelivered) return this.refresh(refreshToken); // which now sees why
+    this.accessTokens.revokeIssuedWith(undelivered);
+    const { workspaceId, deviceId } = token;
+    return this.#session(token, next, now, {
+      refreshTokenId: nextId,
+      onFirstUse: () => {
+        this.#used.set(deviceId, { id: nextId, workspaceId, deviceId });
+        this.#markUsed().catch((error: unknown) =>
+          this.#log(`Couldn't mark used refresh tokens yet: ${String(error)}`),
+        );
+      },
+    });
+  }
+
+  /**
+   * Clients used the tokens they were given: the refresh tokens before them are used up. One that
+   * couldn't be written stays in `#used`, and no refresh goes ahead until it is.
+   */
+  #markUsed(): Promise<void> {
+    const marked = this.#marking.then(async () => {
+      for (const [deviceId, token] of this.#used) {
+        await this.store.run((db) => this.#q.markRotatedBefore(db, token, this.#now()));
+        if (this.#used.get(deviceId) === token) this.#used.delete(deviceId);
+      }
+    });
+    this.#marking = marked.catch(() => {});
+    return marked;
   }
 
   /** Resolve a bearer access token. */
@@ -420,12 +457,20 @@ export class AuthService {
     this.#log(`Device ${deviceId} revoked: a refresh token was used twice`);
   }
 
-  #session(principal: Principal, refreshToken: string, now: number): SessionOutput {
-    const access = this.accessTokens.issue({
-      workspaceId: principal.workspaceId,
-      userId: principal.userId,
-      deviceId: principal.deviceId,
-    });
+  #session(
+    principal: Principal,
+    refreshToken: string,
+    now: number,
+    options?: IssueOptions,
+  ): SessionOutput {
+    const access = this.accessTokens.issue(
+      {
+        workspaceId: principal.workspaceId,
+        userId: principal.userId,
+        deviceId: principal.deviceId,
+      },
+      options,
+    );
     return {
       workspaceId: principal.workspaceId,
       userId: principal.userId,

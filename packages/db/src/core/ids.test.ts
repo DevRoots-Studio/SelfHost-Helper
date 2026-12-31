@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { uuidv7, uuidv7Time } from "./ids.js";
+import { uuidv7, uuidv7After, uuidv7Time } from "./ids.js";
 
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -19,6 +19,21 @@ describe("uuidv7", () => {
     const ids = Array.from({ length: 5000 }, () => uuidv7(now));
     expect([...ids].sort()).toEqual(ids);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("sorts after an id from before a restart that set the clock back", () => {
+    const at = Date.now() + 10 * 86_400_000;
+    const old = `${uuidv7(1).replace(
+      /^.{13}/,
+      at
+        .toString(16)
+        .padStart(12, "0")
+        .replace(/^(.{8})/, "$1-"),
+    )}`;
+    expect(uuidv7Time(old)).toBe(at);
+    const next = uuidv7After(old);
+    expect(next > old).toBe(true);
+    expect(uuidv7() > next).toBe(true);
   });
 
   it("never goes backwards when the clock does", () => {

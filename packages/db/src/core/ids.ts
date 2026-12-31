@@ -36,6 +36,17 @@ export function uuidv7(now: number = Date.now()): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+/**
+ * An id that sorts after `id`, for rows whose order matters. Ids of one process always do; after
+ * a restart with the clock set back, new ones would sort before older rows.
+ */
+export function uuidv7After(id: string): string {
+  const time = uuidv7Time(id);
+  // One past it, so the counter can't end up below the other's.
+  if (time >= lastMs && time >= Date.now()) return uuidv7(time + 1);
+  return uuidv7();
+}
+
 /** Epoch-ms timestamp embedded in a UUIDv7. */
 export function uuidv7Time(id: string): number {
   return parseInt(id.replace(/-/g, "").slice(0, 12), 16);

@@ -18,5 +18,6 @@ describe("invite handoff page", () => {
 
   it("renders a clean invalid invite page", () => {
     expect(renderInvalidJoinPage()).toContain("This invite link is incomplete");
+    expect(renderInvalidJoinPage("elsewhere")).toContain("isn&#39;t for this workspace");
   });
 });
