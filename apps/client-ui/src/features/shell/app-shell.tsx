@@ -4,6 +4,7 @@ import { HouseIcon, PanelLeftIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import { Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Button, Skeleton, Tooltip } from "../../components/ui";
 import { cn } from "../../lib/cn";
+import { isMobileApp, usePhone } from "../../lib/device/phone";
 import { isMac, TRAFFIC_LIGHTS_INSET } from "../../lib/platform";
 import { useMediaQuery } from "../../lib/use-media-query";
 import { AddAppDialog } from "../projects/add-app/add-app-dialog";
@@ -13,6 +14,7 @@ import { SettingsDialog } from "../settings/settings-dialog";
 import { openSettings } from "../settings/settings-state";
 import { useLiveEvents } from "../workspace/live-events";
 import { useMe } from "../workspace/use-me";
+import { PhoneShell } from "./phone/phone-shell";
 import { SidebarApps } from "./sidebar-apps";
 import { sidebarOpenAtom, toggleSidebar } from "./sidebar-state";
 import { WorkspaceSwitcher } from "./workspace-switcher";
@@ -32,9 +34,8 @@ const navActive = {
 };
 
 /**
- * The workspace window (V0 layout, T3 Code look): a sidebar with the workspace switcher, Home and
- * the apps; a main column with the title bar and the page. Both stay mounted while navigating;
- * only `children` (the route outlet) changes.
+ * A workspace open in the window: the layout for this device, the pop-ups any page can open, and
+ * the live events that keep it all current.
  */
 export function AppShell({
   connectionId,
@@ -43,6 +44,27 @@ export function AppShell({
   connectionId: string;
   children: ReactNode;
 }) {
+  const Shell = usePhone() ? PhoneShell : DesktopShell;
+  useLiveEvents(connectionId);
+  return (
+    <>
+      <Shell connectionId={connectionId}>{children}</Shell>
+      <Suspense fallback={null}>
+        <SettingsDialog connectionId={connectionId} />
+        <AddAppDialog connectionId={connectionId} />
+        <AppSettingsDialog connectionId={connectionId} />
+        <Welcome connectionId={connectionId} />
+      </Suspense>
+    </>
+  );
+}
+
+/**
+ * The workspace window (V0 layout, T3 Code look): a sidebar with the workspace switcher, Home and
+ * the apps; a main column with the title bar and the page. Both stay mounted while navigating;
+ * only `children` (the route outlet) changes.
+ */
+function DesktopShell({ connectionId, children }: { connectionId: string; children: ReactNode }) {
   const pinned = useAtomValue(sidebarOpenAtom);
   // From the keyboard the sidebar just goes; from the button it slides, showing where it went.
   const [instant, setInstant] = useState(false);
@@ -59,7 +81,6 @@ export function AppShell({
     toggleButton.current?.focus();
   };
   const mac = isMac();
-  useLiveEvents(connectionId);
 
   // Opening the overlay moves focus into it.
   useEffect(() => {
@@ -174,12 +195,6 @@ export function AppShell({
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
       </div>
-      <Suspense fallback={null}>
-        <SettingsDialog connectionId={connectionId} />
-        <AddAppDialog connectionId={connectionId} />
-        <AppSettingsDialog connectionId={connectionId} />
-        <Welcome connectionId={connectionId} />
-      </Suspense>
     </div>
   );
 }
@@ -187,6 +202,8 @@ export function AppShell({
 /** People coming from v0 bring their apps over first; everyone else gets the first-run guide. */
 function Welcome({ connectionId }: { connectionId: string }) {
   const v0 = useV0Offer(connectionId);
+  // The mobile app joins a workspace that's already set up, away from its computer.
+  if (isMobileApp()) return null;
   return v0 ? (
     <V0ImportDialog connectionId={connectionId} />
   ) : (
