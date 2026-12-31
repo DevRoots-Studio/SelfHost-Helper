@@ -474,7 +474,10 @@ To release:
    engines (`selfhost-X.Y.Z-<os>-<arch>`), `engine.json` and `engine.json.sig`, v0's
    `latest.yml` and `.exe`, and `SHA256SUMS.txt`. Then publish it, marked Latest: the desktop
    app installs the engine from the Latest release, and engines update from it.
-3. A v0 fix is released from the `v0` branch with `npm run publish:prod` on Windows (v0's native addon
+3. Until `release.yml` signs the Android app, build its signed APK by hand from the tag (see the
+   Android app, above), attach it to the draft as `SelfHost-Helper-X.Y.Z-android.apk`, and add its
+   line to `SHA256SUMS.txt`. Always the same key, or phones refuse the update. First done for 1.4.0.
+4. A v0 fix is released from the `v0` branch with `npm run publish:prod` on Windows (v0's native addon
    needs Visual Studio's C++ tools), not marked Latest (ADR-0056), and reaches v0 users with the
    next V1 release.
 
@@ -485,7 +488,7 @@ To release:
   The rules themselves are in the app (see Desktop app, above).
 
 - **The Android app in releases** (ADR-0061): sign it in `release.yml` with the key as a
-  `production` secret, attach the APK, and tell the app when a newer one is out. Then crash
+  `production` secret and attach the APK there (by hand for now), then tell the app when a newer one is out. Then crash
   notifications, scanning an invite's QR code, and iOS.
 
 ### Core features still missing
