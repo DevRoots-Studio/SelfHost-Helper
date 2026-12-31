@@ -1,5 +1,7 @@
-import { createRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { createRouter, useParams, type ErrorComponentProps } from "@tanstack/react-router";
 import { Alert, Button } from "./components/ui";
+import { ScreenSkeleton } from "./features/shell/phone/phone-shell";
+import { usePhone } from "./lib/device/phone";
 import { errorMessage } from "./lib/errors";
 import { routeTree } from "./routeTree.gen";
 
@@ -9,7 +11,7 @@ export function getRouter() {
     scrollRestoration: true,
     defaultPreload: "intent",
     defaultErrorComponent: RouteError,
-    defaultPendingComponent: () => null,
+    defaultPendingComponent: Pending,
   });
 }
 
@@ -17,6 +19,12 @@ declare module "@tanstack/react-router" {
   interface Register {
     router: ReturnType<typeof getRouter>;
   }
+}
+
+/** On phones a screen loading over the network shows its outline; windows load at once. */
+function Pending() {
+  const { connectionId } = useParams({ strict: false });
+  return usePhone() && connectionId !== undefined ? <ScreenSkeleton /> : null;
 }
 
 function RouteError({ error, reset }: ErrorComponentProps) {

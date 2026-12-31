@@ -244,7 +244,8 @@
 }
 
 /* A loading placeholder (components/ui/skeleton.tsx): a soft highlight sweeps across the
-   accent fill. It fades in after 150 ms so a fast load never flashes one. Reduced motion
+   accent fill. It fades in after 150 ms so a fast load never flashes one (`--skeleton-delay`
+   and `--skeleton-fade` change that for one that replaces another placeholder). Reduced motion
    swaps the sweep for a slow opacity breathe. */
 @keyframes skeleton-in {
   from {
@@ -272,12 +273,12 @@
   background-size: 200% 100%;
   background-repeat: no-repeat;
   animation:
-    skeleton-in 200ms ease 150ms backwards,
+    skeleton-in var(--skeleton-fade, 200ms) ease var(--skeleton-delay, 150ms) backwards,
     skeleton-shimmer 1.8s linear infinite;
   @media (prefers-reduced-motion: reduce) {
     background-image: none;
     animation:
-      skeleton-in 200ms ease 150ms backwards,
+      skeleton-in var(--skeleton-fade, 200ms) ease var(--skeleton-delay, 150ms) backwards,
       skeleton-breathe 2s ease-in-out infinite;
   }
 }

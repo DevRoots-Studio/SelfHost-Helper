@@ -3,6 +3,7 @@ import { CloudOffIcon, KeyRoundIcon } from "lucide-react";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Skeleton } from "../../../components/ui";
 import { useConnection } from "../../../lib/broker/atoms";
+import { cn } from "../../../lib/cn";
 
 /**
  * The workspace on a phone: one screen at a time, each with its own bar (`ScreenBar`), and a line
@@ -19,6 +20,10 @@ export function PhoneShell({
   const place = useRouterState({
     select: (s) => s.location.pathname.split("/").slice(0, 5).join("/"),
   });
+  // The first one was there already, as its placeholder: it doesn't slide in.
+  const [opened] = useState(place);
+  const [moved, setMoved] = useState(false);
+  if (!moved && place !== opened) setMoved(true);
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background pt-(--safe-top)">
       <Suspense fallback={null}>
@@ -26,7 +31,10 @@ export function PhoneShell({
       </Suspense>
       <main
         key={place}
-        className="flex min-h-0 flex-1 animate-screen-in flex-col motion-reduce:animate-none"
+        className={cn(
+          "flex min-h-0 flex-1 flex-col motion-reduce:animate-none",
+          moved && "animate-screen-in",
+        )}
       >
         {children}
       </main>
@@ -68,7 +76,22 @@ function ConnectionLine({ connectionId }: { connectionId: string }) {
 /** While a workspace opens: a bar, a title and a few apps, where they'll be. */
 export function PhoneSkeleton() {
   return (
-    <div className="flex h-dvh flex-col bg-background pt-(--safe-top)" aria-busy="true">
+    <div className="flex h-dvh flex-col bg-background pt-(--safe-top)">
+      <ScreenSkeleton />
+    </div>
+  );
+}
+
+/**
+ * One screen of the workspace while it loads: the router's placeholder on phones. There at once,
+ * so the app opens from its splash screen into this and not into an empty page.
+ */
+export function ScreenSkeleton() {
+  return (
+    <div
+      className="flex flex-1 flex-col [--skeleton-delay:0ms] [--skeleton-fade:1ms]"
+      aria-busy="true"
+    >
       <div className="flex h-14 shrink-0 items-center gap-2 px-4">
         <Skeleton className="size-6" />
         <Skeleton className="h-4 w-36" />
