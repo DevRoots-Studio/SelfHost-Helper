@@ -38,12 +38,14 @@ jobs:
     outputs:
       code: ${{ steps.files.outputs.code }}
       network: ${{ steps.files.outputs.network }}
+      android: ${{ steps.files.outputs.android }}
     steps:
       - id: files
         shell: bash
         run: |
           if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"; echo "network=true" >> "$GITHUB_OUTPUT"; exit 0
+            echo "code=true" >> "$GITHUB_OUTPUT"; echo "network=true" >> "$GITHUB_OUTPUT"
+            echo "android=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           files=$(gh pr diff "$PR" --repo "$GITHUB_REPOSITORY" --name-only)
           printf '%s\n' "$files"
@@ -52,8 +54,11 @@ jobs:
           # What the downloading tests exercise: runtimes, detectors and drivers, deployments,
           # Git, the dependencies, and this workflow.
           network=$(grep -qE '^(plugins/|apps/daemon/src/modules/(toolchain|projects|workbench/git)/|pnpm-lock\.yaml$|\.node-version$|\.github/workflows/ci\.yml$)' <<<"$files" && echo true || echo false)
+          # What the phone app is made of.
+          android=$(grep -qE '^(apps/(mobile|client-ui)/|packages/(client-sdk|contracts)/|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)' <<<"$files" && echo true || echo false)
           echo "code=$code" >> "$GITHUB_OUTPUT"; echo "network=$network" >> "$GITHUB_OUTPUT"
-          echo "code=$code network=$network"
+          echo "android=$android" >> "$GITHUB_OUTPUT"
+          echo "code=$code network=$network android=$android"
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
@@ -114,3 +119,29 @@ jobs:
       - name: Install and uninstall the engine
         timeout-minutes: 10
         run: pnpm --filter @selfhost/engine run install-check
+
+  # The phone app (ADR-0061): its native tests, then the APKs. The minified one is what people
+  # get, and shrinking is what breaks plugins found by name. Unsigned: the key isn't here.
+  android:
+    name: Android app
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@selfhost/mobile
+      - run: pnpm exec cap sync android
+        working-directory: apps/mobile
+      - run: node scripts/gradle.mjs testDebugUnitTest assembleDebug assembleRelease --console=plain
+        working-directory: apps/mobile
