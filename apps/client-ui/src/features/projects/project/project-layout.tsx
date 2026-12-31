@@ -306,6 +306,8 @@ function ProjectTabs({
   );
 }
 
+type ServiceControl = ReturnType<typeof useServiceControl>;
+
 /**
  * The app's bar on a phone: back to the list, how it's doing, and its controls. On the Overview
  * they have a line of their own; the other tabs need the height, so there it's one button in the
@@ -319,6 +321,59 @@ function PhoneHeader({
   connectionId: string;
   project: Project;
   overview: boolean;
+}) {
+  const service = project.services[0];
+  if (!service) return <PhoneBar connectionId={connectionId} project={project} />;
+  return (
+    <PhoneServiceHeader
+      connectionId={connectionId}
+      project={project}
+      service={service}
+      overview={overview}
+    />
+  );
+}
+
+/** One set of controls for both places, so a start under way is known on every tab. */
+function PhoneServiceHeader({
+  connectionId,
+  project,
+  service,
+  overview,
+}: {
+  connectionId: string;
+  project: Project;
+  service: Service;
+  overview: boolean;
+}) {
+  const control = useServiceControl(connectionId, service, project.name);
+  return (
+    <PhoneBar
+      connectionId={connectionId}
+      project={project}
+      action={!overview && <StartIconButton connectionId={connectionId} control={control} />}
+    >
+      {overview && (
+        // Out of the way while writing notes: the keyboard already takes half the screen. For as
+        // long as they're open, not only focused, so nothing moves under a tap on Save.
+        <div className="px-4 pt-1 pb-1.5 group-has-[textarea]/page:hidden empty:hidden">
+          <ServiceButtons connectionId={connectionId} service={service} control={control} />
+        </div>
+      )}
+    </PhoneBar>
+  );
+}
+
+function PhoneBar({
+  connectionId,
+  project,
+  action,
+  children,
+}: {
+  connectionId: string;
+  project: Project;
+  action?: ReactNode;
+  children?: ReactNode;
 }) {
   const navigate = useNavigate();
   const service = project.services[0];
@@ -339,9 +394,7 @@ function PhoneHeader({
         onBack={() => void navigate({ to: "/w/$connectionId", params: { connectionId } })}
         actions={
           <>
-            {service && !overview && (
-              <StartIconButton connectionId={connectionId} service={service} name={project.name} />
-            )}
+            {action}
             <Button
               variant="ghost-muted"
               size="icon"
@@ -353,12 +406,7 @@ function PhoneHeader({
           </>
         }
       />
-      {service && overview && (
-        // Out of the way while writing notes: the keyboard already takes half the screen.
-        <div className="px-4 pt-1 pb-1.5 group-has-[textarea:focus]/page:hidden empty:hidden">
-          <ServiceActions connectionId={connectionId} service={service} name={project.name} />
-        </div>
-      )}
+      {children}
     </div>
   );
 }
@@ -366,15 +414,12 @@ function PhoneHeader({
 /** Start or restart, as one icon. */
 function StartIconButton({
   connectionId,
-  service,
-  name,
+  control: { deploy, running, busy },
 }: {
   connectionId: string;
-  service: Service;
-  name: string;
+  control: ServiceControl;
 }) {
   const { can } = useMe(connectionId);
-  const { deploy, running, busy } = useServiceControl(connectionId, service, name);
   if (!can("SERVICE_DEPLOY")) return null;
   return (
     <Button
@@ -460,8 +505,20 @@ function ServiceActions({
   service: Service;
   name: string;
 }) {
+  const control = useServiceControl(connectionId, service, name);
+  return <ServiceButtons connectionId={connectionId} service={service} control={control} />;
+}
+
+function ServiceButtons({
+  connectionId,
+  service,
+  control: { deploy, stop, running, stoppable, busy },
+}: {
+  connectionId: string;
+  service: Service;
+  control: ServiceControl;
+}) {
   const { can } = useMe(connectionId);
-  const { deploy, stop, running, stoppable, busy } = useServiceControl(connectionId, service, name);
   const url = useAppUrl(connectionId, service);
 
   return (
