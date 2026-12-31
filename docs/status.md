@@ -476,15 +476,16 @@ To release:
    `walkthrough.yml` runs the full walkthrough on macOS and Ubuntu.
 2. Check the draft: the installers, `v1.yml`, `v1-mac.yml` (both Macs), `v1-linux.yml`, the four
    engines (`selfhost-X.Y.Z-<os>-<arch>`), `engine.json` and `engine.json.sig`, v0's
-   `latest.yml` and `.exe`, and `SHA256SUMS.txt`. Then publish it, marked Latest: the desktop
-   app installs the engine from the Latest release, and engines update from it.
+   `latest.yml` and `.exe`, and `SHA256SUMS.txt`.
 3. Until `release.yml` signs the Android app, build its signed APK by hand from the tag (see the
    Android app, above). Attach it to the draft twice, as `SelfHost-Helper-X.Y.Z-android.apk` and as
    `SelfHost-Helper-android.apk`, and add both lines to `SHA256SUMS.txt`. The second name never
    changes: the desktop app's link and QR code download it from the Latest release, so every
    release needs it. Always the same key, or phones refuse the update. First done for 1.4.0,
    without the second name.
-4. A v0 fix is released from the `v0` branch with `npm run publish:prod` on Windows (v0's native addon
+4. Only then publish it, marked Latest: the desktop app installs the engine from the Latest
+   release, engines update from it, and the phone app's link points to it.
+5. A v0 fix is released from the `v0` branch with `npm run publish:prod` on Windows (v0's native addon
    needs Visual Studio's C++ tools), not marked Latest (ADR-0056), and reaches v0 users with the
    next V1 release.
 
