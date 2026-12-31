@@ -9,6 +9,7 @@ const base64 = (text: string) => toBase64(new TextEncoder().encode(text));
 function fakeHttp() {
   const requests: HttpRequest[] = [];
   const cancelled: string[] = [];
+  const asked = { count: 0 };
   let send: (event: HttpEvent | null, error?: { message: string; code?: string }) => void;
   const plugin: EngineHttpPlugin = {
     request: async (options, callback) => {
@@ -17,8 +18,15 @@ function fakeHttp() {
       return "callback";
     },
     cancel: async ({ id }) => void cancelled.push(id),
+    askForLocalNetwork: async () => void asked.count++,
   };
-  return { plugin, requests, cancelled, send: (...args: Parameters<typeof send>) => send(...args) };
+  return {
+    plugin,
+    requests,
+    cancelled,
+    asked,
+    send: (...args: Parameters<typeof send>) => send(...args),
+  };
 }
 
 const head = (status: number, type = "application/json"): HttpEvent => ({
@@ -53,6 +61,22 @@ describe("createEngineFetch", () => {
     http.send({ type: "chunk", data: base64("true}") });
     http.send({ type: "end" });
     expect(await (await pending).json()).toEqual({ ok: true });
+  });
+
+  it("asks for the local network when Android wants it, then sends the request again", async () => {
+    const http = fakeHttp();
+    const pending = createEngineFetch(http.plugin)("https://192.168.1.5:7443/api/x", {
+      method: "POST",
+      body: "hi",
+    });
+    await vi.waitFor(() => expect(http.requests).toHaveLength(1));
+    http.send({ type: "error", code: "LOCAL_NETWORK_ASK", message: "" });
+    await vi.waitFor(() => expect(http.requests).toHaveLength(2));
+    expect(http.asked.count).toBe(1);
+    expect(http.requests[1]!.body).toBe(http.requests[0]!.body);
+    http.send({ type: "error", code: "LOCAL_NETWORK_DENIED", message: "" });
+    await expect(pending).rejects.toMatchObject({ code: "LOCAL_NETWORK_DENIED" });
+    expect(http.asked.count).toBe(1);
   });
 
   it("hands over events as they arrive, before the answer ends", async () => {

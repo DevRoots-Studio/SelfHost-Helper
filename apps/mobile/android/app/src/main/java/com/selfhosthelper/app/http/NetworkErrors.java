@@ -27,6 +27,7 @@ final class NetworkErrors {
         // others attached. A refused certificate is the answer whichever attempt met it.
         if (anyCause(error, PinMismatchException.class::isInstance)) return "PIN_MISMATCH";
         if (anyCause(error, NetworkErrors::isCertificateRefusal)) return "CERT_INVALID";
+        if (error instanceof LocalNetwork.Blocked blocked) return blocked.code;
         if (error instanceof SSLException) return "ECONNRESET";
         if (error instanceof UnknownHostException) return "ENOTFOUND";
         if (error instanceof SocketTimeoutException) return "ETIMEDOUT";

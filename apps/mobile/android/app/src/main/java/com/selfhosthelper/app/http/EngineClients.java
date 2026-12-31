@@ -4,6 +4,7 @@ import java.security.GeneralSecurityException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import javax.net.SocketFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
 import okhttp3.ConnectionSpec;
@@ -20,8 +21,8 @@ final class EngineClients {
     private final OkHttpClient trusted;
     private final Map<String, OkHttpClient> pinned = new ConcurrentHashMap<>();
 
-    EngineClients() {
-        this(new OkHttpClient());
+    EngineClients(SocketFactory sockets) {
+        this(new OkHttpClient.Builder().socketFactory(sockets).build());
     }
 
     /** {@code base} lets tests bring their own certificate authority. */

@@ -24,6 +24,8 @@ export interface EngineHttpPlugin {
     callback: (event: HttpEvent | null, error?: { message: string; code?: string }) => void,
   ): Promise<string>;
   cancel(options: { id: string }): Promise<void>;
+  /** Ask to reach devices on the local network, after a request failed with LOCAL_NETWORK_ASK. */
+  askForLocalNetwork(): Promise<void>;
 }
 
 export const EngineHttp = registerPlugin<EngineHttpPlugin>("EngineHttp");

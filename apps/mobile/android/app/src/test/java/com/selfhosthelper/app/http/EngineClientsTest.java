@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 
 import java.io.IOException;
+import javax.net.SocketFactory;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import okhttp3.OkHttpClient;
@@ -40,7 +41,7 @@ public class EngineClientsTest {
     public void talksToTheEngineWithThePinnedKey() throws IOException {
         server.enqueue(new MockResponse.Builder().body("hi").build());
         String key = PinnedTrustManager.fingerprintOf(engine.certificate());
-        try (Response response = new EngineClients().get(key).newCall(request().build()).execute()) {
+        try (Response response = new EngineClients(SocketFactory.getDefault()).get(key).newCall(request().build()).execute()) {
             assertEquals("hi", response.body().string());
         }
     }
@@ -51,7 +52,7 @@ public class EngineClientsTest {
         Request secret = request().header("authorization", "Bearer sha_secret").build();
         IOException error = assertThrows(
             IOException.class,
-            () -> new EngineClients().get(other).newCall(secret).execute()
+            () -> new EngineClients(SocketFactory.getDefault()).get(other).newCall(secret).execute()
         );
         assertEquals("PIN_MISMATCH", NetworkErrors.codeOf(error));
         assertEquals(0, server.getRequestCount());
@@ -61,7 +62,7 @@ public class EngineClientsTest {
     public void refusesASelfSignedCertificateWithoutAKey() {
         IOException error = assertThrows(
             IOException.class,
-            () -> new EngineClients().get(null).newCall(request().build()).execute()
+            () -> new EngineClients(SocketFactory.getDefault()).get(null).newCall(request().build()).execute()
         );
         assertEquals("CERT_INVALID", NetworkErrors.codeOf(error));
         assertEquals(0, server.getRequestCount());
@@ -97,11 +98,11 @@ public class EngineClientsTest {
         int port = server.getPort();
         server.close();
         Request gone = new Request.Builder().url("https://127.0.0.1:" + port + "/").build();
-        IOException refused = assertThrows(IOException.class, () -> new EngineClients().get(null).newCall(gone).execute());
+        IOException refused = assertThrows(IOException.class, () -> new EngineClients(SocketFactory.getDefault()).get(null).newCall(gone).execute());
         assertEquals("ECONNREFUSED", NetworkErrors.codeOf(refused));
 
         Request nowhere = new Request.Builder().url("https://engine.invalid/").build();
-        IOException unknown = assertThrows(IOException.class, () -> new EngineClients().get(null).newCall(nowhere).execute());
+        IOException unknown = assertThrows(IOException.class, () -> new EngineClients(SocketFactory.getDefault()).get(null).newCall(nowhere).execute());
         assertEquals("ENOTFOUND", NetworkErrors.codeOf(unknown));
     }
 

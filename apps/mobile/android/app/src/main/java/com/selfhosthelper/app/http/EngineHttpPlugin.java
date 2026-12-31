@@ -1,12 +1,17 @@
 package com.selfhosthelper.app.http;
 
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.util.Base64;
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.io.IOException;
 import java.util.Iterator;
 import java.util.Map;
@@ -27,14 +32,23 @@ import okio.BufferedSource;
  * <p>{@code request} calls back with {@code head} once, {@code chunk} any number of times, then
  * {@code end} or {@code error}.
  */
-@CapacitorPlugin(name = "EngineHttp")
+@CapacitorPlugin(
+    name = "EngineHttp",
+    permissions = @Permission(alias = EngineHttpPlugin.LOCAL_NETWORK, strings = { EngineHttpPlugin.ACCESS_LOCAL_NETWORK })
+)
 public class EngineHttpPlugin extends Plugin {
+
+    static final String LOCAL_NETWORK = "localNetwork";
+    static final String ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
+    /** Android 17: the first to ask before an app reaches devices on the local network. */
+    private static final int ASKS_FOR_LOCAL_NETWORK = 37;
 
     private static final int CHUNK = 64 * 1024;
     /** Methods OkHttp refuses to send without a body, however empty. */
     private static final Set<String> NEEDS_BODY = Set.of("POST", "PUT", "PATCH");
 
-    private final EngineClients clients = new EngineClients();
+    private final LocalNetwork localNetwork = new LocalNetwork(this::mayReachLocalNetwork);
+    private final EngineClients clients = new EngineClients(localNetwork);
     private final Map<String, Call> running = new ConcurrentHashMap<>();
 
     @PluginMethod(returnType = PluginMethod.RETURN_CALLBACK)
@@ -91,6 +105,26 @@ public class EngineHttpPlugin extends Plugin {
         Call http = running.get(call.getString("id", ""));
         if (http != null) http.cancel();
         call.resolve();
+    }
+
+    /** Ask to reach devices on the local network, after a request failed with LOCAL_NETWORK_ASK. */
+    @PluginMethod
+    public void askForLocalNetwork(PluginCall call) {
+        if (mayReachLocalNetwork()) call.resolve();
+        else requestPermissionForAlias(LOCAL_NETWORK, call, "localNetworkAnswered");
+    }
+
+    @PermissionCallback
+    private void localNetworkAnswered(PluginCall call) {
+        localNetwork.asked();
+        call.resolve();
+    }
+
+    private boolean mayReachLocalNetwork() {
+        return (
+            Build.VERSION.SDK_INT < ASKS_FOR_LOCAL_NETWORK ||
+            ContextCompat.checkSelfPermission(getContext(), ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
+        );
     }
 
     @Override
