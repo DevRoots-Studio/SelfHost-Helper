@@ -264,8 +264,7 @@ function AppRow({
               <StatusDot tone={status.tone} className="me-0.5 size-2 shadow-none" />
               <span className="truncate">
                 {status.text}
-                {at !== null &&
-                  ` · ${service?.status === "running" ? "started " : ""}${relativeTime(at, now)}`}
+                {at !== null && ` · ${relativeTime(at, now, true)}`}
               </span>
             </span>
           </span>
