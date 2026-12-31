@@ -76,9 +76,9 @@ export function TagsPanel({
       ) : (
         <ul className="min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto pb-(--safe-bottom)">
           {tags.map((t) => (
-            <li key={t.name} className="flex items-start gap-3 px-4 py-3">
+            <li key={t.name} className="flex items-start gap-3 px-4 py-3 phone:flex-wrap">
               <TagIcon className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5 phone:basis-3/5">
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="truncate font-mono text-sm font-medium">{t.name}</span>
                   <span className="rounded-full border border-border bg-muted px-1.5 text-xs leading-4 text-muted-foreground">
@@ -98,7 +98,7 @@ export function TagsPanel({
                 </span>
               </div>
               {write && (
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="flex shrink-0 items-center gap-1 phone:ms-auto">
                   <Button
                     size="xs"
                     variant="outline"

@@ -50,7 +50,9 @@ export function HistoryPanel({
             <div className="flex min-w-0 flex-1 items-start gap-3 border-b border-border/60 py-3">
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="flex flex-wrap items-center gap-1.5">
-                  <span className="truncate text-sm font-medium">{c.subject}</span>
+                  <span className="truncate text-sm font-medium phone:whitespace-normal phone:wrap-anywhere">
+                    {c.subject}
+                  </span>
                   {c.refs.map((ref) => (
                     <span
                       key={ref}
@@ -70,6 +72,7 @@ export function HistoryPanel({
                 </span>
                 <span className="text-xs text-muted-foreground">
                   {c.author} · {relativeTime(c.at)}
+                  <span className="hidden font-mono phone:inline"> · {c.short}</span>
                 </span>
               </div>
               {write && (
@@ -88,7 +91,7 @@ export function HistoryPanel({
                 <button
                   type="button"
                   onClick={() => void navigator.clipboard?.writeText(c.hash)}
-                  className="shrink-0 cursor-pointer rounded px-1.5 py-0.5 touch:h-9 touch:px-2 font-mono text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                  className="shrink-0 cursor-pointer rounded px-1.5 py-0.5 touch:h-9 touch:px-2 phone:hidden font-mono text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                 >
                   {c.short}
                 </button>

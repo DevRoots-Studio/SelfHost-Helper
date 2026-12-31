@@ -151,7 +151,7 @@ export function StashesPanel({
                 onClick={() => setDetail(false)}
               >
                 <ChevronLeftIcon />
-                Stashes
+                <span className="phone:sr-only">Stashes</span>
               </Button>
               <span className="min-w-0 flex-1 truncate font-mono text-xs">
                 stash@{"{"}
