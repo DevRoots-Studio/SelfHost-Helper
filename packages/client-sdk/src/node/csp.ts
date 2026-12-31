@@ -13,11 +13,15 @@ export function inlineScriptHashes(html: string): string[] {
 }
 
 /**
- * Strict renderer CSP (ADR-0022): no remote code, no eval, inline scripts only by exact hash.
- * The renderer never talks to daemons directly — that goes through the main process (04-client),
- * so connect-src stays 'self'.
+ * Strict CSP for the client's page (ADR-0022): no remote code, no eval, inline scripts only by
+ * exact hash. The page never talks to daemons directly — that goes through the broker (04-client),
+ * so connect-src stays 'self'. In a `<meta>` tag, browsers ignore (and complain about)
+ * `frame-ancestors`, so it's left out there.
  */
-export function buildCsp(scriptHashes: readonly string[]): string {
+export function buildCsp(
+  scriptHashes: readonly string[],
+  options: { meta?: boolean } = {},
+): string {
   return [
     "default-src 'self'",
     `script-src 'self' ${scriptHashes.join(" ")}`.trim(),
@@ -28,6 +32,6 @@ export function buildCsp(scriptHashes: readonly string[]): string {
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
-    "frame-ancestors 'none'",
+    ...(options.meta ? [] : ["frame-ancestors 'none'"]),
   ].join("; ");
 }

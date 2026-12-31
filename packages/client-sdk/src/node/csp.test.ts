@@ -10,6 +10,11 @@ describe("renderer CSP", () => {
     expect(inlineScriptHashes(html)).toEqual([sha("a()"), sha("b()")]);
   });
 
+  it("leaves out what a <meta> tag can't say", () => {
+    expect(buildCsp([])).toContain("frame-ancestors 'none'");
+    expect(buildCsp([], { meta: true })).not.toContain("frame-ancestors");
+  });
+
   it("never allows unsafe-inline or eval for scripts", () => {
     const csp = buildCsp([sha("a()")]);
     const scriptSrc = csp.split("; ").find((d) => d.startsWith("script-src"));
