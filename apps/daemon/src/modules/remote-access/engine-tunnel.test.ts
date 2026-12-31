@@ -130,4 +130,22 @@ describe("EngineTunnel", () => {
     await new Promise((r) => setTimeout(r, 300));
     expect(starts()).toBe(1);
   }, 20_000);
+
+  it("doesn't hold an old refusal against a tunnel that connected since", async () => {
+    say("Provided Tunnel token is not valid.", UP(0));
+    start();
+    await until("online");
+    fs.appendFileSync(log, "exit\n");
+    await vi.waitFor(() => expect(starts()).toBeGreaterThan(1), 8000);
+  }, 20_000);
+
+  it("reads cloudflared's plain log whatever the engine's environment asks for", async () => {
+    vi.stubEnv("TUNNEL_LOG_OUTPUT", "json");
+    fs.writeFileSync(
+      path.join(dir, "fake.cjs"),
+      `console.error("format=" + process.env.TUNNEL_LOG_OUTPUT); setInterval(() => {}, 1000);`,
+    );
+    start();
+    await vi.waitFor(() => expect(tunnel.status().logs).toContain("format=undefined"), 8000);
+  }, 20_000);
 });

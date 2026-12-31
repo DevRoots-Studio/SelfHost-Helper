@@ -13,6 +13,7 @@ import {
   identityQueries,
   teamQueries,
   uuidv7,
+  uuidv7After,
   type Db,
   type IdentityQueries,
   type Store,
@@ -57,6 +58,8 @@ export class AuthService {
   #workspaceId: string | undefined;
   /** Used-up refresh tokens still being marked as such; `refresh` waits for them. */
   #marking: Promise<void> = Promise.resolve();
+  /** Per device, the newest refresh token whose pair was used and that isn't written down yet. */
+  readonly #used = new Map<string, { id: string; workspaceId: string; deviceId: string }>();
 
   constructor(
     private readonly store: Store,
@@ -331,7 +334,7 @@ export class AuthService {
    * after that still revokes the device.
    */
   async refresh(refreshToken: string): Promise<SessionOutput> {
-    await this.#marking;
+    await this.#markUsed();
     const now = this.#now();
     const token = await this.store.run((db) =>
       this.#q.findRefreshToken(db, hashSecret(refreshToken)),
@@ -348,8 +351,10 @@ export class AuthService {
     }
 
     const next = generateToken("refresh");
-    const nextId = uuidv7();
+    const nextId = uuidv7After(token.id);
     const undelivered = await this.store.tx(async (db) => {
+      // Checked again under the lock: it may have been used up since it was read above.
+      if (!(await this.#q.claimRefreshToken(db, token, now))) return null;
       await this.#q.markRotatedBefore(db, token, now);
       const expired = await this.#q.expireRefreshTokensAfter(db, token, now);
       await this.#q.insertRefreshToken(db, {
@@ -363,24 +368,33 @@ export class AuthService {
       await this.#q.touchDevice(db, token.workspaceId, token.deviceId, now);
       return expired;
     });
+    if (!undelivered) return this.refresh(refreshToken); // which now sees why
     this.accessTokens.revokeIssuedWith(undelivered);
     const { workspaceId, deviceId } = token;
     return this.#session(token, next, now, {
       refreshTokenId: nextId,
-      onFirstUse: () => this.#markRotatedBefore({ id: nextId, workspaceId, deviceId }),
+      onFirstUse: () => {
+        this.#used.set(deviceId, { id: nextId, workspaceId, deviceId });
+        this.#markUsed().catch((error: unknown) =>
+          this.#log(`Couldn't mark used refresh tokens yet: ${String(error)}`),
+        );
+      },
     });
   }
 
-  /** The client uses the tokens it was given: the refresh tokens before them are used up. */
-  #markRotatedBefore(token: { id: string; workspaceId: string; deviceId: string }): void {
-    const mark = () =>
-      this.store
-        .run((db) => this.#q.markRotatedBefore(db, token, this.#now()))
-        .catch((error) => {
-          // Not fatal: the next refresh marks them too.
-          this.#log(`Couldn't mark used refresh tokens: ${String(error)}`);
-        });
-    this.#marking = this.#marking.then(mark);
+  /**
+   * Clients used the tokens they were given: the refresh tokens before them are used up. One that
+   * couldn't be written stays in `#used`, and no refresh goes ahead until it is.
+   */
+  #markUsed(): Promise<void> {
+    const marked = this.#marking.then(async () => {
+      for (const [deviceId, token] of this.#used) {
+        await this.store.run((db) => this.#q.markRotatedBefore(db, token, this.#now()));
+        if (this.#used.get(deviceId) === token) this.#used.delete(deviceId);
+      }
+    });
+    this.#marking = marked.catch(() => {});
+    return marked;
   }
 
   /** Resolve a bearer access token. */

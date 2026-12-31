@@ -118,6 +118,7 @@ export class EngineTunnel {
     if (signal.kind === "up") {
       this.#edge.add(signal.index);
       this.#restarts = 0;
+      this.#tokenRejected = false;
       this.#error = null;
       this.#setState("online");
       return;
@@ -185,6 +186,9 @@ export class EngineTunnel {
               ];
 
         const env = { ...process.env };
+        // Its log is read for the tunnel's state, so it has to be the plain one.
+        delete env.TUNNEL_LOG_OUTPUT;
+        delete env.TUNNEL_MANAGEMENT_OUTPUT;
         // Keep the tunnel token in the environment so other local users cannot read it from argv.
         if (input.mode === "token" && input.encryptedToken) {
           env.TUNNEL_TOKEN = this.opts.secrets.decrypt(input.encryptedToken);
