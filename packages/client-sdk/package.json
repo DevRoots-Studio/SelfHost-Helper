@@ -9,6 +9,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./broker-host": {
+      "types": "./dist/broker-host/index.d.ts",
+      "default": "./dist/broker-host/index.js"
+    },
     "./node": {
       "types": "./dist/node/index.d.ts",
       "default": "./dist/node/index.js"
@@ -26,11 +30,11 @@
     "@orpc/client": "1.16.6",
     "@orpc/contract": "1.16.6",
     "@orpc/openapi-client": "1.16.6",
+    "@orpc/server": "1.16.6",
     "@selfhost/contracts": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@orpc/server": "1.16.6",
     "@selfhost/config": "workspace:*",
     "@types/node": "24.19.4"
   }

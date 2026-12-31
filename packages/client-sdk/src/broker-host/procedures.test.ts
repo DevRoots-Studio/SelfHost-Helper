@@ -1,4 +1,4 @@
-import { createDaemonClient } from "@selfhost/client-sdk";
+import { createDaemonClient } from "../daemon/client.js";
 import { describe, expect, it } from "vitest";
 import { resolveProcedure } from "./procedures.js";
 

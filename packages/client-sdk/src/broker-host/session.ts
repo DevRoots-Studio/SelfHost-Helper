@@ -1,5 +1,5 @@
-import type { DaemonClient } from "@selfhost/client-sdk";
 import type { SessionOutput } from "@selfhost/contracts";
+import type { DaemonClient } from "../daemon/client.js";
 
 /** Refresh this long before the access token expires, to absorb clock skew and latency. */
 const EARLY_REFRESH_MS = 60_000;
@@ -7,8 +7,11 @@ const EARLY_REFRESH_MS = 60_000;
 export interface SessionDeps {
   /** A client on this daemon's transport, sending `accessToken` if given. */
   createClient(accessToken?: string): DaemonClient;
-  /** Persist the rotated refresh token (ADR-0008). */
-  onRotate(refreshToken: string): void;
+  /**
+   * Persist the rotated refresh token (ADR-0008). Awaited before the new pair is used: using it
+   * retires the old token on the engine.
+   */
+  onRotate(refreshToken: string): void | Promise<void>;
   now?: () => number;
 }
 
@@ -88,7 +91,7 @@ export class DaemonSession {
         .createClient()
         .auth.refresh({ refreshToken: this.refreshToken });
       this.refreshToken = session.refreshToken;
-      this.deps.onRotate(session.refreshToken);
+      await this.deps.onRotate(session.refreshToken);
       this.#access = { token: session.accessToken, expiresAt: session.accessTokenExpiresAt };
       return session.accessToken;
     } catch (error) {

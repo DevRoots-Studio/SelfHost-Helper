@@ -1,21 +1,23 @@
-import { randomUUID } from "node:crypto";
 import { ORPCError } from "@orpc/client";
+import { inviteLinkUrl, parseInviteLink } from "@selfhost/contracts";
 import type {
   Connection,
   ConnectionState,
-  DaemonClient,
   LiveEvent,
   LocalDaemonStatus,
-} from "@selfhost/client-sdk";
-import { inviteLinkUrl, parseInviteLink } from "@selfhost/contracts";
+} from "../broker/contract.js";
+import type { DaemonClient } from "../daemon/client.js";
+import type { ConnectionStore, SavedConnection } from "./connection-store.js";
 import { resolveProcedure } from "./procedures.js";
 import { DaemonSession, SessionRevokedError } from "./session.js";
-import type { ConnectionVault, SavedConnection } from "./vault.js";
 
 export interface BrokerDeps {
-  vault: ConnectionVault;
-  /** This user's local daemon endpoint (ADR-0010). */
-  localEndpoint: string;
+  vault: ConnectionStore;
+  /**
+   * This user's local daemon endpoint (ADR-0010); absent on devices that never run an engine
+   * themselves (phones, ADR-0061).
+   */
+  localEndpoint?: string;
   /** A client for a saved or prospective connection, optionally with an access token. */
   createClient(
     target: Pick<SavedConnection, "kind" | "endpoint" | "fingerprint">,
@@ -42,6 +44,18 @@ export interface LocalEngine {
   readonly starting: boolean;
   start(): Promise<void>;
 }
+
+/** What a device that can't run an engine says about its own. */
+const NO_LOCAL_ENGINE: LocalDaemonStatus = {
+  running: false,
+  daemonVersion: null,
+  ownerClaimed: null,
+  connectionId: null,
+  starting: false,
+  canStart: false,
+  canInstall: false,
+  installing: false,
+};
 
 const NETWORK_CODES = new Set([
   "ENOENT",
@@ -85,16 +99,12 @@ function joinError(error: unknown, address: string): Error {
   }
   if (isNetworkError(error)) {
     return new ORPCError("SERVICE_UNAVAILABLE", {
-      message: `Couldn't reach ${address}. Check that remote access is on there and that this computer can reach it.`,
+      message: `Couldn't reach ${address}. Check that remote access is on there and that this device can reach it.`,
     });
   }
   return error instanceof Error ? error : new Error(String(error));
 }
 
-/**
- * The main-process connection broker (04-client): owns every daemon connection and its tokens.
- * The renderer only ever sees connection metadata and procedure results.
- */
 /**
  * A workspace name as a connection label: without the `.local` macOS adds to computer names, and
  * shortened if very long.
@@ -104,11 +114,17 @@ export function workspaceLabel(name: string): string {
   return plain.length > 60 ? `${plain.slice(0, 59).trimEnd()}…` : plain;
 }
 
+/**
+ * The connection broker (04-client): owns every daemon connection and its tokens. The page only
+ * ever sees connection metadata and procedure results.
+ */
 export class Broker {
   readonly #sessions = new Map<string, DaemonSession>();
   readonly #states = new Map<string, ConnectionState>();
   /** Remote connections whose label was checked against the engine's workspace name. */
   readonly #labelsChecked = new Set<string>();
+  /** Event streams, each told to reconnect at once by `wake`. */
+  readonly #streams = new Set<() => void>();
   /** Local sign-ins in flight, so parallel calls share one. */
   readonly #signingIn = new Map<string, Promise<DaemonSession | undefined>>();
 
@@ -136,6 +152,7 @@ export class Broker {
   }
 
   async localStatus(): Promise<LocalDaemonStatus> {
+    if (this.deps.localEndpoint === undefined) return NO_LOCAL_ENGINE;
     const saved = this.deps.vault.list().find((c) => c.kind === "local");
     const client = this.deps.createClient({ kind: "local", endpoint: this.deps.localEndpoint });
     try {
@@ -170,6 +187,7 @@ export class Broker {
 
   /** Whether the local engine answers on its pipe. */
   async localRunning(): Promise<boolean> {
+    if (this.deps.localEndpoint === undefined) return false;
     const client = this.deps.createClient({ kind: "local", endpoint: this.deps.localEndpoint });
     try {
       await client.system.hello();
@@ -221,7 +239,7 @@ export class Broker {
 
   /** Become the owner of the local daemon without typing the setup code (04-client). */
   async claimLocal(input: { displayName: string; label?: string }): Promise<Connection> {
-    const target = { kind: "local" as const, endpoint: this.deps.localEndpoint };
+    const target = this.#localTarget();
     const client = this.deps.createClient(target);
     const { ownerClaimed, setupCode } = await client.auth.setupStatus();
     if (ownerClaimed || !setupCode) {
@@ -237,7 +255,7 @@ export class Broker {
     for (const old of this.deps.vault.list().filter((c) => c.kind === "local")) this.remove(old.id);
 
     const connection: SavedConnection = {
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       label: input.label ?? "This computer",
       ...target,
       workspaceId: session.workspaceId,
@@ -257,7 +275,7 @@ export class Broker {
    * connections file was lost): a new owner device, over the local pipe only (ADR-0039).
    */
   async signInLocalOwner(input: { label?: string }): Promise<Connection> {
-    const target = { kind: "local" as const, endpoint: this.deps.localEndpoint };
+    const target = this.#localTarget();
     const client = this.deps.createClient(target);
     let session: Awaited<ReturnType<DaemonClient["auth"]["signInLocally"]>>;
     try {
@@ -270,7 +288,7 @@ export class Broker {
     }
     for (const old of this.deps.vault.list().filter((c) => c.kind === "local")) this.remove(old.id);
     const connection: SavedConnection = {
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       label: input.label ?? "This computer",
       ...target,
       workspaceId: session.workspaceId,
@@ -320,7 +338,7 @@ export class Broker {
       this.remove(old.id);
     }
     const connection: SavedConnection = {
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       // The engine's workspace name is asked for below; the address does until then.
       label: input.label ?? invite.address.replace(/:\d+$/, ""),
       ...(input.label && { customLabel: true }),
@@ -432,47 +450,78 @@ export class Broker {
    */
   async *events(connectionId: string, signal: AbortSignal): AsyncGenerator<LiveEvent> {
     let delay = 1000;
-    while (!signal.aborted) {
-      let session: DaemonSession | undefined;
-      try {
-        session = await this.#sessionFor(connectionId);
-      } catch (error) {
-        if (signal.aborted) return;
-        if (!isNetworkError(error)) throw error;
-        this.#states.set(connectionId, "unreachable");
-        await sleep(delay, signal);
-        delay = Math.min(delay * 2, 30_000);
-        continue;
-      }
-      if (!session) {
-        if (this.deps.vault.list().some((c) => c.id === connectionId)) {
-          throw new ORPCError("UNAUTHORIZED", { message: "This device must be paired again" });
+    // One per attempt: `wake` drops the stream or the wait under way, and the loop starts over.
+    let attempt = new AbortController();
+    const end = () => attempt.abort();
+    const reconnect = () => {
+      delay = 1000;
+      attempt.abort();
+    };
+    const backOff = (current: AbortSignal) => {
+      const wait = delay;
+      delay = Math.min(delay * 2, 30_000);
+      return sleep(wait, current);
+    };
+    signal.addEventListener("abort", end);
+    this.#streams.add(reconnect);
+    try {
+      while (!signal.aborted) {
+        attempt = new AbortController();
+        const current = attempt.signal;
+        let session: DaemonSession | undefined;
+        try {
+          session = await this.#sessionFor(connectionId);
+        } catch (error) {
+          if (signal.aborted) return;
+          if (!isNetworkError(error)) throw error;
+          this.#states.set(connectionId, "unreachable");
+          await backOff(current);
+          continue;
         }
-        throw new ORPCError("NOT_FOUND", { message: "Unknown connection" });
-      }
-      try {
-        const stream = await session.call((client) => client.events.stream(undefined, { signal }));
-        this.#states.set(connectionId, "connected");
-        delay = 1000;
-        yield { type: "stream.connected", at: Date.now() };
-        for await (const event of stream) yield event;
-        // Ended by the daemon (token expired): reopen with a fresh one, without spinning.
-        await sleep(250, signal);
-      } catch (error) {
-        if (signal.aborted) return;
-        if (error instanceof SessionRevokedError) {
-          this.#states.set(connectionId, "unauthorized");
-          this.#sessions.delete(connectionId);
-          if (this.deps.vault.list().find((c) => c.id === connectionId)?.kind === "local") {
-            continue; // signs in again over the pipe at the top of the loop
+        if (!session) {
+          if (this.deps.vault.list().some((c) => c.id === connectionId)) {
+            throw new ORPCError("UNAUTHORIZED", { message: "This device must be paired again" });
           }
-          throw new ORPCError("UNAUTHORIZED", { message: error.message });
+          throw new ORPCError("NOT_FOUND", { message: "Unknown connection" });
         }
-        if (isNetworkError(error)) this.#states.set(connectionId, "unreachable");
-        await sleep(delay, signal);
-        delay = Math.min(delay * 2, 30_000);
+        try {
+          const stream = await session.call((client) =>
+            client.events.stream(undefined, { signal: current }),
+          );
+          this.#states.set(connectionId, "connected");
+          delay = 1000;
+          yield { type: "stream.connected", at: Date.now() };
+          for await (const event of stream) yield event;
+          // Ended by the daemon (token expired): reopen with a fresh one, without spinning.
+          await sleep(250, current);
+        } catch (error) {
+          if (signal.aborted) return;
+          if (current.aborted) continue;
+          if (error instanceof SessionRevokedError) {
+            this.#states.set(connectionId, "unauthorized");
+            this.#sessions.delete(connectionId);
+            if (this.deps.vault.list().find((c) => c.id === connectionId)?.kind === "local") {
+              continue; // signs in again over the pipe at the top of the loop
+            }
+            throw new ORPCError("UNAUTHORIZED", { message: error.message });
+          }
+          if (isNetworkError(error)) this.#states.set(connectionId, "unreachable");
+          await backOff(current);
+        }
       }
+    } finally {
+      signal.removeEventListener("abort", end);
+      this.#streams.delete(reconnect);
+      attempt.abort();
     }
+  }
+
+  /**
+   * Reconnect every event stream now: the device slept, came back to the app or changed networks,
+   * so an open stream may be dead without knowing it, and a wait between tries is pointless.
+   */
+  wake(): void {
+    for (const reconnect of this.#streams) reconnect();
   }
 
   /**
@@ -520,12 +569,22 @@ export class Broker {
     return daemonSession;
   }
 
+  #localTarget(): { kind: "local"; endpoint: string } {
+    if (this.deps.localEndpoint === undefined) {
+      throw new ORPCError("PRECONDITION_FAILED", {
+        message: "This device doesn't run an engine. Join a workspace with an invite link.",
+      });
+    }
+    return { kind: "local", endpoint: this.deps.localEndpoint };
+  }
+
   #session(connection: SavedConnection, refreshToken: string): DaemonSession {
     return new DaemonSession(refreshToken, {
       createClient: (token) => this.deps.createClient(connection, token),
+      // On disk before it is used: an app killed in between still holds a token the engine takes.
       // The session keeps the new token either way; a failed write only costs a sign-in later.
       onRotate: (next) =>
-        void this.deps.vault
+        this.deps.vault
           .rotate(connection.id, next)
           .catch((error: unknown) =>
             console.warn(`Couldn't save a rotated token: ${String(error)}`),

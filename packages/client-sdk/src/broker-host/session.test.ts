@@ -1,4 +1,4 @@
-import type { DaemonClient } from "@selfhost/client-sdk";
+import type { DaemonClient } from "../daemon/client.js";
 import { describe, expect, it, vi } from "vitest";
 import { DaemonSession, SessionRevokedError } from "./session.js";
 
@@ -43,13 +43,31 @@ describe("DaemonSession", () => {
     const rotated: string[] = [];
     const session = new DaemonSession("shr_0", {
       createClient: daemon.createClient,
-      onRotate: (t) => rotated.push(t),
+      onRotate: (t) => void rotated.push(t),
       now: () => daemon.state.now,
     });
     const results = await Promise.all([1, 2, 3].map(() => session.call(whoami)));
     expect(results.map((r) => r.token)).toEqual(["sha_1", "sha_1", "sha_1"]);
     expect(daemon.state.refreshes).toBe(1);
     expect(rotated).toEqual(["shr_0+"]);
+  });
+
+  it("stores the rotated token before using the new access token", async () => {
+    const daemon = fakeDaemon();
+    const order: string[] = [];
+    const session = new DaemonSession("shr_0", {
+      createClient: daemon.createClient,
+      onRotate: async () => {
+        await new Promise((r) => setTimeout(r, 10));
+        order.push("stored");
+      },
+      now: () => daemon.state.now,
+    });
+    await session.call(async (client) => {
+      order.push("used");
+      return whoami(client);
+    });
+    expect(order).toEqual(["stored", "used"]);
   });
 
   it("reuses a valid access token and refreshes shortly before it expires", async () => {

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { ConnectionStore, SavedConnection } from "@selfhost/client-sdk/broker-host";
 
 /** Encrypts secrets with the OS keychain (Electron's async `safeStorage`; injected for tests). */
 export interface SecretBox {
@@ -17,21 +18,6 @@ export interface SecretBox {
 /** The keychain can't be used right now (e.g. locked); what it holds is still good. */
 export class KeychainUnavailable extends Error {}
 
-export interface SavedConnection {
-  id: string;
-  label: string;
-  kind: "local" | "remote";
-  /** Pipe/socket path for local daemons, https URL for remote ones. */
-  endpoint: string;
-  /** Remote daemons: the `SHA256:…` public key pinned when joining (ADR-0010). */
-  fingerprint?: string;
-  workspaceId: string;
-  userId: string;
-  deviceId: string;
-  /** The person named it on this device: the engine's workspace name no longer replaces it. */
-  customLabel?: boolean;
-}
-
 interface VaultFile {
   version: 1;
   connections: (SavedConnection & { refreshToken?: string })[];
@@ -47,7 +33,7 @@ interface VaultFile {
  * Tokens are decrypted once, on `load`, and kept in memory; writes seal new tokens and go out one
  * at a time, in order, so an older token never lands on disk after a newer one.
  */
-export class ConnectionVault {
+export class ConnectionVault implements ConnectionStore {
   /** Every connection's refresh token in plain text, in memory only. */
   readonly #tokens = new Map<string, string>();
   /** Tokens still to be sealed into the file on the next write. */

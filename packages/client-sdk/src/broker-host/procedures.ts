@@ -1,6 +1,6 @@
 import { isContractProcedure } from "@orpc/contract";
-import type { DaemonClient } from "@selfhost/client-sdk";
 import { contract } from "@selfhost/contracts";
+import type { DaemonClient } from "../daemon/client.js";
 
 export type Procedure = (input: unknown, options?: { signal?: AbortSignal }) => Promise<unknown>;
 

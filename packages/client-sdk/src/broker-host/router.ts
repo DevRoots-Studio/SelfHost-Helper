@@ -1,13 +1,29 @@
 import { implement } from "@orpc/server";
-import { brokerContract } from "@selfhost/client-sdk";
-import type { V0Bridge } from "../v0/v0-bridge.js";
+import { brokerContract, type V0Data } from "../broker/contract.js";
 import type { Broker } from "./broker.js";
 
-/** Serves the broker contract to the renderer over its MessagePort (04-client). */
-export function createBrokerRouter(
-  broker: Broker,
-  v0: Pick<V0Bridge, "read" | "recordApp" | "recordGroup" | "startTunnel" | "dismiss">,
-) {
+type Ok = { ok: true };
+
+/** The importer of v0's apps on this computer (ADR-0017); only the desktop app has one. */
+export interface V0Importer {
+  read(): Promise<V0Data>;
+  recordApp(input: { uuid: string; connectionId: string; projectId: string }): Ok;
+  recordGroup(input: { id: string; connectionId: string; categoryId: string }): Ok;
+  startTunnel(input: { uuid: string; connectionId: string; serviceId: string }): Promise<Ok>;
+  dismiss(): Ok;
+}
+
+/** For devices v0 never ran on. */
+const NO_V0: V0Importer = {
+  read: () => Promise.resolve({ state: "none" }),
+  recordApp: () => ({ ok: true }),
+  recordGroup: () => ({ ok: true }),
+  startTunnel: () => Promise.resolve({ ok: true }),
+  dismiss: () => ({ ok: true }),
+};
+
+/** Serves the broker contract to the page over its MessagePort (04-client). */
+export function createBrokerRouter(broker: Broker, v0: V0Importer = NO_V0) {
   const os = implement(brokerContract);
   return os.router({
     connections: {
