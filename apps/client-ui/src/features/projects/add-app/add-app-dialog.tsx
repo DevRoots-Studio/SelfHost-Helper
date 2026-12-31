@@ -322,7 +322,7 @@ function StepBody({
         </div>
       </div>
       {footer && (
-        <div className="flex items-center justify-between gap-2 border-t border-border px-6 py-3.5 phone:flex-wrap phone:px-4 phone:pb-[calc(0.875rem+var(--safe-bottom))]">
+        <div className="flex items-center justify-between gap-2 border-t border-border px-6 py-3.5 phone:flex-wrap phone:px-4 phone:pb-[calc(0.875rem+var(--safe-bottom))] phone:*:grow">
           {footer}
         </div>
       )}
@@ -562,8 +562,9 @@ function ReviewStep({
   const plan = result.plan;
   // Nothing found: written up by hand straight away. Found: by hand once they choose to.
   const [editing, setEditing] = useState(!plan);
+  // On a phone the arrow at the top of the screen already goes back a step.
   const back = (
-    <Button variant="ghost" onClick={onBack}>
+    <Button variant="ghost" className="phone:hidden" onClick={onBack}>
       <ArrowLeftIcon />
       Back
     </Button>
@@ -601,9 +602,9 @@ function ReviewStep({
       footer={
         <>
           {back}
-          <div className="flex gap-2">
+          <div className="flex gap-2 phone:*:flex-1">
             <Button variant="outline" onClick={() => setEditing(true)}>
-              <PencilIcon />
+              <PencilIcon className="phone:hidden" />
               Change it
             </Button>
             <Button onClick={() => onNext(plan)}>
@@ -771,11 +772,11 @@ function PersonalizeStep({
         description="Give it a name and a look so you can spot it in the list."
         footer={
           <>
-            <Button variant="ghost" onClick={onBack}>
+            <Button variant="ghost" className="phone:hidden" onClick={onBack}>
               <ArrowLeftIcon />
               Back
             </Button>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 phone:flex-col phone:items-stretch">
               {missing.length > 0 && (
                 <span className="text-xs text-muted-foreground">
                   Fill in {missing.map((v) => v.key).join(", ")}
