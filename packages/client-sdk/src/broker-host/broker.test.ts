@@ -55,11 +55,12 @@ function quietEngine() {
       stream: async (_input: undefined, { signal }: { signal: AbortSignal }) => {
         if (!state.reachable) throw Object.assign(new Error("no route"), { code: "ENETUNREACH" });
         opened.push(signal);
-        return (async function* (): AsyncGenerator<LiveEvent> {
-          await new Promise((_, reject) =>
+        // Quiet until it's dropped.
+        const next = () =>
+          new Promise<IteratorResult<LiveEvent>>((_, reject) =>
             signal.addEventListener("abort", () => reject(new Error("dropped")), { once: true }),
           );
-        })();
+        return { [Symbol.asyncIterator]: () => ({ next }) };
       },
     },
   } as unknown as DaemonClient;
