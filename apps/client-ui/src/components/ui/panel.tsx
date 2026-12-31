@@ -19,12 +19,16 @@ export function Panel({
   return (
     <section className={cn("flex min-w-0 flex-col", className)} {...props}>
       {(title || actions) && (
-        <header className="flex min-h-9 items-end justify-between gap-3 border-b border-border pb-2.5">
+        <header className="flex min-h-9 items-end justify-between gap-3 border-b border-border pb-2.5 phone:has-[[role=group]]:flex-wrap phone:has-[[role=group]]:border-b-0">
           <div className="flex min-w-0 flex-col gap-0.5">
             {title && <h2 className="truncate text-sm font-semibold">{title}</h2>}
             {description && <p className="text-xs text-muted-foreground">{description}</p>}
           </div>
-          {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+          {actions && (
+            <div className="flex shrink-0 items-center gap-2 phone:has-[[role=group]]:w-full">
+              {actions}
+            </div>
+          )}
         </header>
       )}
       <div className={cn("py-3", bodyClassName)}>{children}</div>

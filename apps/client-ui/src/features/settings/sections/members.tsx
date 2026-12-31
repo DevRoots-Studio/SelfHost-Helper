@@ -257,7 +257,7 @@ function InviteSection({
             aria-label="Address they connect to"
             value={address}
             onChange={(e) => setAddress(e.target.value)}
-            placeholder="e.g. api.example.com or 192.168.1.20:7443"
+            placeholder="api.example.com:7443"
             className="w-60 font-mono"
             spellCheck={false}
           />
@@ -410,6 +410,7 @@ function PendingInvites({
                 <Button
                   variant="ghost-muted"
                   size="sm"
+                  className="phone:-me-1 phone:px-2"
                   aria-label="Revoke this invite"
                   onClick={() => setRevoking(invite)}
                 >
