@@ -25,6 +25,8 @@ void App.addListener("appUrlOpen", ({ url }) => void invites.offer(url));
 const watch = new WakeWatch(() => void phone.then(({ broker }) => broker.wake()));
 void App.addListener("appStateChange", ({ isActive }) => watch.activeChanged(isActive));
 void Device.addListener("networkChange", () => watch.networkChanged());
+// The page fits itself to the window again, with the new text size.
+void Device.addListener("textScaleChange", () => window.dispatchEvent(new Event("resize")));
 
 let goBack: (() => boolean) | undefined;
 void App.addListener("backButton", () => {
@@ -53,6 +55,7 @@ const bridge: ClientBridge = {
   takeInviteLink: () => launched.then(() => invites.take()),
   onInviteLink: (listener) => invites.onOffer(listener),
   appVersion: () => App.getInfo().then(({ version }) => version),
+  textScale: () => window.SelfHostText?.scale() ?? 1,
   readClipboard: () => Device.readClipboard().then(({ text }) => text),
   saveFile: (file, name) => saveFile(file, name),
   onBack: (listener) => {
@@ -65,5 +68,7 @@ window.selfhost = bridge;
 declare global {
   interface Window {
     selfhost?: ClientBridge;
+    /** The system's text size, there before the page is (DevicePlugin.java). */
+    SelfHostText?: { scale(): number };
   }
 }

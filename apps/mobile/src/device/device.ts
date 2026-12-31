@@ -9,7 +9,10 @@ export interface DevicePlugin {
   readClipboard(): Promise<{ text: string | null }>;
   createFile(options: { name: string }): Promise<{ saved: boolean }>;
   writeFile(options: { data: string; last: boolean }): Promise<void>;
-  addListener(event: "networkChange", listener: () => void): Promise<PluginListenerHandle>;
+  addListener(
+    event: "networkChange" | "textScaleChange",
+    listener: () => void,
+  ): Promise<PluginListenerHandle>;
 }
 
 export const Device = registerPlugin<DevicePlugin>("Device");
