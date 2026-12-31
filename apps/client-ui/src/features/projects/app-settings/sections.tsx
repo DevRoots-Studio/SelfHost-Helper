@@ -269,7 +269,7 @@ export function EnvSection({ connectionId, service }: { connectionId: string; se
             <Tooltip content={r.secret ? "Secret: encrypted, hidden in logs" : "Mark as secret"}>
               <span className="flex items-center phone:order-3 phone:w-full phone:justify-between">
                 <span aria-hidden className="hidden text-sm text-muted-foreground phone:inline">
-                  Secret, hidden in logs
+                  Secret
                 </span>
                 <Switch
                   aria-label={`Keep ${r.key.trim() || `setting ${i + 1}`} secret`}
