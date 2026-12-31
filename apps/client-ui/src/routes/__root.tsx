@@ -4,7 +4,7 @@ import { ClientOnly, HeadContent, Outlet, Scripts, createRootRoute } from "@tans
 import { Suspense, type ReactNode } from "react";
 import { Toaster, TooltipProvider } from "../components/ui";
 import { UpdateToasts } from "../features/settings/update-toasts";
-import { BackButton } from "../features/shell/phone/back-button";
+import { PhoneBehaviour } from "../features/shell/phone/phone-behaviour";
 import { InviteLinkListener } from "../features/setup/invite-links";
 import { DEVICE_BOOT_SCRIPT } from "../lib/device/phone";
 import { appRegistry } from "../lib/state/registry";
@@ -51,7 +51,7 @@ function RootComponent() {
         <ClientOnly fallback={null}>
           <ThemeController />
           <InviteLinkListener />
-          <BackButton />
+          <PhoneBehaviour />
           <Toaster />
           <UpdateToasts />
           <Suspense fallback={null}>
