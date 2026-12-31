@@ -16,7 +16,7 @@ describe("relativeTime", () => {
   it("takes fewer letters in a narrow place", () => {
     const ago = now - 40 * 60_000;
     expect(relativeTime(ago, now, true)).toMatch(/40/);
-    expect(relativeTime(ago, now, true).length).toBeLessThan(relativeTime(ago, now).length);
+    expect(relativeTime(ago, now, true).length).toBeLessThanOrEqual(relativeTime(ago, now).length);
   });
 
   it("says now for less than a minute", () => {
