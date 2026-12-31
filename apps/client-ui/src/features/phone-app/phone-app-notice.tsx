@@ -15,18 +15,33 @@ const ARRIVES_AFTER = 1500;
  */
 export function PhoneAppNotice() {
   const seen = useAtomValue(phoneAppSeenAtom);
-  const [arrived, setArrived] = useState(false);
+  const [card, setCard] = useState<"waiting" | "open" | "leaving" | "gone">("waiting");
   useEffect(() => {
     if (seen) return;
-    const timer = setTimeout(() => setArrived(true), ARRIVES_AFTER);
+    const timer = setTimeout(() => setCard("open"), ARRIVES_AFTER);
     return () => clearTimeout(timer);
   }, [seen]);
-  return arrived && !seen ? <Card /> : null;
+  // Not on transitionend: it never comes if the window is hidden or motion is off.
+  useEffect(() => {
+    if (card !== "leaving") return;
+    const timer = setTimeout(() => setCard("gone"), 150);
+    return () => clearTimeout(timer);
+  }, [card]);
+  if (card !== "open" && card !== "leaving") return null;
+  return (
+    <Card
+      leaving={card === "leaving"}
+      onAnswer={() => {
+        // Saved before it leaves, so closing the window right away doesn't bring it back.
+        markPhoneAppSeen();
+        setCard("leaving");
+      }}
+    />
+  );
 }
 
-function Card() {
+function Card({ leaving, onAnswer }: { leaving: boolean; onAnswer: () => void }) {
   const card = useRef<HTMLElement>(null);
-  const [leaving, setLeaving] = useState(false);
 
   // Toasts share this corner: they stack above the card (components/ui/toaster.tsx).
   useLayoutEffect(() => {
@@ -40,13 +55,6 @@ function Card() {
       root.style.removeProperty("--notice-height");
     };
   }, []);
-
-  // Not on transitionend: it never comes if the window is hidden or motion is off.
-  useEffect(() => {
-    if (!leaving) return;
-    const timer = setTimeout(markPhoneAppSeen, 150);
-    return () => clearTimeout(timer);
-  }, [leaving]);
 
   return (
     <section
@@ -70,13 +78,13 @@ function Card() {
         <Button
           size="sm"
           onClick={() => {
-            setLeaving(true);
+            onAnswer();
             openSettings("phone-app");
           }}
         >
           Get the app
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => setLeaving(true)}>
+        <Button size="sm" variant="ghost" onClick={onAnswer}>
           Not now
         </Button>
       </div>
@@ -85,7 +93,7 @@ function Card() {
         size="icon-xs"
         aria-label="Close"
         className="absolute top-2 right-2"
-        onClick={() => setLeaving(true)}
+        onClick={onAnswer}
       >
         <XIcon />
       </Button>
