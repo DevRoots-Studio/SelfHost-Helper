@@ -1,7 +1,7 @@
 import { encode } from "uqr";
 import { cn } from "../../lib/cn";
 
-/** A QR code as one path. Always dark on white with a quiet edge, also in dark mode: cameras need it. */
+/** A QR code as one path. Always dark on white with the standard's four empty modules around it, also in dark mode: cameras need it. */
 export function QrCode({
   text,
   label,
@@ -17,7 +17,7 @@ export function QrCode({
     .join("");
   return (
     <svg
-      viewBox={`-3 -3 ${size + 6} ${size + 6}`}
+      viewBox={`-4 -4 ${size + 8} ${size + 8}`}
       role="img"
       aria-label={label}
       shapeRendering="crispEdges"
