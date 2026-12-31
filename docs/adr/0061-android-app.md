@@ -23,9 +23,10 @@ Two things the desktop client does can't be done by a web page alone:
    - `storage`: the saved workspaces as one file sealed with AES-GCM by a key that never leaves the Android Keystore. The app opts out of backups: a restored file couldn't be opened anyway.
    - `device`: the phone's name, pasting, "Save to", and network changes.
 4. **It joins with an invite link only**: a tapped `selfhost://join` link, or either form of link pasted. The web link opens the engine's join page, whose button opens the app. (An `https://` link can't open the app by itself: Android verifies such links against domains named in the app, and every owner has their own.)
-5. **A phone layout, not a smaller window.** Under 600 dp wide, screens stack with a back button, dialogs are sheets, settings are pages and targets are at least 44 px. It's switched by `data-touch` and `data-phone` on `<html>` (the `touch:` and `phone:` variants), which computers never set, so the desktop look can't change by accident. Tablets keep the sidebar.
-6. **The local network is asked for when it's needed.** Since Android 17 an app must ask before it reaches addresses on the phone's own network. Engines on public addresses never cause that question; the first direct one does.
-7. **Distribution is a signed APK for now.** The signing key stays out of the repository. Releases without it build unsigned.
+5. **A phone layout, not a smaller window.** Under 600 dp wide, screens stack with a back button, dialogs are sheets, settings are pages and targets are at least 44 px. It's switched by `data-touch` and `data-phone` on `<html>` (the `touch:` and `phone:` variants), which computers never set, so the desktop look can't change by accident. Tablets keep the sidebar. The layout has to fit a screen 320 dp wide.
+6. **The system's text size scales the whole interface, not only the words.** WebView enlarges text and leaves the boxes around it as they are, so at a larger text or display size words outgrew their buttons and rows. The app turns that off and hands the size to the page, which multiplies its root size by it: text, buttons and spacing grow together. It stops where the screen would have less than 320 dp left for the layout; the text size in Settings → Appearance goes further.
+7. **The local network is asked for when it's needed.** Since Android 17 an app must ask before it reaches addresses on the phone's own network. Engines on public addresses never cause that question; the first direct one does.
+8. **Distribution is a signed APK for now.** The signing key stays out of the repository. Releases without it build unsigned.
 
 ## Alternatives considered
 
@@ -38,6 +39,6 @@ Two things the desktop client does can't be done by a web page alone:
 - **Positive:** one interface and one broker for computers and phones. Every feature is on the phone the day it's built. The app is about 3 MB.
 - **Negative / costs:**
   - The broker runs in the page, so access tokens are in the same memory as the interface, unlike on the desktop, where only the main process holds them. The strict policy (no remote scripts, no inline ones but our own by hash) is what protects them.
-  - New screens need a look at phone size too.
+  - New screens need a look at phone size too, at 320 dp.
   - Android 8 or newer, with a reasonably current WebView.
 - **Follow-ups:** notifications when an app crashes (they need a push service, or a foreground service that costs battery), scanning an invite's QR code, publishing with releases, iOS.
