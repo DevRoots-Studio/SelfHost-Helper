@@ -60,7 +60,7 @@ export function OverviewTab({
           {can("LOGS_VIEW") && <ConsoleGlance {...ids} service={service} />}
           <aside className="flex min-w-0 flex-col gap-8" aria-label="About this app">
             <Notes connectionId={connectionId} project={project} canEdit={can("PROJECT_EDIT")} />
-            <Setup service={service} />
+            <Setup connectionId={connectionId} service={service} />
           </aside>
         </div>
       </div>

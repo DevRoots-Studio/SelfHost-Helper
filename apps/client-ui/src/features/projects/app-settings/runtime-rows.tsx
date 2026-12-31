@@ -7,6 +7,7 @@ import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
 import { Titled, useSavedNote } from "./saved-note";
 import { toolchainAtom } from "../../workspace/atoms";
+import { useHost } from "../../workspace/host";
 import { projectsAtom, statsAtom } from "../atoms";
 
 type Runtime = "native" | "docker";
@@ -18,7 +19,7 @@ export function dockerProblem(toolchain: Toolchain): string | null {
     const state = capability(id)?.state;
     return state === "available" || state === "degraded";
   };
-  if (!usable("docker")) return "Docker isn't installed on this computer.";
+  if (!usable("docker")) return "Docker isn't installed on the engine's computer.";
   if (!usable("docker.engine"))
     return capability("docker.engine")?.detail ?? "Docker isn't running.";
   return null;
@@ -93,6 +94,7 @@ function RuntimeRowsBody({
   /** The tool check hasn't answered yet: the choice waits for it. */
   checking: boolean;
 }) {
+  const { host, Host } = useHost(connectionId);
   const [switchTo, setSwitchTo] = useState<Runtime | null>(null);
   const saved = useSavedNote();
   const save = useAction(
@@ -124,8 +126,8 @@ function RuntimeRowsBody({
           runtime === "docker"
             ? "In a Docker container, built from the app's Dockerfile or one made for it."
             : problem && runtime === "native"
-              ? `Directly on this computer. ${problem}`
-              : "Directly on this computer, or in a Docker container with its own CPU and memory limits."
+              ? `Directly on ${host}. ${problem}`
+              : `Directly on ${host}, or in a Docker container with its own CPU and memory limits.`
         }
         control={
           <Select<Runtime>
@@ -134,7 +136,7 @@ function RuntimeRowsBody({
             disabled={!editable || save.pending || checking}
             onValueChange={choose}
             options={[
-              { value: "native", label: "This computer" },
+              { value: "native", label: Host },
               { value: "docker", label: "Docker", disabled: problem !== null },
             ]}
           />
@@ -193,7 +195,7 @@ function RuntimeRowsBody({
       <ConfirmDialog
         open={switchTo !== null}
         onOpenChange={(open) => !open && setSwitchTo(null)}
-        title={switchTo === "docker" ? "Run this app in Docker?" : "Run this app on this computer?"}
+        title={switchTo === "docker" ? "Run this app in Docker?" : `Run this app on ${host}?`}
         description="The app stops now. Deploy it again to start it in its new place."
         confirmLabel="Stop and switch"
         pending={save.pending}

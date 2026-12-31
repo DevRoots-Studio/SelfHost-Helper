@@ -5,27 +5,18 @@ import {
   type Domain,
   type Service,
 } from "@selfhost/contracts";
-import { Atom } from "effect/reactivity";
 import { ExternalLinkIcon, GlobeLockIcon, SparklesIcon, Trash2Icon } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Alert, Badge, Button, Input, Panel, SwapLabel, Tooltip } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
 import { cn } from "../../../lib/cn";
 import { refresh } from "../../../lib/state/registry";
-import { remote, useRemote } from "../../../lib/state/remote";
+import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
 import { workspaceDomainsAtom } from "../../settings/sections/remote-access";
 import { openSettings } from "../../settings/settings-state";
 import { useMe } from "../../workspace/use-me";
-
-/** An app's domains, polled quickly while one is waiting for its certificate. */
-export const domainsAtom = Atom.family((key: `${string}:${string}`) => {
-  const [connectionId, serviceId] = key.split(":") as [string, string];
-  return remote(async () => (await daemon(connectionId)).domains.list({ id: serviceId }), {
-    label: `domains:${key}`,
-    refreshMs: (list) => (list.some((d) => d.state === "waiting") ? 3000 : 30_000),
-  });
-});
+import { domainsAtom } from "../atoms";
 
 const STATE: Record<Domain["state"], { label: string; dot: string }> = {
   waiting: { label: "Getting a certificate", dot: "bg-primary animate-pulse" },
@@ -238,9 +229,9 @@ function Body({
         ))}
       <p className="text-xs leading-relaxed text-muted-foreground">
         Point the domain here first: an <span className="font-mono">A</span> record (or{" "}
-        <span className="font-mono">AAAA</span>) at this computer&apos;s public address, and ports
-        80 and 443 reaching it (on a home network, forward them on your router). Can&apos;t use
-        those ports?{" "}
+        <span className="font-mono">AAAA</span>) at the engine&apos;s public address, and ports 80
+        and 443 reaching it (on a home network, forward them on your router). Can&apos;t use those
+        ports?{" "}
         <button
           type="button"
           className="underline underline-offset-2 hover:text-foreground"

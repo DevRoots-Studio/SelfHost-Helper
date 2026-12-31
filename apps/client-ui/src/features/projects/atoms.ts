@@ -133,6 +133,15 @@ export const tunnelAtom = Atom.family((key: `${string}:${string}`) => {
   });
 });
 
+/** An app's domains, polled quickly while one is waiting for its certificate. */
+export const domainsAtom = Atom.family((key: `${string}:${string}`) => {
+  const [connectionId, serviceId] = key.split(":") as [string, string];
+  return remote(async () => (await daemon(connectionId)).domains.list({ id: serviceId }), {
+    label: `domains:${key}`,
+    refreshMs: (list) => (list.some((d) => d.state === "waiting") ? 3000 : 30_000),
+  });
+});
+
 /** A service's automatic deployments: push-to-deploy and its schedule (ADR-0034, ADR-0048). */
 export const automationAtom = Atom.family((key: `${string}:${string}`) => {
   const [connectionId, serviceId] = key.split(":") as [string, string];
