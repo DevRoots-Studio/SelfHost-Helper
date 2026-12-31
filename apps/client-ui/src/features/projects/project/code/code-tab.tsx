@@ -93,7 +93,8 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
   const [action, setAction] = useState<TreeAction | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   // On a phone the files cover the editor: back from a file is back to them.
-  useBack(usePhone() && !snapshot.treeVisible, () => ws.toggleTree());
+  const phone = usePhone();
+  useBack(phone && !snapshot.treeVisible, () => ws.toggleTree());
   const searchInput = useRef<HTMLInputElement>(null);
   const openSearch = () => {
     ws.showSidebar("search");
@@ -410,14 +411,17 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
           )}
         </aside>
       )}
-      <EditorPane
-        ws={ws}
-        packages={packages}
-        onClose={close}
-        onSave={(p) => void save(p)}
-        onOverwrite={(p) => void save(p, true)}
-        onReload={(p) => void reload(p)}
-      />
+      {/* Behind the files on a phone: not to be reached by a screen reader or a keyboard. */}
+      <div className="contents" inert={phone && snapshot.treeVisible}>
+        <EditorPane
+          ws={ws}
+          packages={packages}
+          onClose={close}
+          onSave={(p) => void save(p)}
+          onOverwrite={(p) => void save(p, true)}
+          onReload={(p) => void reload(p)}
+        />
+      </div>
       <UnsavedDialog
         open={unsaved !== null}
         name={unsaved && nameOf(unsaved)}

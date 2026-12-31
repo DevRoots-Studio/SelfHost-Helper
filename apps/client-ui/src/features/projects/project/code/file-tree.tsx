@@ -2,6 +2,7 @@ import { toast } from "sonner";
 import type { FileEntry } from "@selfhost/contracts";
 import {
   ChevronRightIcon,
+  CircleIcon,
   CopyIcon,
   FileCodeIcon,
   FileIcon,
@@ -180,6 +181,7 @@ function Entry({ entry, depth, ...props }: TreeProps & { entry: FileEntry; depth
   const isDir = entry.kind === "directory";
   const open = isDir && snapshot.expanded.has(entry.path);
   const active = snapshot.active === entry.path;
+  const unsaved = snapshot.files.some((f) => f.path === entry.path && f.dirty);
   const parent = entry.path.includes("/") ? entry.path.slice(0, entry.path.lastIndexOf("/")) : "";
 
   return (
@@ -268,6 +270,12 @@ function Entry({ entry, depth, ...props }: TreeProps & { entry: FileEntry; depth
           />
           <EntryIcon entry={entry} open={open} />
           <span className="truncate">{entry.name}</span>
+          {unsaved && (
+            <CircleIcon
+              aria-label="Unsaved"
+              className="ms-auto me-3 size-2 shrink-0 fill-current"
+            />
+          )}
         </button>
       </ContextMenu>
       {open && (
