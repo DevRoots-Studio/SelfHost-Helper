@@ -17,7 +17,7 @@ describe("saveFile", () => {
     };
     const log = new Blob([bytes], { type: "text/plain;charset=utf-8" });
     expect(await saveFile(log, "a.log", device)).toBe(true);
-    expect(device.createFile).toHaveBeenCalledWith({ name: "a.log", mimeType: "text/plain" });
+    expect(device.createFile).toHaveBeenCalledWith({ name: "a.log" });
     expect(ends).toEqual([false, false, true]);
     expect(Buffer.concat(pieces).equals(Buffer.from(bytes))).toBe(true);
   });

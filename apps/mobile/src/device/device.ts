@@ -7,7 +7,7 @@ export interface DevicePlugin {
   ready(): Promise<void>;
   info(): Promise<{ name: string }>;
   readClipboard(): Promise<{ text: string | null }>;
-  createFile(options: { name: string; mimeType: string }): Promise<{ saved: boolean }>;
+  createFile(options: { name: string }): Promise<{ saved: boolean }>;
   writeFile(options: { data: string; last: boolean }): Promise<void>;
   addListener(event: "networkChange", listener: () => void): Promise<PluginListenerHandle>;
 }
@@ -23,8 +23,7 @@ export async function saveFile(
   name: string,
   device: Pick<DevicePlugin, "createFile" | "writeFile"> = Device,
 ): Promise<boolean> {
-  const mimeType = file.type.split(";")[0] || "application/octet-stream";
-  const { saved } = await device.createFile({ name, mimeType });
+  const { saved } = await device.createFile({ name });
   if (!saved) return false;
   for (let at = 0; ; at += PIECE) {
     const piece = new Uint8Array(await file.slice(at, at + PIECE).arrayBuffer());

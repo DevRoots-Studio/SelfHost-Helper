@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.util.Base64;
+import android.webkit.MimeTypeMap;
 import androidx.activity.result.ActivityResult;
 import androidx.annotation.NonNull;
 import com.getcapacitor.JSObject;
@@ -21,6 +22,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.selfhosthelper.app.MainActivity;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Locale;
 import org.json.JSONObject;
 
 /** What the shell needs to know about this phone, and files saved from the page. */
@@ -87,11 +89,22 @@ public class DevicePlugin extends Plugin {
     /** Ask where to save a file. {@code saved} is false when the person changed their mind. */
     @PluginMethod
     public void createFile(PluginCall call) {
+        String name = call.getString("name", "file");
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(call.getString("mimeType", "application/octet-stream"))
-            .putExtra(Intent.EXTRA_TITLE, call.getString("name", "file"));
+            .setType(typeOf(name))
+            .putExtra(Intent.EXTRA_TITLE, name);
         startActivityForResult(call, intent, "fileCreated");
+    }
+
+    /**
+     * The type Android itself gives that file name. With any other, it adds an ending of its own:
+     * "logs.ndjson" would be saved as "logs.ndjson.txt".
+     */
+    private static String typeOf(String name) {
+        String ending = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ending);
+        return type == null ? "application/octet-stream" : type;
     }
 
     @ActivityCallback
