@@ -13,6 +13,9 @@ describe("isPhoneSize", () => {
   it("holds for a tablet only in a narrow split", () => {
     expect(isPhoneSize(view(800, 800, 1280), true)).toBe(false);
     expect(isPhoneSize(view(400, 800, 1280), true)).toBe(true);
+    // Text twice the size leaves a small tablet a phone's room.
+    expect(isPhoneSize(view(800, 800, 1280), true, 2)).toBe(true);
+    expect(isPhoneSize(view(800, 800, 1280), true, 1.3)).toBe(false);
   });
 
   it("never holds for a small window on a computer", () => {
@@ -56,6 +59,11 @@ describe("the system's text size", () => {
     // A phone narrower than that gets everything a little smaller instead of squeezed.
     expect(scale(300, 1)).toBe(300 / 320);
     expect(scale(200, 1)).toBe(0.85);
+  });
+
+  it("gives a small tablet the phone layout when text is very large", () => {
+    expect(boot(800, 1).set["data-phone"]).toBe(false);
+    expect(boot(800, 2).set["data-phone"]).toBe(true);
   });
 
   it("is normal in an app that doesn't say", () => {
