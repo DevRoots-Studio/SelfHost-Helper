@@ -258,7 +258,7 @@ export function CommandDialog({
           aria-label={label}
           className={cn(
             popupBase,
-            "top-[14vh] max-w-xl -translate-y-0 overflow-clip rounded-xl phone:top-[calc(var(--safe-top)+0.5rem)] phone:max-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom)-1rem)]",
+            "top-[14vh] max-w-xl -translate-y-0 overflow-hidden rounded-xl phone:top-[calc(var(--safe-top)+0.5rem)] phone:max-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom)-1rem)]",
             className,
           )}
         >
