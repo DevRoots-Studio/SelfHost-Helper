@@ -1,28 +1,10 @@
-import { toast } from "sonner";
 import type { Project } from "@selfhost/contracts";
-import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
-import {
-  ChevronRightIcon,
-  ExternalLinkIcon,
-  FolderIcon,
-  FolderInputIcon,
-  FolderPlusIcon,
-  PencilIcon,
-  PlusIcon,
-  Trash2Icon,
-  Settings2Icon,
-} from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { ChevronRightIcon, FolderIcon, FolderPlusIcon, PlusIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import {
   Button,
-  ColorPicker,
   ContextMenu,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  Dialog,
-  Field,
-  Input,
   Menu,
   MenuItem,
   MenuPopup,
@@ -30,64 +12,25 @@ import {
   Tooltip,
 } from "../../components/ui";
 import { cn } from "../../lib/cn";
-import { errorMessage } from "../../lib/errors";
 import { colorValue } from "../../lib/palette";
-import { useRemote } from "../../lib/state/remote";
-import { useAction } from "../../lib/state/use-action";
 import { openAddApp } from "../projects/add-app/add-app-state";
-import { openAppSettings } from "../projects/app-settings/app-settings-state";
 import { AppIcon } from "../projects/app-icon";
-import { projectsAtom } from "../projects/atoms";
 import { StatusDot, serviceStatus } from "../projects/status";
 import { useMe } from "../workspace/use-me";
-import {
-  buildGroups,
-  categoriesAtom,
-  collapsedGroupsAtom,
-  groupActions,
-  importLocalGroups,
-  type AppGroup,
-} from "./sidebar-state";
+import { AppMenu, GroupMenu, GroupNameDialog, useAppGroups } from "./app-groups";
+import { groupActions, type AppGroup } from "./sidebar-state";
 
 const row =
   "group/row flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring";
-
-type GroupDialog = { mode: "create"; projectId?: string } | { mode: "rename"; group: AppGroup };
 
 /**
  * The workspace's apps, in its groups (shared by everyone, kept on the engine), then the
  * ungrouped ones. Folding a group is remembered on this device only.
  */
 export function SidebarApps({ connectionId }: { connectionId: string }) {
-  const projects = useRemote(projectsAtom(connectionId));
-  const categories = useRemote(categoriesAtom(connectionId));
-  const collapsed = useAtomValue(collapsedGroupsAtom(connectionId));
+  const { projects, groups, byId, ungrouped, canEdit, act, dialog, setDialog } =
+    useAppGroups(connectionId);
   const { can } = useMe(connectionId);
-  const canEdit = can("PROJECT_EDIT");
-  const [dialog, setDialog] = useState<GroupDialog | null>(null);
-
-  // Groups made on this device before they were shared move to the engine, once.
-  const imported = useRef(false);
-  useEffect(() => {
-    if (!canEdit || imported.current) return;
-    imported.current = true;
-    importLocalGroups(connectionId, categories, projects).catch((e: unknown) =>
-      toast.error("Couldn't move this device's groups to the engine", {
-        description: errorMessage(e),
-      }),
-    );
-  }, [canEdit, connectionId, categories, projects]);
-
-  const groups = buildGroups(categories, projects, collapsed);
-  const byId = new Map(projects.map((p) => [p.id, p]));
-  const known = new Set(categories.map((c) => c.id));
-  const ungrouped = projects.filter((p) => p.categoryId === null || !known.has(p.categoryId));
-  /** Run a group change; the menu that started it has closed, so a failure is a toast. */
-  const act = (work: Promise<void>) => {
-    work.catch((e: unknown) =>
-      toast.error("Couldn't change the groups", { description: errorMessage(e) }),
-    );
-  };
   const rowProps = {
     connectionId,
     groups,
@@ -150,14 +93,9 @@ export function SidebarApps({ connectionId }: { connectionId: string }) {
       )}
 
       <GroupNameDialog
+        connectionId={connectionId}
         dialog={dialog}
         onClose={() => setDialog(null)}
-        onSubmit={async (name, color) => {
-          if (dialog?.mode === "rename")
-            await groupActions.rename(connectionId, dialog.group.id, name, color);
-          else await groupActions.create(connectionId, name, color, dialog?.projectId);
-          setDialog(null);
-        }}
       />
     </div>
   );
@@ -180,22 +118,7 @@ function SidebarGroup({
 }) {
   return (
     <div className="flex flex-col gap-0.5" data-group={group.id}>
-      <ContextMenu
-        menu={
-          canEdit ? (
-            <>
-              <ContextMenuItem onClick={onRename}>
-                <PencilIcon />
-                Rename group
-              </ContextMenuItem>
-              <ContextMenuItem variant="destructive" onClick={onRemove}>
-                <Trash2Icon />
-                Remove group
-              </ContextMenuItem>
-            </>
-          ) : null
-        }
-      >
+      <ContextMenu menu={canEdit ? <GroupMenu onRename={onRename} onRemove={onRemove} /> : null}>
         <button
           type="button"
           aria-expanded={!group.collapsed}
@@ -240,61 +163,17 @@ function AppRow({
 }) {
   const service = project.services[0];
   const status = serviceStatus(service);
-  const { can } = useMe(connectionId);
-  const current = groups.find((g) => g.projectIds.includes(project.id));
   return (
     <ContextMenu
       menu={
-        <>
-          {service?.url && service.status === "running" && (
-            <ContextMenuItem onClick={() => window.open(service.url!, "_blank")}>
-              <ExternalLinkIcon />
-              Open in browser
-            </ContextMenuItem>
-          )}
-          {canEdit && (
-            <>
-              {groups
-                .filter((g) => g.id !== current?.id)
-                .map((g) => (
-                  <ContextMenuItem
-                    key={g.id}
-                    onClick={() => act(groupActions.move(connectionId, project.id, g.id))}
-                  >
-                    <FolderInputIcon />
-                    Move to {g.name}
-                  </ContextMenuItem>
-                ))}
-              {current && (
-                <ContextMenuItem
-                  onClick={() => act(groupActions.move(connectionId, project.id, null))}
-                >
-                  <FolderInputIcon />
-                  Take out of {current.name}
-                </ContextMenuItem>
-              )}
-              <ContextMenuSeparator />
-              <ContextMenuItem onClick={() => onNewGroup(project.id)}>
-                <FolderPlusIcon />
-                New group with this app
-              </ContextMenuItem>
-              <ContextMenuSeparator />
-            </>
-          )}
-          <ContextMenuItem onClick={() => openAppSettings(project.id)}>
-            <Settings2Icon />
-            Settings…
-          </ContextMenuItem>
-          {can("PROJECT_DELETE") && (
-            <ContextMenuItem
-              variant="destructive"
-              onClick={() => openAppSettings(project.id, "danger")}
-            >
-              <Trash2Icon />
-              Remove…
-            </ContextMenuItem>
-          )}
-        </>
+        <AppMenu
+          connectionId={connectionId}
+          project={project}
+          groups={groups}
+          canEdit={canEdit}
+          act={act}
+          onNewGroup={onNewGroup}
+        />
       }
     >
       <Link
@@ -311,62 +190,5 @@ function AppRow({
         {status.tone !== "gray" && <StatusDot tone={status.tone} className="size-1.5" />}
       </Link>
     </ContextMenu>
-  );
-}
-
-function GroupNameDialog({
-  dialog,
-  onClose,
-  onSubmit,
-}: {
-  dialog: GroupDialog | null;
-  onClose(): void;
-  onSubmit(name: string, color: string | null): Promise<void>;
-}) {
-  const [name, setName] = useState("");
-  const [color, setColor] = useState<string | null>(null);
-  const [lastDialog, setLastDialog] = useState(dialog);
-  // Reset the fields whenever a new dialog opens (render-time sync, no effect needed).
-  if (dialog !== lastDialog) {
-    setLastDialog(dialog);
-    setName(dialog?.mode === "rename" ? dialog.group.name : "");
-    setColor(dialog?.mode === "rename" ? (dialog.group.color ?? null) : null);
-  }
-  const save = useAction(() => onSubmit(name.trim(), color));
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (name.trim()) void save.run();
-  };
-  return (
-    <Dialog
-      open={dialog !== null}
-      onOpenChange={(open) => !open && onClose()}
-      title={dialog?.mode === "rename" ? "Rename group" : "New group"}
-      description="Everyone in this workspace sees the same groups."
-    >
-      <form onSubmit={submit} className="flex flex-col gap-4">
-        <Field label="Name">
-          <Input
-            autoFocus
-            value={name}
-            maxLength={40}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Websites"
-          />
-        </Field>
-        <Field label="Color">
-          <ColorPicker value={color} onChange={setColor} />
-        </Field>
-        {save.error && <p className="text-sm text-destructive-foreground">{save.error}</p>}
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={!name.trim() || save.pending}>
-            {dialog?.mode === "rename" ? "Rename" : "Create group"}
-          </Button>
-        </div>
-      </form>
-    </Dialog>
   );
 }

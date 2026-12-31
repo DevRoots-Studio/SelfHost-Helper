@@ -6,7 +6,7 @@ GitHub Actions (ADR-0019). Three workflows, each running only what a change can 
 
 | Workflow          | Trigger                                                           | Jobs                                                                                                                                                                                                                                                                             |
 | ----------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`          | PR, push to `main`, weekly, by hand                               | `changes` (what the PR touches) · `lint` (ESLint, Prettier) · `test` (matrix: ubuntu, windows, macos): build, typecheck, tests, then the single-file engine compiled, run, installed and uninstalled                                                                              |
+| `ci.yml`          | PR, push to `main`, weekly, by hand                               | `changes` (what the PR touches) · `lint` (ESLint, Prettier) · `test` (matrix: ubuntu, windows, macos): build, typecheck, tests, then the single-file engine compiled, run, installed and uninstalled · `android` (ubuntu): the phone app's native tests, then a debug and a minified APK                                                                              |
 | `release.yml`     | `v*` tag, by hand; PRs touching the packaging                     | Installers per platform (macOS Intel on tags only), the engine per platform signed into `engine.json`, an update over v1.0.0 on Windows, then a draft GitHub Release with checksums for a person to publish                                                                       |
 | `walkthrough.yml` | `v*` tag, by hand; PRs touching the walkthrough                   | The full walkthrough (`scripts/walkthroughs/full.mjs`) on macOS and Linux: the real app and engine, every managed language, domains through Caddy, backups and restore                                                                                                            |
 
@@ -24,6 +24,9 @@ GitHub Actions (ADR-0019). Three workflows, each running only what a change can 
   release, a package advisory) without waiting for a change.
 - **Installers** are built on pull requests only when the packaging changes; the engine on its
   own is already compiled, run and installed by `ci.yml` on every system.
+
+- **The Android app** is tested and built when what's in it changes: `apps/mobile`, `apps/client-ui`,
+  `packages/client-sdk`, the contracts or the lockfile.
 
 ## Principles
 

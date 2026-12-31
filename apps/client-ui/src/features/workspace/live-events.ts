@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { AsyncResult, type Atom } from "effect/reactivity";
 import { useEffect, useRef } from "react";
 import { deploymentChanged } from "../projects/deploy-toasts";
+import { connectionsAtom } from "../../lib/broker/atoms";
 import { connectBroker } from "../../lib/broker/connect";
 import { setLive } from "../../lib/state/live";
 import { appRegistry, refresh } from "../../lib/state/registry";
@@ -21,6 +22,7 @@ export function atomsFor(connectionId: string, event: LiveEvent): Atom.Atom<unkn
     case "stream.connected":
       // Anything could have changed while the stream was down.
       return [
+        connectionsAtom,
         projectsAtom(connectionId),
         meAtom(connectionId),
         membersAtom(connectionId),
@@ -73,6 +75,13 @@ export function useLiveEvents(connectionId: string): void {
   const nav = useRef(navigate);
   nav.current = navigate;
   useEffect(() => {
+    const isLocal = () => {
+      const result = appRegistry.get(connectionsAtom);
+      return (
+        AsyncResult.isSuccess(result) &&
+        result.value.some((c) => c.id === connectionId && c.kind === "local")
+      );
+    };
     /** The app a deployment belongs to, from what's loaded (names and URLs for its toast). */
     const context = (serviceId: string) => () => {
       const result = appRegistry.get(projectsAtom(connectionId));
@@ -83,18 +92,20 @@ export function useLiveEvents(connectionId: string): void {
       if (!project) return null;
       return {
         name: project.name,
-        open: project.services[0]?.url
-          ? () => {
-              // Read the address when clicked: it's set once the app is up.
-              const now = appRegistry.get(projectsAtom(connectionId));
-              const url = AsyncResult.isSuccess(now)
-                ? (now.value as readonly Project[])
-                    .find((p) => p.id === project.id)
-                    ?.services.find((s) => s.id === serviceId)?.url
-                : project.services[0]?.url;
-              if (url) window.open(url, "_blank", "noreferrer");
-            }
-          : undefined,
+        // Its address is on the engine's computer: only there does it lead to the app.
+        open:
+          isLocal() && project.services[0]?.url
+            ? () => {
+                // Read the address when clicked: it's set once the app is up.
+                const now = appRegistry.get(projectsAtom(connectionId));
+                const url = AsyncResult.isSuccess(now)
+                  ? (now.value as readonly Project[])
+                      .find((p) => p.id === project.id)
+                      ?.services.find((s) => s.id === serviceId)?.url
+                  : project.services[0]?.url;
+                if (url) window.open(url, "_blank", "noreferrer");
+              }
+            : undefined,
         showOutput: () =>
           void nav.current({
             to: "/w/$connectionId/p/$projectId/console",

@@ -1,0 +1,69 @@
+/*
+ * The Android app (apps/mobile, ADR-0061). <html> gets `data-touch` there and `data-phone` on
+ * phones (lib/device/phone.ts); on computers neither exists, so nothing here applies.
+ */
+@custom-variant touch (&:is([data-touch] *));
+@custom-variant phone (&:is([data-phone] *));
+
+@theme {
+  /* A phone screen coming in over the last one. */
+  --animate-screen-in: screen-in 260ms var(--ease-drawer) backwards;
+  @keyframes screen-in {
+    from {
+      opacity: 0;
+      translate: 32px 0;
+    }
+  }
+}
+
+:root {
+  /* Room for the status bar, the gesture bar and cutouts. The Android app sets the insets. */
+  --safe-top: 0px;
+  --safe-bottom: 0px;
+}
+
+[data-touch] {
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --control-radius: 0.75rem;
+  --titlebar-height: calc(3.5rem + var(--safe-top));
+}
+
+@layer base {
+  [data-touch] {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+
+  [data-touch] body {
+    padding-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+    padding-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  }
+
+  /* Holding a row opens its menu; it shouldn't also select the row's words. */
+  [data-touch] :is(a, button, summary, [role="tab"], [role="menuitem"]) {
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* A field scrolled clear of the keyboard keeps its ring and a little room. */
+  [data-touch] :is(input, textarea) {
+    scroll-margin-block: 1.5rem;
+  }
+
+  /* The title bar goes under the status bar; what's in it doesn't. */
+  [data-touch] .app-drag {
+    padding-top: var(--safe-top);
+  }
+
+  /* Fingers scroll the page itself: no bars taking room. */
+  [data-touch] ::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
+}
+
+/* The bottom of a scrolling page: clear of the gesture bar. */
+@utility pb-safe {
+  padding-bottom: calc(1rem + var(--safe-bottom));
+}

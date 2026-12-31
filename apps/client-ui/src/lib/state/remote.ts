@@ -14,6 +14,9 @@ export interface RemoteOptions<T> {
   refreshMs?: number | ((value: T) => number);
 }
 
+/** How soon a failed load is tried again, however rarely the data is polled otherwise. */
+const RETRY_MS = 5000;
+
 /**
  * Server data held in an atom (ADR-0035). Loads when first read, polls while anything reads it,
  * and stops when the last reader unmounts. A poll whose result is structurally unchanged
@@ -29,7 +32,11 @@ export function remote<T>(load: () => Promise<T>, opts: RemoteOptions<T>): Remot
       const { refreshMs } = opts;
       if (refreshMs === undefined || stopped) return;
       const ms =
-        typeof refreshMs === "number" ? refreshMs : value === undefined ? 5000 : refreshMs(value);
+        value === undefined
+          ? Math.min(RETRY_MS, typeof refreshMs === "number" ? refreshMs : RETRY_MS)
+          : typeof refreshMs === "number"
+            ? refreshMs
+            : refreshMs(value);
       timer = setTimeout(() => void run(), ms);
     };
     const run = async () => {

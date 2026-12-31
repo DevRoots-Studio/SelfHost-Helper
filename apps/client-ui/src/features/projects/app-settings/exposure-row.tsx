@@ -7,8 +7,7 @@ import { useRemote } from "../../../lib/state/remote";
 import { workspaceDomainsAtom } from "../../settings/sections/remote-access";
 import { openSettings } from "../../settings/settings-state";
 import { useMe } from "../../workspace/use-me";
-import { tunnelAtom } from "../atoms";
-import { domainsAtom } from "../project/domains-panel";
+import { domainsAtom, tunnelAtom } from "../atoms";
 import { closeAppSettings } from "./app-settings-state";
 
 /**

@@ -2,6 +2,7 @@ import type { Service } from "@selfhost/contracts";
 import type { ReactNode } from "react";
 import { Button, Panel } from "../../../../components/ui";
 import { cn } from "../../../../lib/cn";
+import { useHost } from "../../../workspace/host";
 import { openAppSettings } from "../../app-settings/app-settings-state";
 import { capitalize } from "./format";
 import { PANEL } from "./layout";
@@ -20,7 +21,8 @@ const RESTARTS: Record<Service["restartPolicy"], string> = {
 };
 
 /** How the app is set up to run, in a few facts; the details live in its settings. */
-export function Setup({ service }: { service: Service }) {
+export function Setup({ connectionId, service }: { connectionId: string; service: Service }) {
+  const { Host } = useHost(connectionId);
   const plan = service.plan;
   const runtime = plan?.runtime;
   const facts: { label: string; value: ReactNode; mono?: boolean }[] = [
@@ -31,7 +33,7 @@ export function Setup({ service }: { service: Service }) {
           ? "Docker"
           : runtime
             ? `${capitalize(runtime.name)} ${runtime.version}`
-            : "This computer",
+            : Host,
     },
     ...(plan?.start
       ? [{ label: "Start command", value: commandLine(plan.start), mono: true }]

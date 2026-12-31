@@ -39,6 +39,8 @@ import { errorMessage } from "../../../lib/errors";
 import { shouldFollow } from "../../../lib/follow";
 import { isMac } from "../../../lib/platform";
 import { useRemote } from "../../../lib/state/remote";
+import { isMobileApp } from "../../../lib/device/phone";
+import { saveFile } from "../../../lib/device/save-file";
 import { useMe } from "../../workspace/use-me";
 import { logTailAtom, projectAtom, terminalAtom } from "../atoms";
 import {
@@ -53,7 +55,6 @@ import {
   collectLogs,
   logFileName,
   rangeStart,
-  saveBlob,
   type LogFormat,
   type LogRange,
 } from "./console/download";
@@ -161,7 +162,7 @@ function ConsoleBody({
           ...(cursor !== undefined && { cursor }),
         }),
       );
-      saveBlob(blob, logFileName(serviceName, format, new Date()));
+      await saveFile(blob, logFileName(serviceName, format, new Date()));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -211,7 +212,7 @@ function ConsoleBody({
         }
       }}
     >
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-6 py-2.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-6 py-2.5 phone:px-4">
         <SegmentedControl<Filter>
           aria-label="Show"
           value={filter}
@@ -229,7 +230,7 @@ function ConsoleBody({
             },
           ]}
         />
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 phone:w-full phone:flex-wrap">
           {active && (
             <Button variant="outline" size="sm" onClick={() => void kill(active)}>
               <SquareIcon />
@@ -610,14 +611,14 @@ function FindBox({
   onStep(by: number): void;
 }) {
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-1 phone:-order-1 phone:min-w-0 phone:flex-1">
       <Input
         ref={inputRef}
         size="sm"
-        className="w-52"
+        className="w-52 phone:w-full"
         start={<SearchIcon />}
         aria-label="Find in the console"
-        placeholder={`Find  ${isMac() ? "⌘" : "Ctrl+"}F`}
+        placeholder={isMobileApp() ? "Find" : `Find  ${isMac() ? "⌘" : "Ctrl+"}F`}
         value={query}
         onChange={(e) => onQuery(e.currentTarget.value)}
         onKeyDown={(e) => {
@@ -725,17 +726,17 @@ function Prompt({
 
   if (!allowed) {
     return (
-      <div className="flex items-center gap-2 border-t border-white/8 px-4 py-2.5 text-xs text-neutral-500">
+      <div className="flex items-center gap-2 border-t border-white/8 px-4 py-2.5 text-xs text-neutral-500 touch:pb-safe">
         <LockIcon className="size-3.5" />
         Running commands needs the “Use the console” permission.
       </div>
     );
   }
   return (
-    <div className="border-t border-white/8">
+    <div className="border-t border-white/8 pb-(--safe-bottom)">
       {error && <div className="px-4 pt-2 text-xs text-red-400">{error}</div>}
       {/* K1: the prompt is a bare input in the terminal style, so its row shows the ring. */}
-      <label className="flex items-center gap-2 px-4 py-2.5 font-mono text-(length:--code-font-size) has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset">
+      <label className="flex items-center gap-2 px-4 py-2.5 touch:py-3.5 font-mono text-(length:--code-font-size) has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset">
         {/* I1: the mode stays said in words while typing, not only by the chevron's colour. */}
         {active && (
           <span
@@ -758,11 +759,18 @@ function Prompt({
           disabled={busy}
           spellCheck={false}
           autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          enterKeyHint="send"
           aria-label={active ? `Type into ${active.command}` : "Run a command"}
           placeholder={
             active
-              ? `Typing into “${active.command}” · Enter to send · ${isMac() ? "⌃" : "Ctrl+"}C to stop`
-              : "Run a command in the app folder, e.g. npm install"
+              ? isMobileApp()
+                ? "Type an answer"
+                : `Typing into “${active.command}” · Enter to send · ${isMac() ? "⌃" : "Ctrl+"}C to stop`
+              : isMobileApp()
+                ? "Run a command, e.g. npm install"
+                : "Run a command in the app folder, e.g. npm install"
           }
           className="min-w-0 flex-1 bg-transparent text-neutral-100 caret-sky-400 outline-none placeholder:text-neutral-600"
         />

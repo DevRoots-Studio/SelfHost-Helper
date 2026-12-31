@@ -68,7 +68,7 @@ function Body({ connectionId }: { connectionId: string }) {
         title="Keeping logs"
         description="Each app's logs are compressed once a file fills up. Whichever limit is hit first removes the oldest logs, for every app in this workspace."
       >
-        <form onSubmit={submit} className="flex flex-wrap items-end gap-3 px-4 py-3.5">
+        <form onSubmit={submit} className="flex flex-wrap items-end gap-3 px-4 phone:px-0 py-3.5">
           <label className="flex w-36 flex-col gap-1.5 text-xs font-medium">
             Keep for (days)
             <Input
@@ -94,7 +94,7 @@ function Body({ connectionId }: { connectionId: string }) {
           </Button>
         </form>
         {!valid && (
-          <div className="px-4 pb-3">
+          <div className="px-4 phone:px-0 pb-3">
             <Alert tone="warning">
               Days: 1 to 3650. Size: 16 to 1048576 MB. The newest log file is always kept.
             </Alert>

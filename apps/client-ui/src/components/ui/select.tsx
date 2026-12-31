@@ -38,7 +38,7 @@ export function Select<V extends string>({
       <BaseSelect.Trigger
         aria-label={ariaLabel}
         className={cn(
-          "relative inline-flex h-8 min-w-36 cursor-pointer items-center justify-between gap-2 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground shadow-xs/5 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24 data-disabled:opacity-60 dark:bg-input/32",
+          "relative inline-flex h-8 min-w-36 cursor-pointer items-center justify-between gap-2 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground shadow-xs/5 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24 data-disabled:opacity-60 touch:h-11 touch:rounded-xl touch:px-3.5 dark:bg-input/32",
           className,
         )}
       >
@@ -49,14 +49,19 @@ export function Select<V extends string>({
       </BaseSelect.Trigger>
       <BaseSelect.Portal>
         <BaseSelect.Positioner sideOffset={4} alignItemWithTrigger={false} className="z-50">
-          <BaseSelect.Popup className={cn(popupSurface, "min-w-(--anchor-width) p-1")}>
+          <BaseSelect.Popup
+            className={cn(
+              popupSurface,
+              "max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto p-1 touch:rounded-2xl touch:p-1.5",
+            )}
+          >
             {options.map((o) => (
               <BaseSelect.Item
                 key={o.value}
                 value={o.value}
                 disabled={o.disabled}
                 style={o.fontFamily ? { fontFamily: o.fontFamily } : undefined}
-                className="grid min-h-7 cursor-default data-disabled:opacity-50 grid-cols-[1fr_auto] items-center gap-3 rounded-sm px-2 py-1 text-sm outline-none select-none data-highlighted:bg-accent"
+                className="grid min-h-7 cursor-default data-disabled:opacity-50 grid-cols-[1fr_auto] items-center gap-3 rounded-sm px-2 py-1 text-sm outline-none select-none data-highlighted:bg-accent touch:min-h-12 touch:rounded-lg touch:px-3 touch:text-base"
               >
                 <BaseSelect.ItemText>{o.label}</BaseSelect.ItemText>
                 <BaseSelect.ItemIndicator>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page's own background and text (client-ui/src/styles/theme.css), for before it loads. -->
+<resources>
+    <color name="background">#000000</color>
+    <color name="foreground">#FAFAFA</color>
+</resources>

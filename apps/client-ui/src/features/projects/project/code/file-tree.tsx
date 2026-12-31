@@ -2,6 +2,7 @@ import { toast } from "sonner";
 import type { FileEntry } from "@selfhost/contracts";
 import {
   ChevronRightIcon,
+  CircleIcon,
   CopyIcon,
   FileCodeIcon,
   FileIcon,
@@ -180,6 +181,7 @@ function Entry({ entry, depth, ...props }: TreeProps & { entry: FileEntry; depth
   const isDir = entry.kind === "directory";
   const open = isDir && snapshot.expanded.has(entry.path);
   const active = snapshot.active === entry.path;
+  const unsaved = snapshot.files.some((f) => f.path === entry.path && f.dirty);
   const parent = entry.path.includes("/") ? entry.path.slice(0, entry.path.lastIndexOf("/")) : "";
 
   return (
@@ -252,7 +254,7 @@ function Entry({ entry, depth, ...props }: TreeProps & { entry: FileEntry; depth
           data-dir={isDir}
           onClick={() => (isDir ? onToggle(entry.path) : onOpen(entry.path))}
           className={cn(
-            "flex h-6.5 w-full min-w-0 items-center gap-1.5 pe-2 text-start outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+            "flex h-6.5 w-full min-w-0 items-center touch:h-11 touch:gap-2 touch:text-[15px] gap-1.5 pe-2 text-start outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
             active && "bg-primary/10 text-foreground hover:bg-primary/12",
             noisy(entry.name) && !active && "opacity-60",
           )}
@@ -268,6 +270,12 @@ function Entry({ entry, depth, ...props }: TreeProps & { entry: FileEntry; depth
           />
           <EntryIcon entry={entry} open={open} />
           <span className="truncate">{entry.name}</span>
+          {unsaved && (
+            <CircleIcon
+              aria-label="Unsaved"
+              className="ms-auto me-3 size-2 shrink-0 fill-current"
+            />
+          )}
         </button>
       </ContextMenu>
       {open && (

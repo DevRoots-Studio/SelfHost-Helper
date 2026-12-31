@@ -16,6 +16,12 @@ const popupBase =
 const popupMotion =
   "transition-[scale,opacity] duration-200 ease-drawer data-starting-style:scale-98 data-starting-style:opacity-0 data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-150 data-ending-style:ease-out";
 const popup = cn(popupBase, popupMotion);
+/** On phones a dialog is a sheet from the bottom edge, over the keyboard when it's open. */
+const sheet =
+  "phone:inset-x-0 phone:top-auto phone:bottom-0 phone:max-h-[calc(100dvh-var(--safe-top)-1rem)] phone:w-full phone:max-w-none phone:translate-x-0 phone:translate-y-0 phone:rounded-t-3xl phone:rounded-b-none phone:border-x-0 phone:border-b-0 phone:pb-(--safe-bottom) phone:transition-[translate] phone:duration-300 phone:data-starting-style:translate-y-full phone:data-starting-style:scale-100 phone:data-starting-style:opacity-100 phone:data-ending-style:translate-y-full phone:data-ending-style:scale-100 phone:data-ending-style:opacity-100 phone:data-ending-style:duration-200 motion-reduce:transition-none";
+/** On phones a large window is a screen of its own, pushed over the one it came from. */
+const screen =
+  "phone:inset-0 phone:h-full phone:max-h-none phone:w-full phone:max-w-none phone:translate-x-0 phone:translate-y-0 phone:rounded-none phone:border-0 phone:pt-(--safe-top) phone:shadow-none phone:transition-[translate] phone:duration-300 phone:data-starting-style:translate-x-full phone:data-starting-style:scale-100 phone:data-starting-style:opacity-100 phone:data-ending-style:translate-x-full phone:data-ending-style:scale-100 phone:data-ending-style:opacity-100 phone:data-ending-style:duration-200 motion-reduce:transition-none";
 
 /** A modal dialog with a title, body and footer (design: T3 Code). */
 export function Dialog({
@@ -39,7 +45,7 @@ export function Dialog({
     <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className={backdrop} />
-        <BaseDialog.Popup className={cn(popup, "max-w-lg", className)}>
+        <BaseDialog.Popup className={cn(popup, sheet, "max-w-lg", className)}>
           <div className="flex items-start justify-between gap-4 px-5 pt-5">
             <div className="flex flex-col gap-1">
               <BaseDialog.Title className="text-base font-semibold">{title}</BaseDialog.Title>
@@ -56,7 +62,9 @@ export function Dialog({
           </div>
           {children && <div className="min-h-0 overflow-y-auto px-5 py-4">{children}</div>}
           {footer && (
-            <div className="flex justify-end gap-2 border-t border-border px-5 py-3">{footer}</div>
+            <div className="flex justify-end gap-2 border-t border-border px-5 py-3 touch:*:flex-1">
+              {footer}
+            </div>
           )}
         </BaseDialog.Popup>
       </BaseDialog.Portal>
@@ -89,6 +97,7 @@ export function Modal({
           aria-label={label}
           className={cn(
             popup,
+            screen,
             "h-[min(44rem,calc(100vh-5rem))] max-w-5xl overflow-hidden bg-background shadow-2xl/40",
             className,
           )}
@@ -249,7 +258,7 @@ export function CommandDialog({
           aria-label={label}
           className={cn(
             popupBase,
-            "top-[14vh] max-w-xl -translate-y-0 overflow-hidden rounded-xl",
+            "top-[14vh] max-w-xl -translate-y-0 overflow-hidden rounded-xl phone:top-[calc(var(--safe-top)+0.5rem)] phone:max-h-[calc(100dvh-var(--safe-top)-var(--safe-bottom)-1rem)]",
             className,
           )}
         >

@@ -73,3 +73,4 @@ An ADR captures one significant decision: the context, what we chose, what we ga
 | [0058](0058-swapping-the-engine-after-an-update.md) | The app swaps an older engine for its own after an update | Superseded by 0059 |
 | [0059](0059-engine-as-one-executable-installed-apart.md) | The engine is one executable, installed apart from the desktop app | Accepted |
 | [0060](0060-remote-access-tunnels-and-subdomains.md) | Remote access over Cloudflare tunnels, purpose-built subdomains, and web invite links | Accepted |
+| [0061](0061-android-app.md) | The Android app is the same interface in a Capacitor shell, a client only | Accepted |

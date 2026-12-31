@@ -74,7 +74,7 @@ export function TagsPanel({
           any commit from History.
         </Empty>
       ) : (
-        <ul className="min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto">
+        <ul className="min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto pb-(--safe-bottom)">
           {tags.map((t) => (
             <li key={t.name} className="flex items-start gap-3 px-4 py-3">
               <TagIcon className="mt-0.5 size-4 shrink-0 text-warning-foreground" />

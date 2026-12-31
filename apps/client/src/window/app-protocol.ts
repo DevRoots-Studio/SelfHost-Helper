@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { buildCsp, inlineScriptHashes } from "@selfhost/client-sdk/node";
 import { net, protocol } from "electron";
-import { buildCsp, inlineScriptHashes } from "./csp.js";
 
 export const APP_SCHEME = "app";
 export const APP_ORIGIN = `${APP_SCHEME}://ui`;

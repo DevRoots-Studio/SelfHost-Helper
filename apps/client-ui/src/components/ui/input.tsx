@@ -4,7 +4,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "../../lib/cn";
 
 const frame =
-  "relative inline-flex w-full rounded-lg border border-input bg-background text-sm text-foreground shadow-xs/5 ring-ring/24 transition-shadow has-focus-visible:border-ring has-focus-visible:ring-[3px] has-aria-invalid:border-destructive/40 has-disabled:opacity-60 dark:bg-input/32";
+  "relative inline-flex w-full rounded-lg border border-input bg-background text-sm touch:rounded-xl touch:text-base text-foreground shadow-xs/5 ring-ring/24 transition-shadow has-focus-visible:border-ring has-focus-visible:ring-[3px] has-aria-invalid:border-destructive/40 has-disabled:opacity-60 dark:bg-input/32";
 
 /** A text input (design: T3 Code). Works inside `Field` for labels, hints and errors. */
 export function Input({
@@ -22,15 +22,15 @@ export function Input({
   return (
     <span className={cn(frame, className)} data-slot="input">
       {start && (
-        <span className="flex items-center ps-2.5 text-muted-foreground [&_svg]:size-4">
+        <span className="flex items-center ps-2.5 text-muted-foreground touch:ps-3.5 [&_svg]:size-4">
           {start}
         </span>
       )}
       <BaseInput
         className={cn(
-          "w-full min-w-0 rounded-[inherit] bg-transparent px-2.5 outline-none placeholder:text-muted-foreground/70",
-          size === "sm" ? "h-7 text-xs" : "h-8",
-          start && "ps-1.5",
+          "w-full min-w-0 rounded-[inherit] bg-transparent px-2.5 outline-none touch:px-3.5 placeholder:text-muted-foreground/70",
+          size === "sm" ? "h-7 text-xs touch:h-10 touch:text-sm" : "h-8 touch:h-12",
+          start && "ps-1.5 touch:ps-2",
         )}
         {...props}
       />

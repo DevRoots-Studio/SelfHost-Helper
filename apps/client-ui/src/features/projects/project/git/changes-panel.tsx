@@ -132,7 +132,7 @@ export function ChangesPanel({
       <p role="status" className="sr-only">
         {said}
       </p>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-4">
+      <div className="min-h-0 flex-1 overflow-y-auto pb-[calc(1rem+var(--safe-bottom))]">
         {conflicts.length > 0 && (
           <Section title="Conflicts" count={conflicts.length} tone="text-destructive-foreground">
             {conflicts.map((f) => (
@@ -359,7 +359,7 @@ function CommitBox({
               : all
                 ? `Commit all ${count(changedCount, "change", "changes")}`
                 : `Commit${stagedCount ? ` ${stagedCount} staged` : ""}`}
-            <Kbd className="ms-auto hidden opacity-70 sm:inline-flex">Ctrl ↵</Kbd>
+            <Kbd className="ms-auto hidden opacity-70 sm:inline-flex touch:hidden">Ctrl ↵</Kbd>
           </Button>
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
             <span className="truncate">
@@ -368,7 +368,7 @@ function CommitBox({
             <button
               type="button"
               onClick={() => setEditingIdentity(true)}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 hover:text-foreground"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 hover:text-foreground touch:h-9 touch:px-2"
             >
               <PencilIcon className="size-3" />
               Change
@@ -474,7 +474,7 @@ function Section({
 }) {
   return (
     <section className="pt-2">
-      <div className="flex h-8 items-center justify-between ps-4 pe-2">
+      <div className="flex h-8 items-center justify-between ps-4 pe-2 touch:h-11">
         <h3
           className={cn(
             "flex items-center gap-1.5 text-xs font-semibold tracking-wider uppercase",
@@ -528,7 +528,7 @@ function FileRow({
   return (
     <li
       className={cn(
-        "group flex h-7 items-center rounded-md pe-1 hover:bg-accent/70",
+        "group flex h-7 touch:h-12 items-center rounded-md pe-1 hover:bg-accent/70",
         selected && "bg-accent text-accent-foreground",
       )}
     >

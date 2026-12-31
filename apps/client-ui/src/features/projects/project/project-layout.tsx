@@ -28,25 +28,23 @@ import {
   Badge,
   Button,
   Empty,
+  ScreenBar,
   Skeleton,
   SkeletonText,
   SwapLabel,
   Tooltip,
 } from "../../../components/ui";
-import { daemon } from "../../../lib/broker/atoms";
-import { refresh } from "../../../lib/state/registry";
+import { usePhone } from "../../../lib/device/phone";
 import { useRemote } from "../../../lib/state/remote";
-import { useAction } from "../../../lib/state/use-action";
-import { errorMessage } from "../../../lib/errors";
-import { toast } from "sonner";
 import { cn } from "../../../lib/cn";
 import { isMac } from "../../../lib/platform";
 import { useMe } from "../../workspace/use-me";
 import { openAppSettings } from "../app-settings/app-settings-state";
-import { deployRequestFailed, watchDeploy, watchedDeployment } from "../deploy-toasts";
 import { AppIcon } from "../app-icon";
-import { deploymentsAtom, isDeploying, projectAtom, projectsAtom } from "../atoms";
-import { StatusPill } from "../status";
+import { isDeploying, projectAtom } from "../atoms";
+import { StatusDot, StatusPill, serviceStatus } from "../status";
+import { useAppUrl, useIsLocal } from "../app-url";
+import { useServiceControl } from "./service-control";
 
 const TABS: readonly {
   to: string;
@@ -85,13 +83,8 @@ export function ProjectLayout({
   projectId: string;
 }) {
   const project = useRemote(projectAtom(`${connectionId}:${projectId}`));
-  if (!project) {
-    return (
-      <Empty title="This app isn't here anymore" className="pt-24">
-        It may have been removed by someone else.
-      </Empty>
-    );
-  }
+  const phone = usePhone();
+  if (!project) return <Gone connectionId={connectionId} phone={phone} />;
   const path = useRouterState({ select: (s) => s.location.pathname });
   // The tab's own segment ("" for Overview): its content fades in when it changes.
   const tab = path.split(`/p/${projectId}`)[1]?.split("/")[1] ?? "";
@@ -100,9 +93,13 @@ export function ProjectLayout({
     // In a short window (280 CSS px at 200% zoom) the header scrolls away with the page, the
     // tab bar sticks, and the tab gets the whole height under it (F4).
     <div className="flex h-full flex-col short:h-auto">
-      <div className="shrink-0 px-6 pt-2">
-        <ProjectHeader connectionId={connectionId} project={project} />
-      </div>
+      {phone ? (
+        <PhoneHeader connectionId={connectionId} project={project} />
+      ) : (
+        <div className="shrink-0 px-6 pt-2">
+          <ProjectHeader connectionId={connectionId} project={project} />
+        </div>
+      )}
       <ProjectTabs
         connectionId={connectionId}
         projectId={projectId}
@@ -117,6 +114,24 @@ export function ProjectLayout({
         </div>
       </div>
     </div>
+  );
+}
+
+/** The app was removed while it was open, or since the link to it was made. */
+function Gone({ connectionId, phone }: { connectionId: string; phone: boolean }) {
+  const navigate = useNavigate();
+  return (
+    <>
+      {phone && (
+        <ScreenBar
+          title="App"
+          onBack={() => void navigate({ to: "/w/$connectionId", params: { connectionId } })}
+        />
+      )}
+      <Empty title="This app isn't here anymore" className="pt-24">
+        It may have been removed by someone else.
+      </Empty>
+    </>
   );
 }
 
@@ -257,7 +272,7 @@ function ProjectTabs({
           activeOptions={{ exact: !!exact }}
           aria-keyshortcuts={`${isMac() ? "Meta" : "Control"}+${i + 1}`}
           // The link is the full height of the bar; the pill inside it is what lights up.
-          className="group/tab flex h-11 shrink-0 items-center text-sm text-muted-foreground outline-none hover:text-foreground aria-[current=page]:text-foreground [&_svg]:size-3.5"
+          className="group/tab flex h-11 shrink-0 items-center text-sm text-muted-foreground outline-none hover:text-foreground aria-[current=page]:text-foreground touch:h-12 [&_svg]:size-3.5"
         >
           <span className="flex h-8 items-center gap-1.5 rounded-md px-2.5 transition-colors duration-150 group-hover/tab:bg-accent/70 group-focus-visible/tab:ring-2 group-focus-visible/tab:ring-ring group-aria-[current=page]/tab:font-medium group-aria-[current=page]/tab:[&_svg]:text-primary">
             <Icon />
@@ -291,9 +306,49 @@ function ProjectTabs({
   );
 }
 
+/** The app's bar on a phone: back to the list, how it's doing, and its controls under it. */
+function PhoneHeader({ connectionId, project }: { connectionId: string; project: Project }) {
+  const navigate = useNavigate();
+  const service = project.services[0];
+  const status = serviceStatus(service);
+  return (
+    <div className="shrink-0">
+      <ScreenBar
+        icon={<AppIcon project={project} className="size-6" />}
+        title={<h1 className="truncate">{project.name}</h1>}
+        subtitle={
+          <span className="flex items-center gap-1.5">
+            <StatusDot tone={status.tone} className="ms-0.5 size-1.5 shadow-none" />
+            {status.text}
+            {service?.driver === "docker" && " in Docker"}
+          </span>
+        }
+        backLabel="Back to apps"
+        onBack={() => void navigate({ to: "/w/$connectionId", params: { connectionId } })}
+        actions={
+          <Button
+            variant="ghost-muted"
+            size="icon"
+            aria-label="App settings"
+            onClick={() => openAppSettings(project.id)}
+          >
+            <Settings2Icon />
+          </Button>
+        }
+      />
+      {service && (
+        <div className="px-4 pt-1 pb-1.5 empty:hidden">
+          <ServiceActions connectionId={connectionId} service={service} name={project.name} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ProjectHeader({ connectionId, project }: { connectionId: string; project: Project }) {
   const service = project.services[0];
   const live = service?.url && service.status === "running";
+  const local = useIsLocal(connectionId);
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3">
@@ -313,7 +368,7 @@ function ProjectHeader({ connectionId, project }: { connectionId: string; projec
               </Tooltip>
             )}
           </div>
-          {live ? (
+          {live && local ? (
             <a
               href={service.url!}
               target="_blank"
@@ -358,49 +413,24 @@ function ServiceActions({
   name: string;
 }) {
   const { can } = useMe(connectionId);
-  const changed = () =>
-    refresh(projectsAtom(connectionId), deploymentsAtom(`${connectionId}:${service.id}`));
-  const running = service.status === "running";
-  // The result lands later, maybe in another tab: a toast follows it there (deploy-toasts).
-  const deploy = useAction(async () => {
-    watchDeploy(service.id, name, running);
-    try {
-      const deployment = await (await daemon(connectionId)).services.deploy({ id: service.id });
-      watchedDeployment(service.id, deployment.id);
-    } catch (error) {
-      deployRequestFailed(service.id, name, errorMessage(error));
-    }
-    changed();
-  });
-  const stop = useAction(async () => {
-    try {
-      await (await daemon(connectionId)).services.stop({ id: service.id });
-    } catch (error) {
-      toast.error(`Couldn't stop ${name}`, {
-        description: errorMessage(error),
-        duration: Infinity,
-        closeButton: true,
-      });
-    }
-    changed();
-  });
-  const busy = isDeploying(service.latestDeployment);
+  const { deploy, stop, running, stoppable, busy } = useServiceControl(connectionId, service, name);
+  const url = useAppUrl(connectionId, service);
 
   return (
-    <div className="flex items-center gap-2">
-      {service.url && running && (
+    <div className="flex items-center gap-2 phone:flex-row-reverse phone:[&_span[aria-hidden=true]]:hidden phone:[&>button]:flex-1">
+      {url && (
         <Tooltip content="Open in the browser">
           <Button
             variant="outline"
             size="icon"
             aria-label="Open in the browser"
-            render={<a href={service.url} target="_blank" rel="noreferrer" />}
+            render={<a href={url} target="_blank" rel="noreferrer" />}
           >
             <ExternalLinkIcon />
           </Button>
         </Tooltip>
       )}
-      {can("SERVICE_CONTROL") && (running || service.status === "starting") && (
+      {can("SERVICE_CONTROL") && stoppable && (
         <Button variant="outline" disabled={stop.pending} onClick={() => void stop.run()}>
           <SquareIcon />
           <SwapLabel
@@ -424,7 +454,7 @@ function ServiceActions({
 
 function TabSkeleton() {
   return (
-    <div className="flex flex-col gap-8 px-6 pt-5 pb-10">
+    <div className="flex flex-col gap-8 px-6 pt-5 pb-10 phone:px-4">
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
         {Array.from({ length: 5 }, (_, i) => (
           <div key={i} className="flex flex-col gap-1.5">
@@ -441,5 +471,5 @@ function TabSkeleton() {
 
 /** Padding and width for tabs that scroll (Overview, Deployments, Settings, Tunnel). */
 export function TabPage({ children }: { children: ReactNode }) {
-  return <div className="w-full px-6 pt-5 pb-10">{children}</div>;
+  return <div className="w-full px-6 pt-5 pb-10 phone:px-4 phone:pb-safe">{children}</div>;
 }

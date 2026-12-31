@@ -73,6 +73,25 @@ describe("remote atoms", () => {
     expect(load).toHaveBeenCalledTimes(5);
   });
 
+  it("tries a failed first load again soon, however rarely it polls", async () => {
+    vi.useFakeTimers();
+    const registry = AtomRegistry.make();
+    let up = false;
+    const load = vi.fn(async () => {
+      if (!up) throw new Error("daemon down");
+      return "me";
+    });
+    const atom = remote(load, { label: "test", refreshMs: 60_000 });
+    registry.subscribe(atom, () => {});
+    await flush();
+    expect(AsyncResult.isFailure(registry.get(atom))).toBe(true);
+    up = true;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true);
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps the last good value when a poll fails, and reports a repeated error once", async () => {
     vi.useFakeTimers();
     const registry = AtomRegistry.make();

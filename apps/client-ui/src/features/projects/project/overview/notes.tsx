@@ -98,7 +98,7 @@ export function Notes({
             </p>
           )}
           <div className="flex items-center justify-end gap-2">
-            <span className="me-auto text-xs text-muted-foreground">
+            <span className="me-auto text-xs text-muted-foreground touch:invisible">
               {isMac() ? "⌘" : "Ctrl+"}Enter to save
             </span>
             <Button

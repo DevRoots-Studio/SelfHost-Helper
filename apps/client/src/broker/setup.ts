@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { RPCHandler } from "@orpc/server/message-port";
+import { Broker, createBrokerRouter } from "@selfhost/client-sdk/broker-host";
 import {
   createLocalDaemonClient,
   createRemoteDaemonClient,
@@ -13,8 +14,6 @@ import { EngineInstaller } from "../engine/engine-install.js";
 import { EngineLauncher, launchPlan } from "../engine/engine-launcher.js";
 import { V0Bridge } from "../v0/v0-bridge.js";
 import { V0ImportStore } from "../v0/v0-import-state.js";
-import { Broker } from "./broker.js";
-import { createBrokerRouter } from "./router.js";
 import { ConnectionVault, KeychainUnavailable, type SecretBox } from "./vault.js";
 
 /**

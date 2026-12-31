@@ -29,6 +29,8 @@ import {
 import { daemon } from "../../../../lib/broker/atoms";
 import { cn } from "../../../../lib/cn";
 import { errorMessage } from "../../../../lib/errors";
+import { useBack } from "../../../../lib/device/back";
+import { isMobileApp, usePhone } from "../../../../lib/device/phone";
 import { isMac } from "../../../../lib/platform";
 import { refresh } from "../../../../lib/state/registry";
 import { useRemote } from "../../../../lib/state/remote";
@@ -90,6 +92,9 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
   const canWrite = can("FILES_WRITE");
   const [action, setAction] = useState<TreeAction | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
+  // On a phone the files cover the editor: back from a file is back to them.
+  const phone = usePhone();
+  useBack(phone && !snapshot.treeVisible, () => ws.toggleTree());
   const searchInput = useRef<HTMLInputElement>(null);
   const openSearch = () => {
     ws.showSidebar("search");
@@ -296,20 +301,20 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
     <div ref={workbench} className="@container relative flex h-full min-h-0">
       {snapshot.treeVisible && (
         <aside
-          className="flex w-64 shrink-0 flex-col border-r border-border bg-sidebar/60 @max-[40rem]:absolute @max-[40rem]:inset-y-0 @max-[40rem]:start-0 @max-[40rem]:z-20 @max-[40rem]:bg-sidebar @max-[40rem]:shadow-xl"
+          className="flex w-64 shrink-0 flex-col border-r border-border bg-sidebar/60 @max-[40rem]:absolute @max-[40rem]:inset-y-0 @max-[40rem]:start-0 @max-[40rem]:z-20 @max-[40rem]:bg-sidebar @max-[40rem]:shadow-xl phone:w-full phone:border-r-0 phone:bg-background phone:shadow-none"
           onKeyDown={(e) => {
             if (e.key === "Escape" && narrow()) ws.toggleTree();
           }}
         >
-          <div className="flex h-9 shrink-0 items-center justify-between ps-4 pe-1.5">
-            <div className="flex items-center gap-3" role="group" aria-label="Sidebar">
+          <div className="flex h-9 shrink-0 items-center justify-between ps-4 pe-1.5 touch:h-12">
+            <div className="flex h-full items-center gap-3" role="group" aria-label="Sidebar">
               {(["files", "search"] as const).map((view) => (
                 <button
                   key={view}
                   type="button"
                   aria-pressed={snapshot.sidebar === view}
                   onClick={() => (view === "search" ? openSearch() : ws.showSidebar("files"))}
-                  className="rounded text-xs font-semibold tracking-wider text-muted-foreground uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:text-foreground"
+                  className="rounded text-xs font-semibold tracking-wider text-muted-foreground uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:text-foreground touch:h-full touch:px-1"
                 >
                   {view === "files" ? "Files" : "Search"}
                 </button>
@@ -388,7 +393,7 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
               }}
             />
           ) : (
-            <div className="min-h-0 flex-1 overflow-auto">
+            <div className="min-h-0 flex-1 overflow-auto pb-(--safe-bottom)">
               <FileTree
                 connectionId={connectionId}
                 serviceId={serviceId}
@@ -406,14 +411,17 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
           )}
         </aside>
       )}
-      <EditorPane
-        ws={ws}
-        packages={packages}
-        onClose={close}
-        onSave={(p) => void save(p)}
-        onOverwrite={(p) => void save(p, true)}
-        onReload={(p) => void reload(p)}
-      />
+      {/* Behind the files on a phone: not to be reached by a screen reader or a keyboard. */}
+      <div className="contents" inert={phone && snapshot.treeVisible}>
+        <EditorPane
+          ws={ws}
+          packages={packages}
+          onClose={close}
+          onSave={(p) => void save(p)}
+          onOverwrite={(p) => void save(p, true)}
+          onReload={(p) => void reload(p)}
+        />
+      </div>
       <UnsavedDialog
         open={unsaved !== null}
         name={unsaved && nameOf(unsaved)}
@@ -432,6 +440,7 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
         onOpenChange={setQuickOpen}
         onPick={(path) => {
           setQuickOpen(false);
+          if (snapshot.treeVisible && narrow()) ws.toggleTree();
           ws.reveal(path);
           void load(path);
         }}
@@ -446,6 +455,7 @@ function CodeWorkbench({ connectionId, serviceId }: { connectionId: string; serv
           refresh(folderKey(done.refresh));
           if (done.open) {
             ws.reveal(done.open);
+            if (snapshot.treeVisible && narrow()) ws.toggleTree();
             void load(done.open);
           }
           if (done.moved) ws.moved(done.moved.from, done.moved.to);
@@ -519,7 +529,8 @@ function EditorPane({
     }
     v.setState(state);
     // Choosing a tab from the keyboard keeps focus in the tab strip (K2).
-    if (!document.activeElement?.closest("[data-editor-tabs]")) v.focus();
+    // On a touch screen, focus would open the keyboard over a file that may only be read.
+    if (!isMobileApp() && !document.activeElement?.closest("[data-editor-tabs]")) v.focus();
   }, [ws, path, readOnly, loading, hasContent]);
 
   // A search result: select the match and bring it to the middle, once its file shows.
@@ -534,20 +545,20 @@ function EditorPane({
       selection: { anchor: from, head: to },
       effects: EditorView.scrollIntoView(from, { y: "center" }),
     });
-    v.focus();
+    if (!isMobileApp()) v.focus();
     ws.jumped();
   }, [ws, jump, path, hasContent]);
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-stretch border-b border-border">
+      <div className="flex h-9 shrink-0 items-stretch border-b border-border touch:h-12">
         {!treeVisible && (
           <Tooltip content={`Show files (${MOD}+B)`}>
             <button
               type="button"
               aria-label="Show files"
               onClick={() => ws.toggleTree()}
-              className="flex w-9 shrink-0 items-center justify-center border-r border-border text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              className="flex w-9 shrink-0 items-center justify-center border-r touch:w-12 border-border text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             >
               <PanelLeftIcon className="size-4" />
             </button>
@@ -601,7 +612,7 @@ function EditorPane({
                 aria-selected={f.path === active}
                 tabIndex={f.path === active ? 0 : -1}
                 data-tab={f.path}
-                className="max-w-48 truncate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="max-w-48 truncate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring touch:h-full touch:text-sm"
                 title={f.path}
                 onClick={() => ws.select(f.path)}
               >
@@ -613,7 +624,7 @@ function EditorPane({
                 aria-label={`Close ${nameOf(f.path)}`}
                 tabIndex={-1}
                 onClick={() => onClose(f.path)}
-                className="flex size-5 items-center justify-center rounded outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex size-5 items-center justify-center rounded outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:size-9"
               >
                 {f.dirty ? (
                   <CircleIcon
@@ -659,7 +670,7 @@ function EditorPane({
         {!file && (
           <div className="absolute inset-0 overflow-auto">
             <Empty icon={<Code2Icon />} title="Open a file">
-              <div className="mt-3 grid grid-cols-[auto_auto] gap-x-6 gap-y-1.5 text-start text-xs">
+              <div className="mt-3 grid touch:hidden grid-cols-[auto_auto] gap-x-6 gap-y-1.5 text-start text-xs">
                 {EDITOR_SHORTCUTS.slice(0, 8).map((s) => (
                   <div key={s.label} className="contents">
                     <span className="text-muted-foreground">{s.label}</span>
@@ -687,7 +698,7 @@ function EditorPane({
       </div>
 
       {file && (
-        <div className="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-border px-3 text-xs text-muted-foreground">
+        <div className="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-border px-3 text-xs text-muted-foreground touch:h-auto touch:pt-1 touch:pb-[calc(0.25rem+var(--safe-bottom))]">
           <span className="truncate font-mono">{file.path}</span>
           <span className="flex shrink-0 items-center gap-3">
             <span>{file.eol === "\r\n" ? "CRLF" : "LF"}</span>
@@ -707,7 +718,7 @@ function EditorPane({
                 type="button"
                 disabled={!file.dirty}
                 onClick={() => onSave(file.path)}
-                className="flex items-center gap-1 hover:text-foreground disabled:opacity-50"
+                className="flex items-center gap-1 hover:text-foreground disabled:opacity-50 touch:h-9 touch:rounded-lg touch:bg-primary touch:px-3 touch:text-sm touch:text-primary-foreground"
               >
                 <SaveIcon className="size-3" />
                 Save

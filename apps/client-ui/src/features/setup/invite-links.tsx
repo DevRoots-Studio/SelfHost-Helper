@@ -5,8 +5,14 @@ import { useEffect } from "react";
 /** Window event carrying each clicked link, for a Join form that's already open. */
 export const INVITE_LINK_EVENT = "selfhost:invite-link";
 
+/** The first invite link in a text, e.g. a whole chat message; null if there's none. */
+export function inviteLinkIn(text: string): string | null {
+  const links = text.match(/\b(?:https|selfhost):\/\/[^\s<>"']+/gi) ?? [];
+  return links.map((l) => l.replace(/[.,;:!?)\]]+$/, "")).find((l) => parseInviteLink(l)) ?? null;
+}
+
 /**
- * Clicked `selfhost://join` links (ADR-0008): the desktop app keeps the link that opened it, and
+ * Clicked `selfhost://join` links (ADR-0008): the app around the page keeps the link that opened it, and
  * this takes it, now and whenever another arrives, and opens the start screen with the Join form
  * filled in. Rendered once, in the root.
  */

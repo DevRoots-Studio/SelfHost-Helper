@@ -3,6 +3,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, nativeTheme, shell } from "electron";
+import { InviteLinkInbox } from "@selfhost/client-sdk/broker-host";
 import { createLocalDaemonClient } from "@selfhost/client-sdk/node";
 import { createAppBroker, installedEngine } from "./broker/setup.js";
 import { retireBundledEngine } from "./engine/engine-install.js";
@@ -16,7 +17,6 @@ import { lockPermissions } from "./window/permissions.js";
 import { APP_ORIGIN, registerAppScheme, serveClientUi } from "./window/app-protocol.js";
 import { IPC } from "./ipc/channels.js";
 import {
-  InviteLinkInbox,
   inviteLinkFromArgs,
   registerProtocolClient,
   serveInviteLinks,

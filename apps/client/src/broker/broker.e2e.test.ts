@@ -8,11 +8,11 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import net from "node:net";
+import { Broker, workspaceLabel } from "@selfhost/client-sdk/broker-host";
 import { createLocalDaemonClient, createRemoteDaemonClient } from "@selfhost/client-sdk/node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SupervisorClient } from "@selfhost/driver-native";
 import { EngineLauncher, launchPlan } from "../engine/engine-launcher.js";
-import { Broker, workspaceLabel } from "./broker.js";
 import { ConnectionVault, type SecretBox } from "./vault.js";
 
 const require = createRequire(import.meta.url);

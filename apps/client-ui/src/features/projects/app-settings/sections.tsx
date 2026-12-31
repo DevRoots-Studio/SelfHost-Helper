@@ -83,7 +83,7 @@ export function GeneralSection({
       <SettingsRow
         data-setting="color"
         title={<Titled saved={saved.is("color")}>Color</Titled>}
-        description="Shown on its icon in the sidebar."
+        description="Shown on its icon."
       >
         <ColorPicker
           value={project.color}
@@ -240,12 +240,12 @@ export function EnvSection({ connectionId, service }: { connectionId: string; se
           </p>
         )}
         {rows.map((r, i) => (
-          <div key={i} className="flex items-center gap-2">
+          <div key={i} className="flex items-center gap-2 phone:flex-wrap phone:pb-3">
             <Input
               data-env-key
               aria-label={`Name of setting ${i + 1}`}
               size="sm"
-              className="w-48 shrink-0 font-mono"
+              className="w-48 shrink-0 font-mono phone:w-auto phone:min-w-0 phone:flex-1"
               value={r.key}
               disabled={!editable}
               placeholder="NAME"
@@ -258,7 +258,8 @@ export function EnvSection({ connectionId, service }: { connectionId: string; se
               size="sm"
               type={r.secret ? "password" : "text"}
               autoComplete="off"
-              className="font-mono"
+              autoCapitalize="none"
+              className="font-mono phone:order-last"
               value={r.value}
               placeholder={r.keep ? "Hidden. Type to replace it" : "value"}
               disabled={!editable}

@@ -1,4 +1,4 @@
-import { LaptopIcon, LogOutIcon } from "lucide-react";
+import { LaptopIcon, LogOutIcon, SmartphoneIcon } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, ConfirmDialog, SettingsRow, SettingsSection } from "../../../components/ui";
 import { daemon } from "../../../lib/broker/atoms";
@@ -10,6 +10,11 @@ import { useMe } from "../../workspace/use-me";
 import { SettingsPage } from "../settings-dialog";
 
 const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString() : "never");
+
+function DeviceIcon({ platform }: { platform: string }) {
+  const Icon = /android|ios/i.test(platform) ? SmartphoneIcon : LaptopIcon;
+  return <Icon className="size-4 shrink-0 text-muted-foreground" />;
+}
 
 export function DevicesSettings({ connectionId }: { connectionId: string }) {
   const { can } = useMe(connectionId);
@@ -31,7 +36,7 @@ export function DevicesSettings({ connectionId }: { connectionId: string }) {
             key={d.id}
             title={
               <span className="flex items-center gap-2">
-                <LaptopIcon className="size-4 text-muted-foreground" />
+                <DeviceIcon platform={d.platform} />
                 {d.name}
                 {d.current && <Badge variant="success">This device</Badge>}
               </span>
@@ -56,7 +61,7 @@ export function DevicesSettings({ connectionId }: { connectionId: string }) {
         open={revoking !== null}
         onOpenChange={(open) => !open && setRevoking(null)}
         title={`Sign out ${revoking?.name ?? ""}?`}
-        description="It will need to be paired again to open this workspace."
+        description="It needs a new invite link to open this workspace again."
         confirmLabel={revoke.pending ? "Signing out…" : "Sign out"}
         pending={revoke.pending}
         error={revoke.error}

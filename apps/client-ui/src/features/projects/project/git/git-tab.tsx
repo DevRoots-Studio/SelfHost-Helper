@@ -11,6 +11,8 @@ import { useEffect, useState } from "react";
 import { Button, Empty, SegmentedControl } from "../../../../components/ui";
 import { daemon } from "../../../../lib/broker/atoms";
 import { refresh } from "../../../../lib/state/registry";
+import { useBack } from "../../../../lib/device/back";
+import { usePhone } from "../../../../lib/device/phone";
 import { useRemote } from "../../../../lib/state/remote";
 import { cn } from "../../../../lib/cn";
 import { useAction } from "../../../../lib/state/use-action";
@@ -52,7 +54,7 @@ function Git({ connectionId, service }: { connectionId: string; service: Service
     return (
       <Empty
         icon={<FolderGitIcon />}
-        title="Git isn't installed on this computer"
+        title="Git isn't installed on the engine's computer"
         className="pt-20"
       >
         Install Git where the engine runs (git-scm.com), then come back. Settings → Tools shows
@@ -105,6 +107,7 @@ function Workspace({
   const [detail, setDetail] = useState(false);
   // Keep the selection on a file that still has changes; else the first one.
   const selection = pick(status, picked);
+  useBack(usePhone() && view === "changes" && detail, () => setDetail(false));
 
   return (
     <div className="flex h-full min-h-0 flex-col">

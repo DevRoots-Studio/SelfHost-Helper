@@ -24,10 +24,12 @@ import {
 import {
   Suspense,
   useEffect,
+  useRef,
   useState,
   type CSSProperties,
   type FormEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import {
   Alert,
@@ -39,16 +41,19 @@ import {
   Modal,
   ModalClose,
   ModalTitle,
+  ScreenBar,
   SegmentedControl,
   SwapLabel,
 } from "../../../components/ui";
 import { daemon, useConnection } from "../../../lib/broker/atoms";
 import { cn } from "../../../lib/cn";
+import { isMobileApp, usePhone } from "../../../lib/device/phone";
 import { colorValue } from "../../../lib/palette";
 import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
 import { APP_ICONS, AppIcon } from "../app-icon";
+import { useAppUrl } from "../app-url";
 import { isDeploying, projectAtom, projectsAtom } from "../atoms";
 import { planFormOf, planFromForm, type PlanForm, type PlanProblem } from "../plan-form/plan-form";
 import { PlanFormFields } from "../plan-form/plan-form-fields";
@@ -77,20 +82,34 @@ interface Draft {
 /** Add an app as a guided, multi-step pop-up (09-detection-pipeline, 15-onboarding-ux). */
 export function AddAppDialog({ connectionId }: { connectionId: string }) {
   const open = useAtomValue(addAppOpenAtom);
+  const phone = usePhone();
+  /** Goes a step back; false when there's none. */
+  const stepBack = useRef<() => boolean>(() => false);
   return (
     <Modal
       open={open}
-      onOpenChange={(next) => !next && closeAddApp()}
+      // On a phone, back is one step back, and out from the first.
+      onOpenChange={(next) => {
+        if (!next && !(phone && stepBack.current())) closeAddApp();
+      }}
       label="Add an app"
       className="h-[min(38rem,calc(100vh-5rem))] max-w-4xl"
     >
       {/* Remount on every open so each run starts fresh. */}
-      {open && <Wizard connectionId={connectionId} />}
+      {open && <Wizard connectionId={connectionId} phone={phone} stepBack={stepBack} />}
     </Modal>
   );
 }
 
-function Wizard({ connectionId }: { connectionId: string }) {
+function Wizard({
+  connectionId,
+  phone,
+  stepBack,
+}: {
+  connectionId: string;
+  phone: boolean;
+  stepBack: RefObject<() => boolean>;
+}) {
   const [step, setStepNow] = useState<Step>("folder");
   // Which way the last move went (none yet: the dialog's own entrance is enough).
   const [direction, setDirection] = useState<1 | -1 | 0>(0);
@@ -103,12 +122,52 @@ function Wizard({ connectionId }: { connectionId: string }) {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [launched, setLaunched] = useState(false);
   const index = STEPS.findIndex((s) => s.id === step);
+  // Once it's created there's nothing to go back to: it's an app now.
+  const previous = step === "launch" ? undefined : STEPS[index - 1]?.id;
+  useEffect(() => {
+    stepBack.current = () => {
+      if (previous) setStep(previous);
+      return previous !== undefined;
+    };
+  });
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <aside className="flex w-64 shrink-0 flex-col gap-6 border-r border-border bg-sidebar px-5 py-6">
+    <div className="flex min-h-0 flex-1 phone:flex-col">
+      {phone && (
+        <>
+          <ScreenBar
+            title={<ModalTitle>Add an app</ModalTitle>}
+            subtitle={`Step ${index + 1} of ${STEPS.length}: ${STEPS[index]!.title.toLowerCase()}`}
+            backLabel={previous ? "Previous step" : "Close"}
+            onBack={() => (previous ? setStep(previous) : closeAddApp())}
+          />
+          <div aria-hidden="true" className="flex shrink-0 gap-1.5 px-4 pt-1 pb-5">
+            {STEPS.map((s, i) => (
+              <span
+                key={s.id}
+                className={cn(
+                  "h-1 flex-1 rounded-full transition-colors duration-200",
+                  i < index || launched
+                    ? "bg-primary"
+                    : i === index
+                      ? "bg-primary/60"
+                      : "bg-border",
+                )}
+              />
+            ))}
+          </div>
+        </>
+      )}
+      <aside
+        className={cn(
+          "flex w-64 shrink-0 flex-col gap-6 border-r border-border bg-sidebar px-5 py-6",
+          phone && "hidden",
+        )}
+      >
         <div className="flex flex-col gap-1">
-          <ModalTitle className="text-base font-semibold tracking-tight">Add an app</ModalTitle>
+          {!phone && (
+            <ModalTitle className="text-base font-semibold tracking-tight">Add an app</ModalTitle>
+          )}
           <p className="text-xs text-muted-foreground">Nothing runs until you launch it.</p>
         </div>
         <ol className="relative flex flex-col gap-1">
@@ -157,8 +216,8 @@ function Wizard({ connectionId }: { connectionId: string }) {
         </ol>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex justify-end px-4 pt-3">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex justify-end px-4 pt-3 phone:hidden">
           <ModalClose />
         </div>
         {/* Remounted per step: forward comes in from the right, Back from the left. */}
@@ -253,7 +312,7 @@ function StepBody({
 }) {
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto px-10 pb-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-10 pb-6 phone:px-4">
         <div className="mx-auto flex max-w-xl flex-col gap-6">
           <div className="flex flex-col gap-1.5">
             <h2 className="font-heading text-3xl leading-tight tracking-tight">{title}</h2>
@@ -263,7 +322,7 @@ function StepBody({
         </div>
       </div>
       {footer && (
-        <div className="flex items-center justify-between gap-2 border-t border-border px-6 py-3.5">
+        <div className="flex items-center justify-between gap-2 border-t border-border px-6 py-3.5 phone:flex-wrap phone:px-4 phone:pb-[calc(0.875rem+var(--safe-bottom))]">
           {footer}
         </div>
       )}
@@ -426,7 +485,7 @@ function CloneSource({
   return (
     <StepBody
       title="Where's your app?"
-      description="Paste a repository's address. It's copied to this computer, then we work out how to run it."
+      description="Paste a repository's address. It's copied to the engine's computer, then we work out how to run it."
     >
       <div>{children}</div>
       <form
@@ -538,7 +597,7 @@ function ReviewStep({
   return (
     <StepBody
       title={custom ? "Here's how it will run" : "Here's what we found"}
-      description={<span className="font-mono text-xs">{draft.path}</span>}
+      description={<span className="font-mono text-xs break-all">{draft.path}</span>}
       footer={
         <>
           {back}
@@ -625,7 +684,7 @@ function WriteUpStep({
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit} noValidate>
       <StepBody
         title={found ? "Change how it runs" : "Tell us how to run it"}
-        description={<span className="font-mono text-xs">{draft.path}</span>}
+        description={<span className="font-mono text-xs break-all">{draft.path}</span>}
         footer={
           <>
             {back}
@@ -709,7 +768,7 @@ function PersonalizeStep({
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
       <StepBody
         title="Make it yours"
-        description="Give it a name and a look so you can spot it in the sidebar."
+        description="Give it a name and a look so you can spot it in the list."
         footer={
           <>
             <Button variant="ghost" onClick={onBack}>
@@ -744,7 +803,8 @@ function PersonalizeStep({
               onChange={(e) => onChange({ ...draft, name: e.target.value })}
               maxLength={80}
               required
-              autoFocus
+              // It has a name already; a phone's keyboard would only cover the rest.
+              autoFocus={!isMobileApp()}
             />
           </Field>
         </div>
@@ -799,6 +859,7 @@ function LaunchStep({
   const navigate = useNavigate();
   const project = useRemote(projectAtom(`${connectionId}:${projectId}`));
   const service = project?.services[0];
+  const url = useAppUrl(connectionId, service);
   const deployment = service?.latestDeployment ?? null;
   const state = deployment?.state ?? "queued";
   const failed = state === "failed" || state === "crashed";
@@ -826,7 +887,7 @@ function LaunchStep({
       }
       description={
         running
-          ? "It keeps running even when this window is closed."
+          ? "It keeps running even when this app is closed."
           : failed
             ? (deployment?.error ?? "Something went wrong. The logs say what happened.")
             : "This can take a minute the first time while it installs."
@@ -880,14 +941,14 @@ function LaunchStep({
           </span>
         </Alert>
       )}
-      {running && service?.url && (
+      {url && (
         <a
-          href={service.url}
+          href={url}
           target="_blank"
           rel="noreferrer"
           className="self-start font-mono text-sm text-primary hover:underline"
         >
-          {service.url}
+          {url}
         </a>
       )}
     </StepBody>
@@ -924,7 +985,7 @@ function DatabaseSource({
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
       <StepBody
         title="Add a database"
-        description="It runs in Docker on this computer, with a user and password made for it. Connect apps to it from their settings."
+        description="It runs in Docker on the engine's computer, with a user and password made for it. Connect apps to it from their settings."
         footer={
           <Button type="submit" disabled={create.pending}>
             <SwapLabel

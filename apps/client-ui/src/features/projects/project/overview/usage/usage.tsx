@@ -276,7 +276,7 @@ function LanePair({
             ? idle
             : share !== null
               ? `${(share * 100).toFixed(1)}% of ${formatBytes(memoryLimit ?? stats.host.memory)}${memoryLimit !== null ? " limit" : ""}`
-              : `${formatBytes(stats.host.memory)} on this computer`
+              : `${formatBytes(stats.host.memory)} in the computer`
         }
         warn={live && memoryLimit !== null && share !== null && share > 0.9}
         points={series.memory}

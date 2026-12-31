@@ -42,6 +42,19 @@ function UpdatesRow() {
   );
 }
 
+const appVersionAtom = remote(() => window.selfhost!.appVersion!(), { label: "app-version" });
+
+/** This app's version, on phones, where nothing updates it by itself. */
+function AppVersionRow() {
+  return (
+    <SettingsRow
+      data-setting="updates"
+      title="This app"
+      control={<Badge variant="outline">v{useRemote(appVersionAtom)}</Badge>}
+    />
+  );
+}
+
 /** Bring v0's apps over again (ADR-0017), on a computer that had v0. */
 function V0ImportRow({ connectionId }: { connectionId: string }) {
   const data = useRemote(v0DataAtom);
@@ -86,7 +99,7 @@ export function AboutSettings({ connectionId }: { connectionId: string }) {
   return (
     <SettingsPage>
       <SettingsSection>
-        <UpdatesRow />
+        {window.selfhost?.appVersion ? <AppVersionRow /> : <UpdatesRow />}
         <V0ImportRow connectionId={connectionId} />
         <SettingsRow
           title="Engine"

@@ -35,6 +35,14 @@ flowchart LR
 The renderer gets one `MessagePort` per daemon connection; `client-sdk` implements an oRPC link over that port, so UI
 code calls `daemon.projects.list()` exactly as if it were HTTP.
 
+### On a phone
+
+The Android app (`apps/mobile`, ADR-0061) shows the same UI in a Capacitor shell. The same broker
+(`client-sdk/broker-host`) runs in the page there, over a native HTTPS client that pins
+certificates and a store sealed by the Android Keystore. It joins workspaces with an invite link
+and has no engine of its own. Phone screens use the `touch:` and `phone:` variants
+(`client-ui/src/styles/device.css`), which computers never turn on.
+
 ## Connections
 
 ```ts

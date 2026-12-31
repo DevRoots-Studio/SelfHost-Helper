@@ -1,13 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { SavedConnection } from "@selfhost/client-sdk/broker-host";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  ConnectionVault,
-  KeychainUnavailable,
-  type SavedConnection,
-  type SecretBox,
-} from "./vault.js";
+import { ConnectionVault, KeychainUnavailable, type SecretBox } from "./vault.js";
 
 const seal = (s: string) => `enc(${Buffer.from(s).toString("base64")})`;
 const open = (s: string) => Buffer.from(s.slice(4, -1), "base64").toString();

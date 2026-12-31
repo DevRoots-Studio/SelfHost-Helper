@@ -67,7 +67,7 @@ function Body({ connectionId }: { connectionId: string }) {
       <SettingsSection
         data-setting="domain-ports"
         title="Domains"
-        description="Apps' domains are served by Caddy, which gets and renews their HTTPS certificates. Certificate authorities reach this computer on ports 80 and 443."
+        description="Apps' domains are served by Caddy, which gets and renews their HTTPS certificates. Certificate authorities reach the engine's computer on ports 80 and 443."
       >
         <SettingsRow
           title="Caddy"
@@ -75,7 +75,7 @@ function Body({ connectionId }: { connectionId: string }) {
         >
           {state.caddy.error && <Alert tone="error">{state.caddy.error}</Alert>}
         </SettingsRow>
-        <form onSubmit={submit} className="flex flex-col gap-3 px-4 py-3.5">
+        <form onSubmit={submit} className="flex flex-col gap-3 px-4 phone:px-0 py-3.5">
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex w-28 flex-col gap-1.5 text-xs font-medium">
               HTTP port

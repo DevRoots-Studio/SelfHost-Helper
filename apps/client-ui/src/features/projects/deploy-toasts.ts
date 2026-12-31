@@ -1,5 +1,6 @@
 import type { DeploymentState } from "@selfhost/contracts";
 import { toast } from "sonner";
+import { failureToastTime } from "../../lib/device/phone";
 
 /**
  * Toasts for an app starting, because the result lands later and often somewhere else: the
@@ -81,7 +82,7 @@ export function deployRequestFailed(serviceId: string, name: string, error: stri
     ...fresh,
     id: toastId(serviceId),
     description: error,
-    duration: Infinity,
+    duration: failureToastTime(),
     closeButton: true,
   });
 }
@@ -141,7 +142,7 @@ export function deploymentChanged(
         ...fresh,
         id,
         description: event.error ?? "Its output says why.",
-        duration: Infinity,
+        duration: failureToastTime(),
         closeButton: true,
         ...(ctx && { action: { label: "Show output", onClick: ctx.showOutput } }),
       },

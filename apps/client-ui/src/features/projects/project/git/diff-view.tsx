@@ -41,7 +41,7 @@ export function DiffView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-3 border-b border-border px-4 text-sm @max-[40rem]:ps-1.5">
+      <div className="flex h-9 shrink-0 items-center gap-3 touch:h-12 border-b border-border px-4 text-sm @max-[40rem]:ps-1.5">
         <Button
           variant="ghost-muted"
           size="sm"
@@ -79,7 +79,7 @@ export function DiffBody({ diff }: { diff: GitDiff }) {
           Only the file's mode or name changed.
         </Empty>
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto bg-background">
+        <div className="min-h-0 flex-1 overflow-auto bg-background pb-(--safe-bottom)">
           <table className="w-full border-collapse font-mono text-xs leading-5">
             <tbody>
               {rows.slice(0, MAX_ROWS).map((row, i) => (

@@ -27,3 +27,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## In the Android app
+
+The Android app (`apps/mobile`) includes Capacitor (https://github.com/ionic-team/capacitor,
+MIT License, Copyright (c) 2017-present Drifty Co.), OkHttp and Okio
+(https://github.com/square/okhttp, Apache License 2.0, Copyright 2019 Square, Inc.) and AndroidX
+(https://github.com/androidx/androidx, Apache License 2.0, The Android Open Source Project). The
+Apache License 2.0 is at https://www.apache.org/licenses/LICENSE-2.0.

@@ -144,7 +144,7 @@ function AddressWithRemote({ connectionId, path }: { connectionId: string; path:
           {!tunnelOnline && (
             <Alert tone="warning">
               Your engine tunnel isn&apos;t online yet ({tunnel.state}). Start it in Settings →
-              Engine → Remote access so Git webhooks can reach this computer.
+              Engine → Remote access so Git webhooks can reach it.
             </Alert>
           )}
           <span className="text-xs font-medium">

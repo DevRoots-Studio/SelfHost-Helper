@@ -14,3 +14,4 @@ docs/architecture/*.md
 packages/db/migrations
 apps/client/stage
 apps/client/release
+apps/mobile/android

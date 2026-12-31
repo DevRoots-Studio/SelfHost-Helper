@@ -40,17 +40,18 @@ export function Alert({
     <div
       role={!live ? undefined : tone === "error" ? "alert" : "status"}
       className={cn(
-        "flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm",
+        "flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm phone:flex-wrap phone:rounded-xl",
         toneClass,
         className,
       )}
     >
       <Icon className="mt-0.5 size-4 shrink-0" />
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      {/* On a phone, an action too wide to sit beside the text goes under it. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5 phone:basis-3/5">
         {title && <div className="font-medium text-foreground">{title}</div>}
         {children && <div className="text-muted-foreground">{children}</div>}
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="shrink-0 phone:ms-auto">{action}</div>}
     </div>
   );
 }

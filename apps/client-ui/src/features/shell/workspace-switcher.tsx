@@ -1,3 +1,4 @@
+import type { Connection } from "@selfhost/client-sdk";
 import { useNavigate } from "@tanstack/react-router";
 import {
   CheckIcon,
@@ -6,11 +7,13 @@ import {
   PencilIcon,
   PlusIcon,
   ServerIcon,
+  UnplugIcon,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import {
   Alert,
   Button,
+  ConfirmDialog,
   Dialog,
   Field,
   Input,
@@ -23,8 +26,9 @@ import {
   SwapLabel,
 } from "../../components/ui";
 import { Logo } from "../../components/brand/logo";
-import { connectionsAtom, useConnections } from "../../lib/broker/atoms";
+import { connectionsAtom, daemon, useConnections } from "../../lib/broker/atoms";
 import { connectBroker } from "../../lib/broker/connect";
+import { isMobileApp } from "../../lib/device/phone";
 import { refresh } from "../../lib/state/registry";
 import { useAction } from "../../lib/state/use-action";
 import { StatusDot } from "../projects/status";
@@ -35,6 +39,7 @@ export function WorkspaceSwitcher({ connectionId }: { connectionId: string }) {
   const navigate = useNavigate();
   const current = connections.find((c) => c.id === connectionId);
   const [renaming, setRenaming] = useState(false);
+  const [leaving, setLeaving] = useState(false);
 
   return (
     <>
@@ -46,7 +51,7 @@ export function WorkspaceSwitcher({ connectionId }: { connectionId: string }) {
           </span>
           <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
         </MenuTrigger>
-        <MenuPopup className="w-60">
+        <MenuPopup className="w-60 touch:w-72">
           <MenuLabel>Workspaces</MenuLabel>
           {connections.map((c) => (
             <MenuItem
@@ -68,9 +73,15 @@ export function WorkspaceSwitcher({ connectionId }: { connectionId: string }) {
               Rename this workspace…
             </MenuItem>
           )}
+          {current && current.kind !== "local" && (
+            <MenuItem onClick={() => setLeaving(true)}>
+              <UnplugIcon />
+              Remove from this device…
+            </MenuItem>
+          )}
           <MenuItem onClick={() => void navigate({ to: "/", search: { choose: true } })}>
             <PlusIcon />
-            Add or pair a workspace
+            {isMobileApp() ? "Join a workspace" : "Add or pair a workspace"}
           </MenuItem>
         </MenuPopup>
       </Menu>
@@ -83,7 +94,48 @@ export function WorkspaceSwitcher({ connectionId }: { connectionId: string }) {
           label={current.label}
         />
       )}
+      {current && <RemoveWorkspace open={leaving} onOpenChange={setLeaving} connection={current} />}
     </>
+  );
+}
+
+/** How long signing out may take. An engine that's away must not keep its entry here. */
+const SIGN_OUT_MS = 4000;
+
+/** Forget a joined workspace on this device, and sign the device out of it when it answers. */
+function RemoveWorkspace({
+  open,
+  onOpenChange,
+  connection,
+}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  connection: Connection;
+}) {
+  const navigate = useNavigate();
+  const remove = useAction(async () => {
+    const { id, deviceId } = connection;
+    const signOut = daemon(id).then((engine) => engine.devices.revoke({ id: deviceId }));
+    await Promise.race([
+      signOut.catch(() => {}), // away, or signed out already
+      new Promise((resolve) => setTimeout(resolve, SIGN_OUT_MS)),
+    ]);
+    await navigate({ to: "/", search: { choose: true } });
+    await (await connectBroker()).connections.remove({ id });
+    refresh(connectionsAtom);
+  });
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Remove ${connection.label} from this device?`}
+      description="This device is signed out of it. Its apps keep running. To come back, you need a new invite link."
+      confirmLabel="Remove"
+      pendingLabel="Removing…"
+      pending={remove.pending}
+      error={remove.error}
+      onConfirm={() => void remove.run()}
+    />
   );
 }
 

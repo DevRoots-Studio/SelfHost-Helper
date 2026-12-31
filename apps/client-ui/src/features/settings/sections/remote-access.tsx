@@ -432,7 +432,7 @@ function EngineTunnelSection({
         />
 
         {!running && (
-          <form onSubmit={onStartSubmit} className="flex flex-col gap-4 px-4 py-4">
+          <form onSubmit={onStartSubmit} className="flex flex-col gap-4 px-4 phone:px-0 py-4">
             <div
               role="radiogroup"
               aria-label="Tunnel mode"
@@ -518,13 +518,13 @@ function EngineTunnelSection({
         )}
 
         {(start.error ?? stop.error ?? remove.error) && (
-          <div className="px-4 pb-3.5">
+          <div className="px-4 phone:px-0 pb-3.5">
             <Alert tone="error">{start.error ?? stop.error ?? remove.error}</Alert>
           </div>
         )}
 
         {tunnel.state === "online" && (
-          <div className="px-4 pb-3.5">
+          <div className="px-4 phone:px-0 pb-3.5">
             <Alert
               tone="success"
               action={
@@ -544,7 +544,7 @@ function EngineTunnelSection({
         )}
 
         {tunnel.logs.length > 0 && (
-          <details className="border-t border-border px-4 py-2.5">
+          <details className="border-t border-border px-4 phone:px-0 py-2.5">
             <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-medium text-muted-foreground select-none">
               <TerminalIcon className="size-3.5" />
               cloudflared output
@@ -566,7 +566,7 @@ function EngineTunnelSection({
               : "Set this workspace's domain or wildcard pattern. Each engine surface stays isolated on its own subdomain."
           }
         >
-          <form onSubmit={onSaveDomainsSubmit} className="flex flex-col gap-4 px-4 py-4">
+          <form onSubmit={onSaveDomainsSubmit} className="flex flex-col gap-4 px-4 phone:px-0 py-4">
             <Field
               label="Workspace domain or wildcard"
               description="Use workspace1.example.com (apps under *.apps.workspace1.example.com) or *.workspace1.example.com (apps directly under *.workspace1.example.com)."
@@ -788,7 +788,7 @@ function EngineTunnelSection({
                   />
                 );
               })}
-              <details className="border-t border-border px-4 py-3">
+              <details className="border-t border-border px-4 phone:px-0 py-3">
                 <summary className="cursor-pointer text-xs font-medium text-muted-foreground select-none">
                   Cloudflare Tunnel public hostname routing (point all 4 engine subdomains to{" "}
                   <code className="font-mono text-foreground">
@@ -910,9 +910,9 @@ function DirectAccessSection({
 
       <SettingsSection
         title="Direct listen address"
-        description="Where the direct listener binds. 0.0.0.0 means every network this computer is on."
+        description="Where the direct listener binds. 0.0.0.0 means every network the engine's computer is on."
       >
-        <form onSubmit={submit} className="flex flex-wrap items-end gap-3 px-4 py-3.5">
+        <form onSubmit={submit} className="flex flex-wrap items-end gap-3 px-4 phone:px-0 py-3.5">
           <label className="flex min-w-40 flex-1 flex-col gap-1.5 text-xs font-medium">
             Listen on
             <Input
@@ -944,7 +944,7 @@ function DirectAccessSection({
           </Button>
         </form>
         {!portValid && (
-          <div className="px-4 pb-3">
+          <div className="px-4 phone:px-0 pb-3">
             <Alert tone="warning">The port is a number from 1 to 65535.</Alert>
           </div>
         )}
@@ -952,7 +952,7 @@ function DirectAccessSection({
 
       <SettingsSection
         title="This engine's key"
-        description="Direct connections pin this key on every request so nobody can pose as this computer."
+        description="Direct connections pin this key on every request so nobody can pose as the engine."
       >
         <SettingsRow
           title="Fingerprint"
