@@ -28,6 +28,7 @@ import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
+import { isMobileApp } from "../../../lib/device/phone";
 import { auditAtom, membersAtom, rolesAtom } from "../../workspace/atoms";
 import { useMe } from "../../workspace/use-me";
 import { PERMISSION_GROUPS, ROLE_COLORS, isDangerous } from "../permission-labels";
@@ -215,7 +216,8 @@ function RoleEditor({
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={50}
-              autoFocus={!role}
+              // Over a role that has a name, a phone's keyboard would only cover the rest.
+              autoFocus={!role || !isMobileApp()}
               placeholder="e.g. Designer"
             />
           </Field>
