@@ -9,6 +9,7 @@ import { BROKER_PORT_MESSAGE, type ClientBridge } from "@selfhost/client-sdk";
 import { InviteLinkInbox } from "@selfhost/client-sdk/broker-host";
 import { createPhoneBroker } from "./broker/setup.js";
 import { Device, saveFile } from "./device/device.js";
+import { pageShown } from "./device/shown.js";
 import { WakeWatch } from "./device/wake.js";
 
 const phone = Device.info()
@@ -44,8 +45,7 @@ const bridge: ClientBridge = {
       handler.upgrade(port1);
       port1.start();
       window.postMessage(BROKER_PORT_MESSAGE, window.location.origin, [port2]);
-      // The page can show something now; a frame later, it has.
-      requestAnimationFrame(() => setTimeout(() => void Device.ready(), 150));
+      void pageShown().then(() => Device.ready());
     });
   },
   pickFolder: () => Promise.resolve(null),
