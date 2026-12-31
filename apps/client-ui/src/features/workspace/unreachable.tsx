@@ -36,8 +36,23 @@ export function WorkspaceUnreachable({
   }, [me, failed, reset]);
 
   const signedOut = connection?.state === "unauthorized";
+  // Back on a network, or back in the app: don't wait for the next try.
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === "visible") refresh(connectionsAtom, meAtom(connectionId));
+    };
+    window.addEventListener("online", again);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      window.removeEventListener("online", again);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, [connectionId]);
+
   // The phone's own settings are in the way, which the message explains.
-  const blocked = (error as { code?: unknown } | null)?.code === "LOCAL_NETWORK_DENIED";
+  const code = (error as { code?: unknown } | null)?.code;
+  const blocked = code === "LOCAL_NETWORK_DENIED";
+  const away = !blocked && (connection?.state === "unreachable" || code === "SERVICE_UNAVAILABLE");
   const Icon = signedOut ? KeyRoundIcon : CloudOffIcon;
   const name = connection?.label ?? "this workspace";
   return (
@@ -54,7 +69,7 @@ export function WorkspaceUnreachable({
           <p className="text-sm text-muted-foreground">
             {signedOut
               ? "This device was signed out, or your membership ended. Ask for a new invite link to get back in."
-              : connection?.state === "unreachable" && !blocked
+              : away
                 ? "Its computer may be off or asleep, or this device may be offline."
                 : errorMessage(error)}
           </p>
