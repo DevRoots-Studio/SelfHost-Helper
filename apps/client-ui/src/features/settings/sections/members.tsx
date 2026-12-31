@@ -152,7 +152,7 @@ function MemberRoles({
     <Menu>
       <MenuTrigger
         disabled={save.pending}
-        className="flex cursor-pointer items-center gap-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex cursor-pointer items-center gap-1 rounded-md outline-none touch:min-h-10 focus-visible:ring-2 focus-visible:ring-ring"
         title={save.error ?? "Change roles"}
       >
         <RoleChips roles={roles.filter((r) => member.roleIds.includes(r.id))} />
@@ -251,7 +251,7 @@ function InviteSection({
       <SettingsRow
         data-setting="invite-address"
         title="Address override"
-        description="Optional. Leave empty to use your online Cloudflare tunnel (works from anywhere), or this computer's direct remote address when no tunnel is running."
+        description="Optional. Leave empty to use your online Cloudflare tunnel (works from anywhere), or the engine's direct address when no tunnel is running."
         control={
           <Input
             aria-label="Address they connect to"
@@ -263,7 +263,7 @@ function InviteSection({
           />
         }
       />
-      <div className="flex flex-col gap-3 px-4 py-3.5">
+      <div className="flex flex-col gap-3 px-4 phone:px-0 py-3.5">
         {create.error && <Alert tone="error">{create.error}</Alert>}
         {invite?.webLink && (
           <Secret
@@ -279,7 +279,7 @@ function InviteSection({
             hint={
               invite.transport === "tunnel"
                 ? "Opens directly in SelfHost Helper or selfhost join, over your Cloudflare tunnel."
-                : "Share it privately: anyone on a network that can reach this computer can join. Won't be shown again."
+                : "Share it privately: anyone on a network that can reach the engine can join. Won't be shown again."
             }
           />
         )}
@@ -307,7 +307,7 @@ function InviteSection({
             <Secret
               label="Invite code"
               value={invite.code}
-              hint="Works only on this computer (e.g. with the selfhost command). It won't be shown again."
+              hint="Works only on the engine's computer (e.g. with the selfhost command). It won't be shown again."
             />
             <Alert
               tone="info"
@@ -384,7 +384,7 @@ function PendingInvites({
       description="Invites nobody has used yet. Revoke one if the link went to the wrong person or got lost."
     >
       {invites.length === 0 ? (
-        <p className="px-4 py-3.5 text-sm text-muted-foreground">No pending invites.</p>
+        <p className="px-4 phone:px-0 py-3.5 text-sm text-muted-foreground">No pending invites.</p>
       ) : (
         [...invites]
           .sort((a, b) => b.createdAt - a.createdAt)
@@ -439,7 +439,7 @@ function PendingInvites({
 function Secret({ label, value, hint }: { label: string; value: string; hint: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-success/24 bg-success/6 px-3 py-2.5">
+    <div className="flex items-center phone:flex-col phone:items-stretch justify-between gap-3 rounded-lg border border-success/24 bg-success/6 px-3 py-2.5">
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="text-xs font-medium text-muted-foreground">{label}</span>
         <code className="font-mono text-sm font-semibold break-all">{value}</code>

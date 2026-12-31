@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Atom } from "effect/reactivity";
+import { isMobileApp } from "../../lib/device/phone";
 import { searchIndex, type SearchEntry } from "../../lib/settings-search";
 import { appRegistry } from "../../lib/state/registry";
 
@@ -77,7 +78,7 @@ export const SETTINGS_GROUPS: readonly {
       {
         id: "devices",
         label: "Devices",
-        description: "Computers that can open this workspace.",
+        description: "Computers and phones that can open this workspace.",
         icon: MonitorSmartphoneIcon,
       },
       {
@@ -329,13 +330,30 @@ export const SETTINGS_SEARCH: readonly SearchEntry<SettingsSectionId>[] = [
   },
 ];
 
+/** Not in the Android app: it has no keyboard to press them on, and never had v0's apps. */
+const NOT_ON_MOBILE = new Set<string>(["shortcuts", "v0-import"]);
+
+/** The groups of sections to show here. */
+export function settingsGroups(mobile = isMobileApp()): typeof SETTINGS_GROUPS {
+  if (!mobile) return SETTINGS_GROUPS;
+  return SETTINGS_GROUPS.map((g) => ({
+    ...g,
+    sections: g.sections.filter((s) => !NOT_ON_MOBILE.has(s.id)),
+  }));
+}
+
 /** Settings matching a query: every word must appear in the title, section or search terms. */
-export function searchSettings(query: string) {
-  return searchIndex(SETTINGS_SEARCH, (id) => SECTION_BY_ID.get(id)?.label ?? "", query);
+export function searchSettings(query: string, mobile = isMobileApp()) {
+  const settings = mobile
+    ? SETTINGS_SEARCH.filter((s) => !NOT_ON_MOBILE.has(s.id))
+    : SETTINGS_SEARCH;
+  return searchIndex(settings, (id) => SECTION_BY_ID.get(id)?.label ?? "", query);
 }
 
 interface SettingsState {
   open: boolean;
+  /** On phones, where the sections and a section are separate screens: the sections show. */
+  list: boolean;
   section: SettingsSectionId;
   /** A setting to scroll to and highlight once the section shows. */
   target: string | null;
@@ -344,13 +362,24 @@ interface SettingsState {
 /** The settings pop-up (design: T3 Code): open state, section and highlighted setting. */
 export const settingsAtom = Atom.make<SettingsState>({
   open: false,
+  list: true,
   section: "appearance",
   target: null,
 }).pipe(Atom.keepAlive, Atom.withLabel("settings"));
 
 export function openSettings(section?: SettingsSectionId, target: string | null = null) {
   const current = appRegistry.get(settingsAtom);
-  appRegistry.set(settingsAtom, { open: true, section: section ?? current.section, target });
+  appRegistry.set(settingsAtom, {
+    open: true,
+    list: section === undefined,
+    section: section ?? current.section,
+    target,
+  });
+}
+
+/** On phones: from a section back to the list of them. */
+export function showSettingsList() {
+  appRegistry.set(settingsAtom, { ...appRegistry.get(settingsAtom), list: true, target: null });
 }
 
 export function closeSettings() {

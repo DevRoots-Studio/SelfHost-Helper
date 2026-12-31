@@ -1,6 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { Modal, ModalClose, ModalTitle, Skeleton, SkeletonText } from "../../components/ui";
+import { ChevronRightIcon } from "lucide-react";
+import {
+  CardList,
+  Modal,
+  ModalClose,
+  ModalTitle,
+  ScreenBar,
+  Skeleton,
+  SkeletonText,
+  cardRow,
+} from "../../components/ui";
+import { usePhone } from "../../lib/device/phone";
 import {
   SettingsSearchInput,
   SettingsSearchResults,
@@ -21,11 +32,12 @@ import { ShortcutsSettings } from "./sections/shortcuts";
 import { ToolsSettings } from "./sections/tools";
 import {
   SECTION_BY_ID,
-  SETTINGS_GROUPS,
   closeSettings,
   openSettings,
   searchSettings,
   settingsAtom,
+  settingsGroups,
+  showSettingsList,
   type SettingsSectionId,
 } from "./settings-state";
 
@@ -63,7 +75,8 @@ function Section({ id, connectionId }: { id: SettingsSectionId; connectionId: st
  * the section's grouped rows on the right. Ctrl/⌘+, opens it.
  */
 export function SettingsDialog({ connectionId }: { connectionId: string }) {
-  const { open, section } = useAtomValue(settingsAtom);
+  const { open, list, section } = useAtomValue(settingsAtom);
+  const phone = usePhone();
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -77,6 +90,41 @@ export function SettingsDialog({ connectionId }: { connectionId: string }) {
   }, []);
 
   const meta = SECTION_BY_ID.get(section)!;
+  if (phone) {
+    return (
+      // Back (and Escape) goes up one screen: from a section to the list, from the list out.
+      <Modal
+        open={open}
+        onOpenChange={(next) => {
+          if (next) return;
+          if (list) closeSettings();
+          else showSettingsList();
+        }}
+        label="Settings"
+      >
+        {list ? (
+          <PhoneSettingsList />
+        ) : (
+          <div
+            key={section}
+            className="flex min-h-0 flex-1 animate-screen-in flex-col motion-reduce:animate-none"
+          >
+            <ScreenBar
+              title={<ModalTitle className="truncate">{meta.label}</ModalTitle>}
+              backLabel="All settings"
+              onBack={showSettingsList}
+            />
+            <TargetScroller>
+              <p className="text-sm text-muted-foreground">{meta.description}</p>
+              <Suspense fallback={<SettingsSkeleton />}>
+                <Section id={section} connectionId={connectionId} />
+              </Suspense>
+            </TargetScroller>
+          </div>
+        )}
+      </Modal>
+    );
+  }
   return (
     <Modal open={open} onOpenChange={(next) => !next && closeSettings()} label="Settings">
       <div className="flex min-h-0 flex-1">
@@ -106,9 +154,67 @@ function TargetScroller({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useSettingFlash(box, target);
   return (
-    <div ref={box} className="min-h-0 flex-1 overflow-y-auto px-8 pb-10">
+    <div
+      ref={box}
+      className="min-h-0 flex-1 overflow-y-auto px-8 pb-10 phone:px-4 phone:pt-1 phone:pb-safe"
+    >
       <div className="mx-auto flex max-w-3xl flex-col gap-6">{children}</div>
     </div>
+  );
+}
+
+/** Settings on a phone: a search and the sections, each opening its own screen. */
+function PhoneSettingsList() {
+  const [query, setQuery] = useState("");
+  const results = searchSettings(query);
+  return (
+    <>
+      <ScreenBar
+        title={<ModalTitle>Settings</ModalTitle>}
+        backLabel="Close settings"
+        onBack={closeSettings}
+      />
+      <nav
+        aria-label="Settings sections"
+        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-safe"
+      >
+        <SettingsSearchInput
+          query={query}
+          onQueryChange={setQuery}
+          onSubmit={() => results[0] && openSettings(results[0].section, results[0].id)}
+          placeholder="Search settings"
+          label="Search settings"
+        />
+        {query.trim() !== "" ? (
+          <SettingsSearchResults
+            query={query}
+            results={results}
+            sections={SECTION_BY_ID}
+            onPick={(item) => openSettings(item.section, item.id)}
+            onClear={() => setQuery("")}
+          />
+        ) : (
+          settingsGroups().map((group, i) => (
+            <section key={i} className="flex flex-col gap-2">
+              {group.title && (
+                <h2 className="px-1 text-sm font-medium text-muted-foreground">{group.title}</h2>
+              )}
+              <CardList>
+                {group.sections.map(({ id, label, icon: Icon }) => (
+                  <li key={id}>
+                    <button type="button" className={cardRow} onClick={() => openSettings(id)}>
+                      <Icon />
+                      <span className="min-w-0 flex-1 truncate">{label}</span>
+                      <ChevronRightIcon />
+                    </button>
+                  </li>
+                ))}
+              </CardList>
+            </section>
+          ))
+        )}
+      </nav>
+    </>
   );
 }
 
@@ -149,7 +255,7 @@ function SettingsNav({ current }: { current: SettingsSectionId }) {
           />
         ) : (
           <div className="flex flex-col gap-4">
-            {SETTINGS_GROUPS.map((group, i) => (
+            {settingsGroups().map((group, i) => (
               <div key={i} className="flex flex-col gap-0.5">
                 {group.title && (
                   <div className="px-2 pb-1 text-xs font-medium text-muted-foreground">

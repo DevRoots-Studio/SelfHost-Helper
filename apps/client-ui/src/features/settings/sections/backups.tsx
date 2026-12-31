@@ -1,3 +1,4 @@
+import { saveFile } from "../../../lib/device/save-file";
 import type { Backup } from "@selfhost/contracts";
 import { Atom } from "effect/reactivity";
 import {
@@ -52,15 +53,10 @@ export function BackupsSettings({ connectionId }: { connectionId: string }) {
   return <Body connectionId={connectionId} />;
 }
 
-/** Save a base64 file through the browser. */
-function saveFile(name: string, base64: string) {
+/** A base64 file as the engine sends it. */
+function backupFile(base64: string): Blob {
   const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], { type: "application/gzip" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return new Blob([bytes], { type: "application/gzip" });
 }
 
 function Body({ connectionId }: { connectionId: string }) {
@@ -84,7 +80,7 @@ function Body({ connectionId }: { connectionId: string }) {
   });
   const download = useAction(async (name: string) => {
     const { content } = await (await daemon(connectionId)).backups.download({ name });
-    saveFile(name, content);
+    await saveFile(backupFile(content), name);
   });
   const remove = useAction(async (name: string) => {
     await (await daemon(connectionId)).backups.remove({ name });
@@ -173,7 +169,7 @@ function Body({ connectionId }: { connectionId: string }) {
 
       <SettingsSection data-setting="backup-list" title="Backups">
         {state.backups.length === 0 ? (
-          <p className="px-4 py-3.5 text-sm text-muted-foreground">No backups yet.</p>
+          <p className="px-4 phone:px-0 py-3.5 text-sm text-muted-foreground">No backups yet.</p>
         ) : (
           state.backups.map((b) => (
             <SettingsRow
@@ -303,7 +299,7 @@ function PassphraseSection({
       description="Backups are sealed with it. Keep it somewhere safe: a backup can't be restored without it, and nobody can recover it."
     >
       {editing ? (
-        <form onSubmit={submit} className="flex flex-col gap-3 px-4 py-3.5">
+        <form onSubmit={submit} className="flex flex-col gap-3 px-4 phone:px-0 py-3.5">
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex w-56 flex-col gap-1.5 text-xs font-medium">
               Passphrase

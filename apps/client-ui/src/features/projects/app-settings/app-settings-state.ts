@@ -6,6 +6,8 @@ export type AppSettingsSection =
 
 interface AppSettingsState {
   projectId: string | null;
+  /** On phones, where the sections and a section are separate screens: the sections show. */
+  list: boolean;
   section: AppSettingsSection;
   /** A setting to scroll to and highlight once the section shows. */
   target: string | null;
@@ -14,6 +16,7 @@ interface AppSettingsState {
 /** The app settings pop-up: which app, and which section (null project = closed). */
 export const appSettingsAtom = Atom.make<AppSettingsState>({
   projectId: null,
+  list: true,
   section: "general",
   target: null,
 }).pipe(Atom.keepAlive, Atom.withLabel("appSettings"));
@@ -37,10 +40,24 @@ export function unsavedWork(): UnsavedWork | null {
 
 export function openAppSettings(
   projectId: string,
-  section: AppSettingsSection = "general",
+  section?: AppSettingsSection,
   target: string | null = null,
 ) {
-  appRegistry.set(appSettingsAtom, { projectId, section, target });
+  appRegistry.set(appSettingsAtom, {
+    projectId,
+    list: section === undefined,
+    section: section ?? "general",
+    target,
+  });
+}
+
+/** On phones: from a section back to the list of them. */
+export function showAppSettingsList() {
+  appRegistry.set(appSettingsAtom, {
+    ...appRegistry.get(appSettingsAtom),
+    list: true,
+    target: null,
+  });
 }
 
 export function closeAppSettings() {

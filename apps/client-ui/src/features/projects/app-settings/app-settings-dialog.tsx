@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Project } from "@selfhost/contracts";
+import { ChevronRightIcon } from "lucide-react";
 import { Suspense, useMemo, useRef, useState } from "react";
 import {
   SettingsSearchInput,
@@ -7,13 +8,17 @@ import {
   useSettingFlash,
 } from "../../../components/settings-search";
 import {
+  CardList,
   Modal,
   ModalClose,
   ModalTitle,
+  ScreenBar,
   Skeleton,
   SkeletonText,
   UnsavedDialog,
+  cardRow,
 } from "../../../components/ui";
+import { usePhone } from "../../../lib/device/phone";
 import { cn } from "../../../lib/cn";
 import { useRemote } from "../../../lib/state/remote";
 import { useMe } from "../../workspace/use-me";
@@ -24,6 +29,7 @@ import {
   closeAppSettings,
   holdUnsaved,
   openAppSettings,
+  showAppSettingsList,
   unsavedWork,
   type AppSettingsSection,
   type UnsavedWork,
@@ -37,7 +43,8 @@ import { EnvSection, GeneralSection, RemoveSection, RunningSection } from "./sec
 
 /** One app's settings as a pop-up (opened from the sidebar menu or the app page). */
 export function AppSettingsDialog({ connectionId }: { connectionId: string }) {
-  const { projectId } = useAtomValue(appSettingsAtom);
+  const { projectId, list } = useAtomValue(appSettingsAtom);
+  const phone = usePhone();
   // W1: leaving with unsaved variables asks first; `leaving` is where to go after.
   const [leaving, setLeaving] = useState<{ go(): void; work: UnsavedWork } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -71,12 +78,15 @@ export function AppSettingsDialog({ connectionId }: { connectionId: string }) {
       />
       <Modal
         open={projectId !== null}
-        onOpenChange={(open) => !open && guard(closeAppSettings)}
+        // On a phone, back goes up one screen: from a section to the list, from the list out.
+        onOpenChange={(open) =>
+          !open && guard(phone && !list ? showAppSettingsList : closeAppSettings)
+        }
         label="App settings"
         className="h-[min(40rem,calc(100vh-5rem))] max-w-4xl"
       >
         {projectId !== null && (
-          <Suspense fallback={<BodySkeleton />}>
+          <Suspense fallback={phone ? <PhoneBodySkeleton /> : <BodySkeleton />}>
             <Body connectionId={connectionId} projectId={projectId} guard={guard} />
           </Suspense>
         )}
@@ -96,7 +106,8 @@ function Body({
 }) {
   const project = useRemote(projectAtom(`${connectionId}:${projectId}`));
   const state = useAtomValue(appSettingsAtom);
-  const { section, target } = state;
+  const { section, target, list } = state;
+  const phone = usePhone();
   const { can } = useMe(connectionId);
   const [query, setQuery] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -128,11 +139,85 @@ function Body({
   const results = searchAppSettings(index, query);
   const current = allowed.find((s) => s.id === section) ?? allowed[0]!;
   const jump = (to: AppSettingsSection, setting: string | null = null) => {
-    if (to !== current.id) guard(() => openAppSettings(projectId, to, setting));
+    if (to !== current.id || list) guard(() => openAppSettings(projectId, to, setting));
     else openAppSettings(projectId, to, setting);
     setQuery("");
   };
 
+  const search = (
+    <SettingsSearchInput
+      query={query}
+      onQueryChange={setQuery}
+      onSubmit={() => results[0] && jump(results[0].section, results[0].id)}
+      placeholder="Search settings"
+      label="Search app settings"
+    />
+  );
+  const found = (
+    <SettingsSearchResults
+      query={query}
+      results={results}
+      sections={APP_SECTION_BY_ID}
+      onPick={(item) => jump(item.section, item.id)}
+      onClear={() => setQuery("")}
+    />
+  );
+
+  if (phone && list) {
+    return (
+      <>
+        <ScreenBar
+          icon={<AppIcon project={project} className="size-5" />}
+          title={<ModalTitle className="truncate">{project.name}</ModalTitle>}
+          subtitle="Settings"
+          backLabel="Close settings"
+          onBack={closeAppSettings}
+        />
+        <nav
+          aria-label="App settings sections"
+          className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-safe"
+        >
+          {search}
+          {searching ? (
+            found
+          ) : (
+            <CardList>
+              {allowed.map(({ id, label, description, icon: Icon }) => (
+                <li key={id}>
+                  <button type="button" className={cardRow} onClick={() => jump(id)}>
+                    <Icon className={cn(id === "danger" && "text-destructive-foreground!")} />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate">{label}</span>
+                      <span className="text-xs text-muted-foreground">{description}</span>
+                    </span>
+                    <ChevronRightIcon />
+                  </button>
+                </li>
+              ))}
+            </CardList>
+          )}
+        </nav>
+      </>
+    );
+  }
+  if (phone) {
+    return (
+      <div className="flex min-h-0 flex-1 animate-screen-in flex-col motion-reduce:animate-none">
+        <ScreenBar
+          title={<ModalTitle className="truncate">{current.label}</ModalTitle>}
+          subtitle={project.name}
+          backLabel="All settings"
+          onBack={() => guard(showAppSettingsList)}
+        />
+        <div ref={box} className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-safe">
+          <p className="pb-5 text-sm text-muted-foreground">{current.description}</p>
+          <Suspense fallback={<SectionSkeleton />}>
+            <SectionBody connectionId={connectionId} project={project} section={current.id} />
+          </Suspense>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="flex min-h-0 flex-1">
       <nav
@@ -143,22 +228,10 @@ function Body({
           <AppIcon project={project} className="size-4" />
           <span className="truncate text-sm font-semibold">{project.name}</span>
         </div>
-        <SettingsSearchInput
-          query={query}
-          onQueryChange={setQuery}
-          onSubmit={() => results[0] && jump(results[0].section, results[0].id)}
-          placeholder="Search settings"
-          label="Search app settings"
-        />
+        {search}
         <div className="min-h-0 flex-1 overflow-y-auto">
           {searching ? (
-            <SettingsSearchResults
-              query={query}
-              results={results}
-              sections={APP_SECTION_BY_ID}
-              onPick={(item) => jump(item.section, item.id)}
-              onClear={() => setQuery("")}
-            />
+            found
           ) : (
             <div className="flex flex-col gap-0.5">
               {allowed.map(({ id, label, icon: Icon }) => (
@@ -228,12 +301,12 @@ function SectionBody({
       return service ? <AutomationSection connectionId={connectionId} service={service} /> : null;
     case "environment":
       return service ? (
-        <>
+        <div className="contents phone:flex phone:flex-col phone:gap-5">
           <EnvSection connectionId={connectionId} service={service} />
           {service.kind !== "database" && (
             <ConnectDatabase connectionId={connectionId} service={service} />
           )}
-        </>
+        </div>
       ) : null;
     case "danger":
       return (
@@ -245,6 +318,17 @@ function SectionBody({
         />
       );
   }
+}
+
+/** On a phone, before the app loads: the bar, the search and the list of sections. */
+function PhoneBodySkeleton() {
+  return (
+    <div className="flex flex-col gap-5 px-4 pt-4">
+      <Skeleton className="h-6 w-40" />
+      <Skeleton className="h-12 rounded-xl" />
+      <Skeleton className="h-80 rounded-2xl" />
+    </div>
+  );
 }
 
 /** The dialog's body before the app loads: a nav column beside a section. */
