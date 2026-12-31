@@ -26,6 +26,11 @@ export interface ClientBridge {
   setTheme(preference: "light" | "dark" | "system"): void;
   /** The invite link that opened the app, once; null if none. */
   takeInviteLink?(): Promise<string | null>;
+  /**
+   * How large the system's text setting asks text to be (1 = normal), where the page has to follow
+   * it by itself. The window gets a `resize` when it changes.
+   */
+  textScale?(): number;
   /** Called when another invite link opened the app. */
   onInviteLink?(listener: () => void): void;
   /** Update checks (installed builds only). */
