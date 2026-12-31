@@ -21,6 +21,9 @@ const LISTENS_OPTIONS: readonly { value: Listens; label: string }[] = [
   { value: "none", label: "Nothing: it works in the background" },
 ];
 
+/** A choice and the short field that goes with it: side by side, or one over the other on a phone. */
+const PAIR = "grid grid-cols-[minmax(0,1fr)_10rem] items-start gap-3 phone:grid-cols-1 phone:gap-5";
+
 const LISTENS_HINT: Record<Listens, string> = {
   http: "It gets a port in the PORT setting. Write ${PORT} where the start command takes one.",
   tcp: "Game servers, databases, chat servers… It gets a port in PORT; write ${PORT} where the start command takes one, or set the app's port to the one it always uses.",
@@ -76,7 +79,7 @@ export function PlanFormFields({
         </div>
       </Field>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_10rem] items-start gap-3">
+      <div className={PAIR}>
         <Field
           data-setting="language-runtime"
           label="Needs"
@@ -172,7 +175,7 @@ export function PlanFormFields({
               onChange={(e) => onChange({ start: e.target.value })}
             />
           </Field>
-          <div className="grid grid-cols-[minmax(0,1fr)_10rem] items-start gap-3">
+          <div className={PAIR}>
             <Field
               data-setting="listens"
               label="Answers on"

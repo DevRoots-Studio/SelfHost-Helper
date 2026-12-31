@@ -134,16 +134,16 @@ function MiniPreview({ colors, className }: { colors: ThemeColors; className?: s
       className={cn("flex h-full bg-background", className)}
       style={vars as CSSProperties}
     >
-      <span className="flex w-1/4 flex-col gap-1 border-r border-sidebar-border bg-sidebar p-1.5">
+      <span className="flex w-1/4 shrink-0 flex-col gap-1 border-r border-sidebar-border bg-sidebar p-1.5">
         <span className="h-1 w-3/4 rounded-full bg-muted-foreground/50" />
         <span className="h-1 w-1/2 rounded-full bg-muted-foreground/30" />
         <span className="h-1 w-2/3 rounded-full bg-muted-foreground/30" />
       </span>
-      <span className="flex flex-1 flex-col gap-1.5 p-2">
+      <span className="flex min-w-0 flex-1 flex-col gap-1.5 p-2">
         <span className="h-1.5 w-1/2 rounded-full bg-foreground/80" />
         <span className="h-1 w-3/4 rounded-full bg-muted-foreground/40" />
         <span className="h-1 w-2/3 rounded-full bg-muted-foreground/40" />
-        <span className="mt-auto h-2.5 w-8 rounded-sm bg-primary" />
+        <span className="mt-auto h-2.5 w-8 max-w-full rounded-sm bg-primary" />
       </span>
     </span>
   );
@@ -178,7 +178,7 @@ function ThemeLibrary({ onEdit }: { onEdit(theme: ThemeDefinition): void }) {
       description="Colors for the whole app. Each theme has a light and a dark version."
       data-setting="accent"
     >
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-3 gap-y-4 py-4">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-3 gap-y-4 py-4 phone:grid-cols-2">
         {themes.map((theme) => {
           const selected = theme.id === active.id;
           return (
@@ -339,11 +339,11 @@ function FontSelect({
   const [custom, setCustom] = useState(isPreset ? "" : value);
   const [showCustom, setShowCustom] = useState(!isPreset);
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 phone:w-full phone:flex-wrap">
       {showCustom && (
         <Input
           size="sm"
-          className="w-40"
+          className="w-40 phone:w-full"
           aria-label={`${label} family name`}
           placeholder="Font name"
           value={custom}
@@ -354,6 +354,7 @@ function FontSelect({
       )}
       <Select
         aria-label={label}
+        className="phone:min-w-0 phone:flex-1"
         value={showCustom ? CUSTOM : value}
         onValueChange={(next) => {
           if (next === CUSTOM) {
@@ -405,7 +406,7 @@ function TypographySettings() {
     <SettingsSection title="Typography" data-setting="fonts">
       <SettingsRow
         title="Interface font"
-        description="Pick “Other…” to use any font installed on this computer."
+        description="Pick “Other…” to use any font installed on this device."
         control={
           <FontSelect
             label="Interface font"

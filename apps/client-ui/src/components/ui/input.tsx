@@ -56,7 +56,11 @@ export function Field({
   error?: ReactNode;
 }) {
   return (
-    <BaseField.Root className={cn("flex flex-col gap-1.5", className)} invalid={!!error} {...props}>
+    <BaseField.Root
+      className={cn("flex flex-col gap-1.5 phone:[&>[role=combobox]]:w-full", className)}
+      invalid={!!error}
+      {...props}
+    >
       <BaseField.Label className="text-sm font-medium text-foreground">{label}</BaseField.Label>
       {children}
       {description && (

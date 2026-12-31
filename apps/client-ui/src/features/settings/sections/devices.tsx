@@ -35,9 +35,9 @@ export function DevicesSettings({ connectionId }: { connectionId: string }) {
           <SettingsRow
             key={d.id}
             title={
-              <span className="flex items-center gap-2">
+              <span className="flex min-w-0 flex-wrap items-center gap-2">
                 <DeviceIcon platform={d.platform} />
-                {d.name}
+                <span className="min-w-0 wrap-anywhere">{d.name}</span>
                 {d.current && <Badge variant="success">This device</Badge>}
               </span>
             }

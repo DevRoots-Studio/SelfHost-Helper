@@ -656,15 +656,21 @@ function EngineTunnelSection({
                   <code className="font-mono">*.apps.other.com</code>) to decouple any role from the
                   base domain.
                 </p>
-                <div className="grid grid-cols-[4.5rem_minmax(0,8rem)_minmax(0,1fr)] items-center gap-x-2.5 gap-y-2 text-xs">
-                  <span className="font-medium text-muted-foreground">Role</span>
-                  <span className="font-medium text-muted-foreground">Prefix</span>
-                  <span className="font-medium text-muted-foreground">
+                {/* On a phone each role takes two lines: its prefix, and the exact name under it. */}
+                <div className="grid grid-cols-[4.5rem_minmax(0,8rem)_minmax(0,1fr)] items-center gap-x-2.5 gap-y-2 text-xs phone:grid-cols-[3.5rem_minmax(0,1fr)]">
+                  <span className="font-medium text-muted-foreground phone:hidden">Role</span>
+                  <span className="font-medium text-muted-foreground phone:hidden">Prefix</span>
+                  <span className="font-medium text-muted-foreground phone:hidden">
                     Exact override (optional)
                   </span>
                   {SUBDOMAIN_SPECS.map((spec) => (
                     <div key={spec.role} className="contents">
-                      <span className="font-mono font-medium">{spec.role}</span>
+                      <span className="font-mono font-medium">
+                        {spec.role}
+                        <span className="hidden font-sans font-normal text-muted-foreground phone:block">
+                          prefix
+                        </span>
+                      </span>
                       <Input
                         aria-label={`${spec.role} prefix`}
                         size="sm"
@@ -684,6 +690,12 @@ function EngineTunnelSection({
                         className="font-mono"
                         spellCheck={false}
                       />
+                      <span
+                        aria-hidden
+                        className="hidden text-muted-foreground phone:col-span-2 phone:block"
+                      >
+                        Exact override (optional)
+                      </span>
                       <Input
                         aria-label={`${spec.role} exact hostname override`}
                         size="sm"
@@ -699,7 +711,7 @@ function EngineTunnelSection({
                             overrides: { ...prev.overrides, [spec.role]: e.target.value },
                           }))
                         }
-                        className="font-mono"
+                        className="font-mono phone:col-span-2 phone:mb-3"
                         spellCheck={false}
                       />
                     </div>

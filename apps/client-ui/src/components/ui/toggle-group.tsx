@@ -1,6 +1,7 @@
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup as BaseToggleGroup } from "@base-ui/react/toggle-group";
 import type { ReactNode } from "react";
+import { cn } from "../../lib/cn";
 
 /** A segmented control for a few exclusive options (theme, view mode…). */
 export function SegmentedControl<V extends string>({
@@ -22,7 +23,12 @@ export function SegmentedControl<V extends string>({
         const v = next[0] as V | undefined;
         if (v !== undefined) onValueChange(v);
       }}
-      className="inline-flex h-8 max-w-full items-center gap-0.5 rounded-lg border border-border bg-muted p-0.5 touch:h-11 touch:overflow-x-auto touch:rounded-xl touch:p-1"
+      // On a phone it takes the whole width and its options share it; three or more leave out
+      // their icons, so the words fit.
+      className={cn(
+        "inline-flex h-8 max-w-full items-center gap-0.5 rounded-lg border border-border bg-muted p-0.5 touch:h-11 touch:overflow-x-auto touch:rounded-xl touch:p-1 phone:flex phone:w-full phone:*:flex-auto phone:*:justify-center phone:*:px-2",
+        options.length > 2 && "phone:[&_svg]:hidden",
+      )}
     >
       {options.map((o) => (
         <Toggle

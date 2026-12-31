@@ -113,7 +113,7 @@ export function GitToolbar({
             </span>
           )
         )}
-        <div className="flex-1" />
+        <div className="flex-1 phone:hidden" />
         <div className="contents phone:order-last phone:block phone:w-full">{children}</div>
         {write && (
           <div className="flex items-center gap-1">
@@ -136,7 +136,8 @@ export function GitToolbar({
               onClick={() => void sync.run("pull")}
             >
               <ArrowDownIcon />
-              Pull{status.behind > 0 && ` ${status.behind}`}
+              <span className="phone:sr-only">Pull</span>
+              {status.behind > 0 && status.behind}
             </Button>
             <Button
               variant={
@@ -146,7 +147,7 @@ export function GitToolbar({
               disabled={sync.pending || !status.branch || !status.head}
               onClick={push}
             >
-              <ArrowUpIcon />
+              <ArrowUpIcon className="phone:hidden" />
               {status.upstream ? `Push${status.ahead > 0 ? ` ${status.ahead}` : ""}` : "Publish"}
             </Button>
           </div>
@@ -229,10 +230,15 @@ function summary(what: "fetch" | "pull" | "push", output: string): string {
 
 function BranchButton({ label, ...props }: { label: string } & Record<string, unknown>) {
   return (
-    <Button variant="outline" size="sm" className="max-w-64 phone:max-w-34" {...props}>
-      <GitBranchIcon />
+    <Button
+      variant="outline"
+      size="sm"
+      className="max-w-64 phone:min-w-0 phone:flex-1 phone:justify-start"
+      {...props}
+    >
+      <GitBranchIcon className="phone:hidden" />
       <span className="truncate">{label}</span>
-      <ChevronDownIcon className="size-3.5 opacity-60" />
+      <ChevronDownIcon className="size-3.5 opacity-60 phone:ms-auto" />
     </Button>
   );
 }

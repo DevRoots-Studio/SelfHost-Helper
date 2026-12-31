@@ -37,6 +37,7 @@ import { ansiCss, hasAnsi, parseAnsi } from "../../../lib/ansi";
 import { cn } from "../../../lib/cn";
 import { errorMessage } from "../../../lib/errors";
 import { shouldFollow } from "../../../lib/follow";
+import { logTime } from "../../../lib/log-time";
 import { isMac } from "../../../lib/platform";
 import { useRemote } from "../../../lib/state/remote";
 import { isMobileApp } from "../../../lib/device/phone";
@@ -58,12 +59,6 @@ import {
   type LogFormat,
   type LogRange,
 } from "./console/download";
-
-const time = new Intl.DateTimeFormat(undefined, {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-});
 
 const STREAM: Record<string, string> = {
   stdout: "text-neutral-200",
@@ -465,7 +460,7 @@ function Line({
   return (
     <div
       className={cn(
-        "flex gap-3 break-all whitespace-pre-wrap [contain-intrinsic-size:auto_1.25rem] [content-visibility:auto]",
+        "flex gap-3 wrap-anywhere whitespace-pre-wrap phone:gap-2 [contain-intrinsic-size:auto_1.25rem] [content-visibility:auto]",
         STREAM[stream],
         (error || source === "command") && "-mx-4 px-4",
         error && "bg-red-500/8",
@@ -474,7 +469,7 @@ function Line({
         source === "command" && "shadow-[inset_2px_0_0_--theme(--color-sky-400/45%)]",
       )}
     >
-      <span className="shrink-0 text-neutral-600 tabular-nums select-none">{time.format(ts)}</span>
+      <span className="shrink-0 text-neutral-600 tabular-nums select-none">{logTime(ts)}</span>
       {/* O1: error output is marked by more than its colour. */}
       <span
         aria-hidden="true"

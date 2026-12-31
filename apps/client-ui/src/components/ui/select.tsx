@@ -38,12 +38,12 @@ export function Select<V extends string>({
       <BaseSelect.Trigger
         aria-label={ariaLabel}
         className={cn(
-          "relative inline-flex h-8 min-w-36 cursor-pointer items-center justify-between gap-2 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground shadow-xs/5 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24 data-disabled:opacity-60 touch:h-11 touch:rounded-xl touch:px-3.5 dark:bg-input/32",
+          "relative inline-flex h-8 max-w-full min-w-36 cursor-pointer items-center justify-between gap-2 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground shadow-xs/5 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24 data-disabled:opacity-60 touch:h-11 touch:rounded-xl touch:px-3.5 dark:bg-input/32",
           className,
         )}
       >
-        <BaseSelect.Value />
-        <BaseSelect.Icon className="text-muted-foreground">
+        <BaseSelect.Value className="min-w-0 truncate" />
+        <BaseSelect.Icon className="shrink-0 text-muted-foreground">
           <ChevronsUpDownIcon className="size-3.5" />
         </BaseSelect.Icon>
       </BaseSelect.Trigger>

@@ -400,6 +400,8 @@ not only through the API or CLI.
 - A phone layout: a home with every app, screens that stack, sheets, the back button, light and
   dark with matching system bars, the keyboard never over the field being typed in. Tablets keep
   the sidebar.
+- Every screen fits from 320 dp wide. The system's text size scales the whole interface, so words
+  don't outgrow their buttons and rows.
 - Everything the desktop app does with a remote workspace works: apps and their tabs, the console,
   editing files, Git, tunnels, app and workspace settings, adding apps, saving logs and backups.
 - It says when a workspace can't be reached and reconnects by itself: after a lost network, a

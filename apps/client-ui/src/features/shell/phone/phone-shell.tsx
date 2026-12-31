@@ -25,7 +25,9 @@ export function PhoneShell({
   const [moved, setMoved] = useState(false);
   if (!moved && place !== opened) setMoved(true);
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-background pt-(--safe-top)">
+    // Clipped, not hidden: hidden boxes still scroll when a field in them is focused, and the whole
+    // screen would slide under the status bar and stay there.
+    <div className="relative flex h-dvh flex-col overflow-clip bg-background pt-(--safe-top)">
       <Suspense fallback={null}>
         <ConnectionLine connectionId={connectionId} />
       </Suspense>

@@ -240,7 +240,7 @@ export function EnvSection({ connectionId, service }: { connectionId: string; se
           </p>
         )}
         {rows.map((r, i) => (
-          <div key={i} className="flex items-center gap-2 phone:flex-wrap phone:pb-3">
+          <div key={i} className="flex items-center gap-2 phone:flex-wrap phone:pb-4">
             <Input
               data-env-key
               aria-label={`Name of setting ${i + 1}`}
@@ -259,7 +259,7 @@ export function EnvSection({ connectionId, service }: { connectionId: string; se
               type={r.secret ? "password" : "text"}
               autoComplete="off"
               autoCapitalize="none"
-              className="font-mono phone:order-last"
+              className="font-mono phone:order-2"
               value={r.value}
               placeholder={r.keep ? "Hidden. Type to replace it" : "value"}
               disabled={!editable}
@@ -267,7 +267,10 @@ export function EnvSection({ connectionId, service }: { connectionId: string; se
               onChange={(e) => update(i, { value: e.target.value, keep: false })}
             />
             <Tooltip content={r.secret ? "Secret: encrypted, hidden in logs" : "Mark as secret"}>
-              <span className="flex items-center">
+              <span className="flex items-center phone:order-3 phone:w-full phone:justify-between">
+                <span aria-hidden className="hidden text-sm text-muted-foreground phone:inline">
+                  Secret
+                </span>
                 <Switch
                   aria-label={`Keep ${r.key.trim() || `setting ${i + 1}`} secret`}
                   checked={r.secret}
@@ -280,6 +283,7 @@ export function EnvSection({ connectionId, service }: { connectionId: string; se
               <Button
                 variant="ghost-muted"
                 size="icon-sm"
+                className="phone:order-1"
                 aria-label={`Remove ${r.key || "setting"}`}
                 onClick={() => {
                   setDone(false);

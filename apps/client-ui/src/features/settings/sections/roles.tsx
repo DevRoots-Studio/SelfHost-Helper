@@ -28,6 +28,7 @@ import { daemon } from "../../../lib/broker/atoms";
 import { refresh } from "../../../lib/state/registry";
 import { useRemote } from "../../../lib/state/remote";
 import { useAction } from "../../../lib/state/use-action";
+import { isMobileApp } from "../../../lib/device/phone";
 import { auditAtom, membersAtom, rolesAtom } from "../../workspace/atoms";
 import { useMe } from "../../workspace/use-me";
 import { PERMISSION_GROUPS, ROLE_COLORS, isDangerous } from "../permission-labels";
@@ -68,6 +69,9 @@ export function RolesSettings({ connectionId }: { connectionId: string }) {
           const names = permissionNames(parsePermissions(role.permissions));
           const count = members.filter((m) => m.roleIds.includes(role.id)).length;
           const admin = names.includes("ADMINISTRATOR");
+          const allowed = admin
+            ? "Everything"
+            : `${names.length} permission${names.length === 1 ? "" : "s"}`;
           return (
             <SettingsRow
               key={role.id}
@@ -77,13 +81,16 @@ export function RolesSettings({ connectionId }: { connectionId: string }) {
                   {role.name}
                 </span>
               }
-              description={`${count} member${count === 1 ? "" : "s"}`}
+              description={
+                <>
+                  {count} member{count === 1 ? "" : "s"}
+                  <span className="hidden phone:inline"> · {allowed}</span>
+                </>
+              }
               control={
                 <>
-                  <Badge variant={admin ? "info" : "outline"}>
-                    {admin
-                      ? "Everything"
-                      : `${names.length} permission${names.length === 1 ? "" : "s"}`}
+                  <Badge variant={admin ? "info" : "outline"} className="phone:hidden">
+                    {allowed}
                   </Badge>
                   {manage && (
                     <Button
@@ -179,11 +186,11 @@ function RoleEditor({
           {role && (
             <Button
               variant="destructive-outline"
-              className="me-auto"
+              className="me-auto phone:flex-none!"
               onClick={() => setConfirmDelete(true)}
             >
               <Trash2Icon />
-              Delete
+              <span className="phone:sr-only">Delete</span>
             </Button>
           )}
           <Button variant="outline" onClick={onClose}>
@@ -209,7 +216,8 @@ function RoleEditor({
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={50}
-              autoFocus
+              // Over a role that has a name, a phone's keyboard would only cover the rest.
+              autoFocus={!role || !isMobileApp()}
               placeholder="e.g. Designer"
             />
           </Field>

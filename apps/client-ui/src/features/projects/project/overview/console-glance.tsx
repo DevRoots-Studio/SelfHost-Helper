@@ -6,6 +6,7 @@ import { Button, Panel } from "../../../../components/ui";
 import { ansiCss, hasAnsi, parseAnsi } from "../../../../lib/ansi";
 import { cn } from "../../../../lib/cn";
 import { count } from "../../../../lib/count";
+import { logTime } from "../../../../lib/log-time";
 import { logTailAtom } from "../../atoms";
 import { PANEL } from "./layout";
 
@@ -35,7 +36,10 @@ export function ConsoleGlance({
     <Panel
       title={
         <>
-          Console <span className="ms-1 text-xs font-normal text-muted-foreground">{said}</span>
+          Console{" "}
+          <span className="ms-1 text-xs font-normal text-muted-foreground phone:hidden">
+            {said}
+          </span>
         </>
       }
       className={PANEL}
@@ -70,14 +74,14 @@ export function ConsoleGlance({
                 )}
               >
                 <span className="shrink-0 text-neutral-600 tabular-nums select-none">
-                  {clock.format(line.ts)}
+                  {logTime(line.ts)}
                 </span>
                 {/* O1: error output is marked by more than its colour. */}
                 <span aria-hidden="true" className="w-2 shrink-0 text-center select-none">
                   {line.stream === "stderr" ? "!" : ""}
                 </span>
                 {line.stream === "stderr" && <span className="sr-only">error output: </span>}
-                <span className="min-w-0 break-all">
+                <span className="min-w-0 wrap-anywhere">
                   {hasAnsi(line.text)
                     ? parseAnsi(line.text).segments.map((seg, j) => (
                         <span key={j} style={ansiCss(seg.style)}>
@@ -94,9 +98,3 @@ export function ConsoleGlance({
     </Panel>
   );
 }
-
-const clock = new Intl.DateTimeFormat(undefined, {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-});

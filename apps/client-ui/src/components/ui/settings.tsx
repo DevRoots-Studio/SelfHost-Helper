@@ -44,13 +44,23 @@ export function SettingsRow({
 }) {
   return (
     <div className={cn("@container/row flex flex-col gap-3 py-3.5", className)} {...props}>
-      <div className="flex flex-col gap-3 phone:has-[[data-control]>[role=switch]:only-child]:flex-row phone:has-[[data-control]>[role=switch]:only-child]:items-center phone:has-[[data-control]>[role=switch]:only-child]:justify-between phone:has-[[data-control]>span:only-child:not(:has(input))]:flex-row phone:has-[[data-control]>span:only-child:not(:has(input))]:items-center phone:has-[[data-control]>span:only-child:not(:has(input))]:justify-between @min-[32rem]/row:flex-row @min-[32rem]/row:items-center @min-[32rem]/row:justify-between">
-        <div className="flex min-w-0 flex-col gap-0.5">
+      <div className="flex flex-col gap-3 phone:flex-row phone:flex-wrap phone:items-center phone:justify-between @min-[32rem]/row:flex-row @min-[32rem]/row:items-center @min-[32rem]/row:justify-between">
+        <div className="flex min-w-0 flex-col gap-0.5 phone:flex-[1_1_9rem]">
           <div className="text-sm font-medium">{title}</div>
           {description && <div className="text-xs text-muted-foreground">{description}</div>}
         </div>
         {control && (
-          <div data-control className="flex shrink-0 items-center gap-2 phone:max-w-full">
+          <div
+            data-control
+            // A phone row: a switch, badge or button sits beside its title when there's room for
+            // it there, else under it. Fields and choices always get the whole width.
+            className={cn(
+              "flex shrink-0 items-center gap-2 phone:max-w-full",
+              "phone:has-[[role=combobox]]:w-full phone:has-[[role=group]]:w-full phone:has-[[data-slot=input]]:w-full phone:has-[input[type=range]]:w-full",
+              "phone:*:has-[input[type=range]]:w-full phone:[&_input[type=range]]:min-w-0 phone:[&_input[type=range]]:flex-1",
+              "phone:*:data-[slot=input]:w-auto phone:*:data-[slot=input]:flex-1 phone:[&>[role=combobox]]:min-w-0 phone:[&>[role=combobox]]:flex-1",
+            )}
+          >
             {control}
           </div>
         )}

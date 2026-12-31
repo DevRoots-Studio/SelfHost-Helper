@@ -90,7 +90,7 @@ export function Notes({
             maxLength={10_000}
             rows={6}
             placeholder="e.g. Admin login is in the team vault. Restart after changing .env."
-            className="min-h-28 w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm leading-relaxed shadow-xs/5 outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/24"
+            className="min-h-28 w-full resize-y phone:field-sizing-content phone:max-h-[40dvh] phone:min-h-20 phone:resize-none rounded-lg border border-input bg-background px-3 py-2 text-sm leading-relaxed shadow-xs/5 outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/24"
           />
           {error && (
             <p id="notes-error" className="text-xs text-destructive-foreground">

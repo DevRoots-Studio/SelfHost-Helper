@@ -4,12 +4,14 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.util.Base64;
+import android.webkit.JavascriptInterface;
 import android.webkit.MimeTypeMap;
 import androidx.activity.result.ActivityResult;
 import androidx.annotation.NonNull;
@@ -32,6 +34,8 @@ public class DevicePlugin extends Plugin {
     private ConnectivityManager.NetworkCallback networks;
     /** The file being saved; one at a time, as the system's "save as" screen is. */
     private OutputStream saving;
+    /** Read from the page's thread. */
+    private volatile float textScale = 1;
 
     @Override
     public void load() {
@@ -46,6 +50,33 @@ public class DevicePlugin extends Plugin {
             }
         };
         connectivity().registerDefaultNetworkCallback(networks);
+        followTextSize();
+    }
+
+    /**
+     * WebView enlarges text by the system's text size and nothing around it, so words outgrow their
+     * buttons and rows. The page does it instead, for everything at once (client-ui's
+     * lib/device/phone.ts). Plugins load before the page does, so it knows from the first frame.
+     */
+    private void followTextSize() {
+        textScale = getContext().getResources().getConfiguration().fontScale;
+        getBridge().getWebView().getSettings().setTextZoom(100);
+        getBridge().getWebView().addJavascriptInterface(new TextSize(), "SelfHostText");
+    }
+
+    private final class TextSize {
+
+        @JavascriptInterface
+        public float scale() {
+            return textScale;
+        }
+    }
+
+    @Override
+    protected void handleOnConfigurationChanged(Configuration configuration) {
+        if (configuration.fontScale == textScale) return;
+        textScale = configuration.fontScale;
+        notifyListeners("textScaleChange", new JSObject());
     }
 
     @Override

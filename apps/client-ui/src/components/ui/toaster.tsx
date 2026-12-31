@@ -57,19 +57,23 @@ export function Toaster() {
         unstyled: true,
         classNames: {
           toast: cn(
-            "group/toast pointer-events-auto flex w-(--width) items-start gap-3 rounded-xl border border-border bg-popover p-3 pe-3.5 font-sans text-sm text-popover-foreground",
+            "group/toast pointer-events-auto flex w-(--width) items-start gap-3 rounded-xl border border-border bg-popover p-3 pe-3.5 font-sans text-sm text-popover-foreground phone:flex-wrap phone:rounded-2xl phone:pe-11",
             "shadow-[0_12px_32px_-12px_--theme(--color-black/24%),0_2px_6px_-2px_--theme(--color-black/8%)] dark:shadow-[0_12px_32px_-8px_--theme(--color-black/64%)] dark:ring-1 dark:ring-white/4",
           ),
           icon: "mt-px shrink-0",
           // Sonner floats its spinner over the middle of the toast; ours is an icon like the rest.
           loader: "static! transform-none!",
-          content: "flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5",
+          // On a phone the words get the whole width and the button goes under them.
+          content: "flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5 phone:basis-3/5",
           title: "leading-5 font-medium",
           description: "line-clamp-6 text-[13px] leading-5 wrap-anywhere text-muted-foreground",
-          actionButton: cn(buttonVariants({ variant: "outline", size: "xs" }), "mt-0.5 self-start"),
+          actionButton: cn(
+            buttonVariants({ variant: "outline", size: "xs" }),
+            "mt-0.5 self-start phone:ms-9",
+          ),
           cancelButton: cn(buttonVariants({ variant: "ghost-muted", size: "xs" }), "mt-0.5"),
           closeButton: cn(
-            "absolute -top-2 -left-2 flex size-5 cursor-pointer items-center justify-center rounded-full border border-border bg-popover text-muted-foreground opacity-0 shadow-xs transition-opacity duration-150 group-hover/toast:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring touch:-top-3 touch:-left-2 touch:size-8 touch:opacity-100 [&_svg]:size-3 touch:[&_svg]:size-4",
+            "absolute -top-2 -left-2 flex size-5 cursor-pointer items-center justify-center rounded-full border border-border bg-popover text-muted-foreground opacity-0 shadow-xs transition-opacity duration-150 group-hover/toast:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring touch:-top-3 touch:-left-2 touch:size-8 touch:opacity-100 phone:top-1.5 phone:right-1.5 phone:left-auto phone:border-transparent phone:bg-transparent phone:shadow-none [&_svg]:size-3 touch:[&_svg]:size-4",
           ),
         },
       }}

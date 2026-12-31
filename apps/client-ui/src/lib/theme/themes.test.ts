@@ -64,7 +64,7 @@ describe("typography", () => {
     expect(fontStack(UI_FONTS, "inter", "x")).toContain("Inter Variable");
     expect(fontStack(UI_FONTS, 'Fira"; }body{', "sans-serif")).toBe('"Fira body", sans-serif');
     expect(typographyVariables({ ...DEFAULT_TYPOGRAPHY, uiSize: 16 })["font-size"]).toBe(
-      `${(16 * 16) / 14}px`,
+      `calc(${(16 * 16) / 14}px * var(--text-scale, 1))`,
     );
     expect(parseTypography({ uiSize: 99 })?.uiSize).toBe(DEFAULT_TYPOGRAPHY.uiSize);
   });

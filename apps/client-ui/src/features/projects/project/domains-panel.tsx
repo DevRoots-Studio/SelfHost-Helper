@@ -116,7 +116,9 @@ function Body({
                 />
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate font-mono text-sm">{d.hostname}</span>
+                    <span className="truncate font-mono text-sm phone:whitespace-normal phone:wrap-anywhere">
+                      {d.hostname}
+                    </span>
                     {!check.ok && (
                       <Badge variant={check.reason === "reserved" ? "destructive" : "warning"}>
                         {check.reason === "reserved"
@@ -170,7 +172,7 @@ function Body({
           </Alert>
         ) : (
           <form onSubmit={submit} className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 phone:flex-col phone:items-stretch">
               <Input
                 aria-label="Domain"
                 placeholder={suggestedHost ?? "app.example.com"}
