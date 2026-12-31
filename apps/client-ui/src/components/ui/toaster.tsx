@@ -46,6 +46,8 @@ export function Toaster() {
       position="bottom-right"
       // Above the Code tab's status bar and the Console's prompt line.
       offset={{ bottom: 44, right: 16 }}
+      // On phones, over the bar at the bottom and clear of the gesture area.
+      mobileOffset={{ bottom: "calc(5.25rem + var(--safe-bottom))", left: 12, right: 12 }}
       gap={10}
       visibleToasts={4}
       duration={4500}
@@ -59,13 +61,15 @@ export function Toaster() {
             "shadow-[0_12px_32px_-12px_--theme(--color-black/24%),0_2px_6px_-2px_--theme(--color-black/8%)] dark:shadow-[0_12px_32px_-8px_--theme(--color-black/64%)] dark:ring-1 dark:ring-white/4",
           ),
           icon: "mt-px shrink-0",
+          // Sonner floats its spinner over the middle of the toast; ours is an icon like the rest.
+          loader: "static! transform-none!",
           content: "flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5",
           title: "leading-5 font-medium",
           description: "line-clamp-6 text-[13px] leading-5 wrap-anywhere text-muted-foreground",
           actionButton: cn(buttonVariants({ variant: "outline", size: "xs" }), "mt-0.5 self-start"),
           cancelButton: cn(buttonVariants({ variant: "ghost-muted", size: "xs" }), "mt-0.5"),
           closeButton: cn(
-            "absolute -top-2 -left-2 flex size-5 cursor-pointer items-center justify-center rounded-full border border-border bg-popover text-muted-foreground opacity-0 shadow-xs transition-opacity duration-150 group-hover/toast:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3",
+            "absolute -top-2 -left-2 flex size-5 cursor-pointer items-center justify-center rounded-full border border-border bg-popover text-muted-foreground opacity-0 shadow-xs transition-opacity duration-150 group-hover/toast:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring touch:-top-3 touch:-left-2 touch:size-8 touch:opacity-100 [&_svg]:size-3 touch:[&_svg]:size-4",
           ),
         },
       }}

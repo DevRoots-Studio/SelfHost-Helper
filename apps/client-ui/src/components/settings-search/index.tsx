@@ -1,5 +1,6 @@
 import { CornerDownLeftIcon, SearchIcon, XIcon, type LucideIcon } from "lucide-react";
 import { useEffect, type RefObject } from "react";
+import { isMobileApp } from "../../lib/device/phone";
 import type { SearchEntry } from "../../lib/settings-search";
 
 /**
@@ -48,7 +49,7 @@ export function SettingsSearchInput({
   label: string;
 }) {
   return (
-    <label className="flex h-8 items-center gap-2 rounded-lg border border-input bg-background px-2.5 text-sm shadow-xs/5 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/24">
+    <label className="flex h-8 shrink-0 items-center gap-2 rounded-lg touch:h-12 touch:rounded-xl touch:px-3.5 touch:text-base border border-input bg-background px-2.5 text-sm shadow-xs/5 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/24">
       <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
       <input
         value={query}
@@ -69,7 +70,7 @@ export function SettingsSearchInput({
           type="button"
           aria-label="Clear search"
           onClick={() => onQueryChange("")}
-          className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+          className="rounded p-0.5 text-muted-foreground hover:text-foreground touch:p-2 touch:[&_svg]:size-4"
         >
           <XIcon className="size-3" />
         </button>
@@ -119,14 +120,14 @@ export function SettingsSearchResults<S extends string>({
             <button
               type="button"
               onClick={() => onPick(item)}
-              className="group flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring"
+              className="group flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 touch:rounded-xl touch:px-3 touch:py-2.5 text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-sm font-medium">{item.title}</span>
                 <span className="truncate text-xs text-muted-foreground">{section.label}</span>
               </span>
-              {i === 0 && (
+              {i === 0 && !isMobileApp() && (
                 <CornerDownLeftIcon className="mt-1 size-3 text-muted-foreground opacity-60" />
               )}
             </button>

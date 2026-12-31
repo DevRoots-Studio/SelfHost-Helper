@@ -1,5 +1,6 @@
 import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
 import type { ReactElement, ReactNode } from "react";
+import { isMobileApp } from "../../lib/device/phone";
 
 /** One provider at the root so moving between tooltips is instant. */
 export const TooltipProvider = BaseTooltip.Provider;
@@ -15,7 +16,8 @@ export function Tooltip({
   children: ReactElement;
 }) {
   return (
-    <BaseTooltip.Root>
+    // Nothing hovers on a phone, and a hint after a tap covers what it opened.
+    <BaseTooltip.Root disabled={isMobileApp()}>
       <BaseTooltip.Trigger render={children} />
       <BaseTooltip.Portal>
         <BaseTooltip.Positioner side={side} sideOffset={6} className="z-[60]">

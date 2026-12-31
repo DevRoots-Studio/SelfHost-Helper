@@ -5,7 +5,7 @@ import { PALETTE } from "../../lib/palette";
 import { Tooltip } from "./tooltip";
 
 const swatch =
-  "relative flex size-7 cursor-pointer items-center justify-center rounded-full outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+  "relative flex size-7 touch:size-10 cursor-pointer items-center justify-center rounded-full outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 /** Pick a palette color (or none). */
 export function ColorPicker({
