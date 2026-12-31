@@ -34,7 +34,11 @@ describe("settings search", () => {
       settingsGroups(mobile).flatMap((g) => g.sections.map((s) => s.id));
     expect(sections(false)).toContain("shortcuts");
     expect(sections(true)).not.toContain("shortcuts");
-    expect(sections(true)).toHaveLength(sections(false).length - 1);
+    expect(sections(false)).toContain("phone-app");
+    expect(sections(true)).not.toContain("phone-app");
+    expect(sections(true)).toHaveLength(sections(false).length - 2);
+    expect(searchSettings("android", false).map((r) => r.id)).toEqual(["phone-app"]);
+    expect(searchSettings("android", true)).toEqual([]);
     expect(searchSettings("v0", false).map((r) => r.id)).toContain("v0-import");
     expect(searchSettings("v0", true).map((r) => r.id)).not.toContain("v0-import");
   });
