@@ -1,0 +1,28 @@
+{
+  "name": "@selfhost/mobile",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SelfHost Helper for Android — Capacitor shell around the client UI (ADR-0061)",
+  "scripts": {
+    "build": "node scripts/build-www.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "sync": "cap sync android",
+    "android": "node scripts/build-www.mjs && cap sync android && node scripts/gradle.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/core": "9.2.1",
+    "@orpc/server": "1.16.6",
+    "@selfhost/client-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1",
+    "@selfhost/client-ui": "workspace:*",
+    "@selfhost/config": "workspace:*",
+    "@types/node": "24.19.4",
+    "esbuild": "0.28.2"
+  }
+}
