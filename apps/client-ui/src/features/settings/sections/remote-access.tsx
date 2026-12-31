@@ -665,7 +665,12 @@ function EngineTunnelSection({
                   </span>
                   {SUBDOMAIN_SPECS.map((spec) => (
                     <div key={spec.role} className="contents">
-                      <span className="font-mono font-medium">{spec.role}</span>
+                      <span className="font-mono font-medium">
+                        {spec.role}
+                        <span className="hidden font-sans font-normal text-muted-foreground phone:block">
+                          prefix
+                        </span>
+                      </span>
                       <Input
                         aria-label={`${spec.role} prefix`}
                         size="sm"
@@ -685,6 +690,12 @@ function EngineTunnelSection({
                         className="font-mono"
                         spellCheck={false}
                       />
+                      <span
+                        aria-hidden
+                        className="hidden text-muted-foreground phone:col-span-2 phone:block"
+                      >
+                        Exact override (optional)
+                      </span>
                       <Input
                         aria-label={`${spec.role} exact hostname override`}
                         size="sm"
