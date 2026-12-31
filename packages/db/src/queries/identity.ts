@@ -157,6 +157,26 @@ export function identityQueries(t: Tables) {
       return rows.map((r) => r.id);
     },
 
+    /**
+     * Hold a refresh token for the rest of the transaction, if it can still be used: a second
+     * refresh with the same token waits here, then sees what the first one did.
+     */
+    async claimRefreshToken(db: Db, token: { id: string; workspaceId: string }, now: number) {
+      const rows = await db
+        .update(t.refreshTokens)
+        .set({ rotatedAt: null })
+        .where(
+          and(
+            eq(t.refreshTokens.workspaceId, token.workspaceId),
+            eq(t.refreshTokens.id, token.id),
+            isNull(t.refreshTokens.rotatedAt),
+            gt(t.refreshTokens.expiresAt, now),
+          ),
+        )
+        .returning({ id: t.refreshTokens.id });
+      return rows.length > 0;
+    },
+
     async touchDevice(db: Db, workspaceId: string, deviceId: string, at: number) {
       await db
         .update(t.devices)

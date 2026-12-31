@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { ALL_PERMISSIONS, OWNER_SETUP_CODE_FILE, serializePermissions } from "@selfhost/contracts";
 import { createStore, openDatabase, type Store } from "@selfhost/db";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACCESS_TOKEN_TTL_MS } from "./access-tokens.js";
 import { AuthService, REFRESH_TOKEN_TTL_MS } from "./auth.service.js";
 
@@ -167,6 +167,34 @@ describe("AuthService", () => {
       const working = pairs.filter((p) => auth.authenticate(p.accessToken));
       expect(working).toHaveLength(1);
       await expect(auth.refresh(working[0]!.refreshToken)).resolves.toBeDefined();
+    });
+
+    it("notices when an old token is used up while a copy of it is being refreshed", async () => {
+      const first = await redeemOwner();
+      const second = await auth.refresh(first.refreshToken);
+      // The owner's first request with the new pair lands after the copy was looked up.
+      const { tx } = store;
+      vi.spyOn(store, "tx").mockImplementationOnce(async (fn) => {
+        expect(auth.authenticate(second.accessToken)).toBeDefined();
+        await store.run(async () => {}); // the mark is written
+        return tx(fn);
+      });
+      await expect(auth.refresh(first.refreshToken)).rejects.toThrow("Session expired or revoked");
+      const events = await store.run((db) => db.select().from(store.t.auditEvents));
+      expect(events.map((e) => e.action)).toContain("device.revoked");
+    });
+
+    it("refreshes nothing until a used token could be marked", async () => {
+      const first = await redeemOwner();
+      const second = await auth.refresh(first.refreshToken);
+      const run = vi.spyOn(store, "run").mockRejectedValueOnce(new Error("disk full"));
+      expect(auth.authenticate(second.accessToken)).toBeDefined();
+      await vi.waitFor(() => expect(run).toHaveBeenCalled());
+      run.mockRestore();
+      // The mark is written first, so the copy is still recognised.
+      await expect(auth.refresh(first.refreshToken)).rejects.toThrow("Session expired or revoked");
+      const events = await store.run((db) => db.select().from(store.t.auditEvents));
+      expect(events.map((e) => e.action)).toContain("device.revoked");
     });
 
     it("rejects unknown and expired refresh tokens", async () => {
