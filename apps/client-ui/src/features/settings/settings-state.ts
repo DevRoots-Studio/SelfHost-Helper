@@ -9,6 +9,7 @@ import {
   ArchiveIcon,
   GlobeLockIcon,
   ShieldIcon,
+  SmartphoneIcon,
   UsersIcon,
   WrenchIcon,
   type LucideIcon,
@@ -24,6 +25,7 @@ export type SettingsSectionId =
   | "members"
   | "roles"
   | "devices"
+  | "phone-app"
   | "activity"
   | "tools"
   | "remote-access"
@@ -80,6 +82,12 @@ export const SETTINGS_GROUPS: readonly {
         label: "Devices",
         description: "Computers and phones that can open this workspace.",
         icon: MonitorSmartphoneIcon,
+      },
+      {
+        id: "phone-app",
+        label: "Phone app",
+        description: "Look after this workspace from an Android phone.",
+        icon: SmartphoneIcon,
       },
       {
         id: "activity",
@@ -198,6 +206,12 @@ export const SETTINGS_SEARCH: readonly SearchEntry<SettingsSectionId>[] = [
     title: "Paired devices",
     section: "devices",
     terms: ["sign out", "computers", "sessions", "revoke"],
+  },
+  {
+    id: "phone-app",
+    title: "Get the phone app",
+    section: "phone-app",
+    terms: ["android", "mobile", "apk", "qr code", "download", "iphone"],
   },
   {
     id: "activity",
@@ -330,8 +344,11 @@ export const SETTINGS_SEARCH: readonly SearchEntry<SettingsSectionId>[] = [
   },
 ];
 
-/** Not in the Android app: it has no keyboard to press them on, and never had v0's apps. */
-const NOT_ON_MOBILE = new Set<string>(["shortcuts", "v0-import"]);
+/**
+ * Not in the Android app: it has no keyboard to press them on, never had v0's apps, and is the
+ * phone app.
+ */
+const NOT_ON_MOBILE = new Set<string>(["shortcuts", "v0-import", "phone-app"]);
 
 /** The groups of sections to show here. */
 export function settingsGroups(mobile = isMobileApp()): typeof SETTINGS_GROUPS {

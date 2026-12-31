@@ -1,0 +1,311 @@
+/*
+ * The phone app's little story (phone-scene.tsx). Every part runs on the same clock, so the
+ * percentages line up: 21% opens the app, 38% taps Start, 39-54% goes to the computer and back,
+ * 70% taps back. It plays three times and rests; each part starts and ends as it's drawn.
+ */
+.phone-scene {
+  --scene: 9s var(--ease-in-out) 3 both;
+}
+.phone-scene :is(.scene-house, .scene-button) {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/* As drawn, at rest. */
+.phone-scene
+  :is(.scene-stopped, .scene-starting, .scene-start, .scene-pressed, .scene-finger, .scene-light) {
+  opacity: 0;
+}
+.phone-scene .scene-app {
+  translate: 132px 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .phone-scene .scene-stopped {
+    animation: scene-stopped var(--scene);
+  }
+  .phone-scene .scene-starting {
+    animation: scene-starting var(--scene);
+  }
+  .phone-scene :is(.scene-running, .scene-restart, .scene-lamp, .scene-glow) {
+    animation: scene-running var(--scene);
+  }
+  .phone-scene .scene-start {
+    animation: scene-start var(--scene);
+  }
+  .phone-scene .scene-app {
+    animation: scene-app var(--scene);
+  }
+  .phone-scene .scene-home {
+    animation: scene-home var(--scene);
+  }
+  .phone-scene .scene-pressed {
+    animation: scene-pressed var(--scene);
+  }
+  .phone-scene .scene-button {
+    animation: scene-button var(--scene);
+  }
+  .phone-scene .scene-light {
+    animation: scene-light var(--scene);
+  }
+  .phone-scene .scene-house {
+    animation: scene-house var(--scene);
+  }
+  .phone-scene .scene-finger {
+    animation: scene-finger var(--scene);
+  }
+  .phone-scene .scene-line-1 {
+    animation: scene-line-1 var(--scene);
+  }
+  .phone-scene .scene-line-2 {
+    animation: scene-line-2 var(--scene);
+  }
+  .phone-scene .scene-line-3 {
+    animation: scene-line-3 var(--scene);
+  }
+  .phone-scene .scene-line-4 {
+    animation: scene-line-4 var(--scene);
+  }
+}
+
+@keyframes scene-stopped {
+  0%,
+  39%,
+  100% {
+    opacity: 0;
+  }
+  3%,
+  38% {
+    opacity: 1;
+  }
+}
+@keyframes scene-starting {
+  0%,
+  38%,
+  55%,
+  100% {
+    opacity: 0;
+  }
+  39%,
+  54% {
+    opacity: 1;
+  }
+}
+@keyframes scene-running {
+  0%,
+  55%,
+  100% {
+    opacity: 1;
+  }
+  3%,
+  54% {
+    opacity: 0;
+  }
+}
+@keyframes scene-start {
+  0%,
+  55%,
+  100% {
+    opacity: 0;
+  }
+  3%,
+  54% {
+    opacity: 1;
+  }
+}
+@keyframes scene-app {
+  0%,
+  22%,
+  77%,
+  100% {
+    translate: 132px 0;
+  }
+  27%,
+  72% {
+    translate: 0 0;
+  }
+}
+@keyframes scene-home {
+  0%,
+  22%,
+  77%,
+  100% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  27%,
+  72% {
+    opacity: 0;
+    translate: -36px 0;
+  }
+}
+@keyframes scene-pressed {
+  0%,
+  20%,
+  25%,
+  100% {
+    opacity: 0;
+  }
+  21%,
+  23% {
+    opacity: 1;
+  }
+}
+@keyframes scene-button {
+  0%,
+  37%,
+  40%,
+  100% {
+    scale: 1;
+  }
+  38% {
+    scale: 0.96;
+  }
+}
+@keyframes scene-light {
+  0%,
+  39% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  46%,
+  48% {
+    opacity: 1;
+    translate: 86px 0;
+  }
+  55% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  56%,
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+}
+@keyframes scene-house {
+  0%,
+  45%,
+  50%,
+  100% {
+    scale: 1;
+  }
+  47% {
+    scale: 1.05;
+  }
+}
+@keyframes scene-finger {
+  0%,
+  9% {
+    opacity: 0;
+    translate: 128px 150px;
+    scale: 1;
+  }
+  12% {
+    opacity: 1;
+    translate: 128px 146px;
+    scale: 1;
+  }
+  19% {
+    opacity: 1;
+    translate: 122px 78px;
+    scale: 1;
+  }
+  21% {
+    opacity: 1;
+    translate: 122px 78px;
+    scale: 0.8;
+  }
+  23%,
+  29% {
+    opacity: 1;
+    translate: 122px 78px;
+    scale: 1;
+  }
+  36% {
+    opacity: 1;
+    translate: 126px 80px;
+    scale: 1;
+  }
+  38% {
+    opacity: 1;
+    translate: 126px 80px;
+    scale: 0.8;
+  }
+  40% {
+    opacity: 1;
+    translate: 126px 80px;
+    scale: 1;
+  }
+  44%,
+  61% {
+    opacity: 0;
+    translate: 126px 92px;
+    scale: 1;
+  }
+  62% {
+    opacity: 0;
+    translate: 74px 82px;
+    scale: 1;
+  }
+  68% {
+    opacity: 1;
+    translate: 46px 47px;
+    scale: 1;
+  }
+  70% {
+    opacity: 1;
+    translate: 46px 47px;
+    scale: 0.8;
+  }
+  72% {
+    opacity: 1;
+    translate: 46px 47px;
+    scale: 1;
+  }
+  76%,
+  100% {
+    opacity: 0;
+    translate: 46px 56px;
+    scale: 1;
+  }
+}
+@keyframes scene-line-1 {
+  0%,
+  41% {
+    opacity: 0;
+  }
+  42%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes scene-line-2 {
+  0%,
+  53% {
+    opacity: 0;
+  }
+  54%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes scene-line-3 {
+  0%,
+  58% {
+    opacity: 0;
+  }
+  59%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes scene-line-4 {
+  0%,
+  63% {
+    opacity: 0;
+  }
+  64%,
+  100% {
+    opacity: 1;
+  }
+}

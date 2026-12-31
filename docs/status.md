@@ -385,6 +385,10 @@ not only through the API or CLI.
   - narrow windows: the sidebar is an overlay, the Code tree a drawer, Git one pane at a time
 - **Remove from this device** in the workspace menu signs the device out of a joined workspace and
   forgets it, also when its engine can't be reached.
+- **The phone app, announced:** a card in the corner says once that there's an Android app, with an
+  animated scene of it starting an app on the computer. It waits for the first-run guide, takes no
+  focus and never comes back once answered. Settings → Phone app keeps the scene, a QR code that
+  downloads the app, and the steps to join the workspace from the phone.
 - **Motion** (ADR-0046):
   - Curves come from shared tokens.
   - Popups grow from their trigger; exits are quicker than entrances.
@@ -472,12 +476,16 @@ To release:
    `walkthrough.yml` runs the full walkthrough on macOS and Ubuntu.
 2. Check the draft: the installers, `v1.yml`, `v1-mac.yml` (both Macs), `v1-linux.yml`, the four
    engines (`selfhost-X.Y.Z-<os>-<arch>`), `engine.json` and `engine.json.sig`, v0's
-   `latest.yml` and `.exe`, and `SHA256SUMS.txt`. Then publish it, marked Latest: the desktop
-   app installs the engine from the Latest release, and engines update from it.
+   `latest.yml` and `.exe`, and `SHA256SUMS.txt`.
 3. Until `release.yml` signs the Android app, build its signed APK by hand from the tag (see the
-   Android app, above), attach it to the draft as `SelfHost-Helper-X.Y.Z-android.apk`, and add its
-   line to `SHA256SUMS.txt`. Always the same key, or phones refuse the update. First done for 1.4.0.
-4. A v0 fix is released from the `v0` branch with `npm run publish:prod` on Windows (v0's native addon
+   Android app, above). Attach it to the draft twice, as `SelfHost-Helper-X.Y.Z-android.apk` and as
+   `SelfHost-Helper-android.apk`, and add both lines to `SHA256SUMS.txt`. The second name never
+   changes: the desktop app's link and QR code download it from the Latest release, so every
+   release needs it. Always the same key, or phones refuse the update. First done for 1.4.0,
+   without the second name.
+4. Only then publish it, marked Latest: the desktop app installs the engine from the Latest
+   release, engines update from it, and the phone app's link points to it.
+5. A v0 fix is released from the `v0` branch with `npm run publish:prod` on Windows (v0's native addon
    needs Visual Studio's C++ tools), not marked Latest (ADR-0056), and reaches v0 users with the
    next V1 release.
 
@@ -488,8 +496,8 @@ To release:
   The rules themselves are in the app (see Desktop app, above).
 
 - **The Android app in releases** (ADR-0061): sign it in `release.yml` with the key as a
-  `production` secret and attach the APK there (by hand for now), then tell the app when a newer one is out. Then crash
-  notifications, scanning an invite's QR code, and iOS.
+  `production` secret and attach the APK there under both names (by hand for now), then tell the
+  app when a newer one is out. Then crash notifications, scanning an invite's QR code, and iOS.
 
 ### Core features still missing
 

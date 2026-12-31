@@ -27,6 +27,7 @@ import { DomainSettings } from "./sections/domains";
 import { LogsSettings } from "./sections/logs";
 import { MembersSettings } from "./sections/members";
 import { RolesSettings } from "./sections/roles";
+import { PhoneAppSettings } from "./sections/phone-app";
 import { RemoteAccessSettings } from "./sections/remote-access";
 import { ShortcutsSettings } from "./sections/shortcuts";
 import { ToolsSettings } from "./sections/tools";
@@ -53,6 +54,8 @@ function Section({ id, connectionId }: { id: SettingsSectionId; connectionId: st
       return <RolesSettings connectionId={connectionId} />;
     case "devices":
       return <DevicesSettings connectionId={connectionId} />;
+    case "phone-app":
+      return <PhoneAppSettings connectionId={connectionId} />;
     case "activity":
       return <ActivitySettings connectionId={connectionId} />;
     case "tools":
